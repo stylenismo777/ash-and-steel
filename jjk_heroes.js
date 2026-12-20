@@ -3,18 +3,89 @@
 // (Сатору Годжо, Рёмен Сукуна, Махорага)
 
 const JJK_RANDOM_SLASH_ANGLES = [0, PI * 0.5, PI * 0.25, -PI * 0.25];
+let jjkBattleElapsed = 0;
+let jjkHeatStep = 0;
+
+function isJjkHero(entity) {
+  return !!(
+    entity &&
+    entity.isPlayer &&
+    (entity.heroClass === 'gojo' || entity.heroClass === 'sukuna' || entity.heroClass === 'mahoraga')
+  );
+}
 
 function clearJjkWorldState() {
   jjkDomains.length = 0;
   jjkSlashes.length = 0;
 }
 
+function resetJjkBattleTimers() {
+  jjkBattleElapsed = 0;
+  jjkHeatStep = 0;
+  for (const p of players) {
+    if (p) p.jjkFlaskTimer = 0;
+  }
+}
+
+function getJjkBattleHeatMult(attacker) {
+  if (!isJjkHero(attacker) || jjkHeatStep <= 0) return 1.0;
+  return 1 + Math.min(1.05, jjkHeatStep * 0.15);
+}
+
+function updateJjkBattleTimers(dt) {
+  if (gameOver) return;
+  const aliveJjk = players.filter((p) => p && p.state !== 'dead' && isJjkHero(p));
+  if (aliveJjk.length === 0) return;
+
+  // В PvE таймер тикает только пока идёт бой в зале (дверь закрыта и есть враги)
+  if ((gameMode === 'solo' || gameMode === 'coop') && (doorOpen || enemies.length === 0)) {
+    return;
+  }
+
+  jjkBattleElapsed += dt;
+
+  // «Накал битвы»: с 60-й секунды каждые 30 с +15% к урону (до 240 с = +105%)
+  const newStep = jjkBattleElapsed >= 60 ? Math.min(7, 1 + Math.floor((jjkBattleElapsed - 60) / 30)) : 0;
+  if (newStep > jjkHeatStep) {
+    jjkHeatStep = newStep;
+    const pct = jjkHeatStep * 15;
+    emitSfx('parry');
+    for (const p of aliveJjk) {
+      emitText(p.x, p.y - 54, `НАКАЛ БИТВЫ: УРОН +${pct}%!`, '#ff9e42', 1.15);
+      emitParticles(p.x, p.y, '#ff9e42', 14, 30, 140, 0.22, 0.48, 3.4);
+    }
+    emitLog(`Накал битвы! Урон героев «Магической битвы» вырос на +${pct}%!`, 'gold');
+  }
+
+  // Авто-фляги по таймеру (Годжо/Сукуна — каждые 30 с, Махорага — каждые 60 с, кап 3 фляги)
+  for (const p of aliveJjk) {
+    const interval = p.heroClass === 'mahoraga' ? 60 : 30;
+    p.jjkFlaskTimer = (p.jjkFlaskTimer || 0) + dt;
+    if (p.jjkFlaskTimer >= interval) {
+      p.jjkFlaskTimer -= interval;
+      if ((p.potions || 0) < 3) {
+        p.potions = (p.potions || 0) + 1;
+        emitSfx('potion');
+        emitText(p.x, p.y - 42, '+1 ФЛЯГА!', '#7fe0a0', 1.05);
+        emitParticles(p.x, p.y, '#e84855', 10, 20, 90, 0.2, 0.45, 3.0);
+      }
+    }
+  }
+}
+
 function resetMahoragaAdaptation(p) {
   if (!p) return;
   p.mahoAdaptStacks = { melee: 0, ranged: 0, dot: 0 };
+  p.mahoTotalAdaptations = 0;
   p.mahoAdaptCd = 0;
   p.mahoWheelFlash = 0;
   p.mahoAdaptBuffTimer = 0;
+}
+
+function isMahoragaVoidImmune(cand) {
+  if (!cand || !cand.isPlayer || cand.heroClass !== 'mahoraga') return false;
+  const dotStacks = (cand.mahoAdaptStacks && cand.mahoAdaptStacks.dot) || 0;
+  return dotStacks >= 6 || (cand.mahoTotalAdaptations || 0) >= 6 || (cand.mahoAdaptBuffTimer || 0) > 0;
 }
 
 function spawnJjkSlashVisual(x, y, angle, len, heavy = false, color = '#ff2e4c') {
@@ -41,6 +112,12 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgType = 'melee') 
   let dmg = Math.max(0, Math.round(rawDmg || 0));
   if (dmg <= 0 || !defender) return dmg;
 
+  // 0. «Накал битвы» для 3 секретных героев (с 60 с каждые 30 с +15%, до +105%)
+  const heatMult = getJjkBattleHeatMult(attacker);
+  if (heatMult > 1) {
+    dmg = Math.max(1, Math.round(dmg * heatMult));
+  }
+
   // 1. Бафф Махораги «Принудительная Адаптация»: +15% исходящего урона
   if (attacker && attacker.isPlayer && attacker.heroClass === 'mahoraga' && (attacker.mahoAdaptBuffTimer || 0) > 0) {
     dmg = Math.max(1, Math.round(dmg * 1.15));
@@ -64,19 +141,20 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgType = 'melee') 
     }
   }
 
-  // 4. Пассивка Махораги «Адаптация (Колесо Дхармы)»: до 4 стаков (-15% каждый = до -60%) по типу урона + хил +5 ОЗ
+  // 4. Пассивка Махораги «Адаптация (Колесо Дхармы)»: до 6 стаков (-10% каждый = до -60%, КД 2.4 с) + хил +5 ОЗ
   if (defender.isPlayer && defender.heroClass === 'mahoraga' && defender.state !== 'dead') {
     const key = dmgType === 'ranged' ? 'ranged' : dmgType === 'dot' ? 'dot' : 'melee';
     if (!defender.mahoAdaptStacks) {
       defender.mahoAdaptStacks = { melee: 0, ranged: 0, dot: 0 };
     }
-    const stacks = clamp(defender.mahoAdaptStacks[key] || 0, 0, 4);
+    const stacks = clamp(defender.mahoAdaptStacks[key] || 0, 0, 6);
     if (stacks > 0) {
-      dmg = Math.max(1, Math.round(dmg * (1 - stacks * 0.15)));
+      dmg = Math.max(1, Math.round(dmg * (1 - stacks * 0.1)));
     }
-    if ((defender.mahoAdaptCd || 0) <= 0 && stacks < 4) {
+    if ((defender.mahoAdaptCd || 0) <= 0 && stacks < 6) {
       defender.mahoAdaptStacks[key] = stacks + 1;
-      defender.mahoAdaptCd = 1.8;
+      defender.mahoTotalAdaptations = (defender.mahoTotalAdaptations || 0) + 1;
+      defender.mahoAdaptCd = 2.4;
       defender.mahoWheelRot = (defender.mahoWheelRot || 0) + PI * 0.25;
       defender.mahoWheelFlash = 0.6;
       const healAmt = Math.min(defender.maxHp - defender.hp, 5);
@@ -87,7 +165,7 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgType = 'melee') 
       emitText(
         defender.x,
         defender.y - 46,
-        `АДАПТАЦИЯ (${typeLabel} ${stacks + 1}/4)${healAmt > 0 ? ` +${healAmt}` : ''}`,
+        `АДАПТАЦИЯ (${typeLabel} ${stacks + 1}/6)${healAmt > 0 ? ` +${healAmt}` : ''}`,
         '#ffe07d',
         0.95
       );
@@ -452,6 +530,122 @@ function fireSukunaWorldSlash(p, aimAngle) {
   emitText(p.x, p.y - 40, 'МИРОВОЙ РАЗРЕЗ!', '#ff425e', 1.18);
 }
 
+function trySukunaFuga(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('sukuna');
+  if ((p.rmbCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `ФУГА: ${p.rmbCooldown.toFixed(1)}с`, '#ff8c38', 0.85);
+    return;
+  }
+  const cost = hero.rmbStamina || 30;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'sukuna_fuga_cast';
+  p.stateTimer = 0;
+  p.stateDuration = 0.75;
+  p.attackType = 'sukuna_fuga';
+  p.attackOriginAngle = aimAngle;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.rmbCooldown = (hero.rmbCooldown || 10.0) * getAltarCooldownMult(p);
+  p.staminaDelay = 0.95;
+  emitSfx('fireball');
+  emitParticles(p.x, p.y, '#ff7a24', 16, 25, 120, 0.2, 0.45, 3.4);
+  emitText(p.x, p.y - 44, 'ФУГА: ОТКРОЙСЯ!', '#ff9e42', 1.16);
+}
+
+function detonateSukunaFuga(pr) {
+  const blastRadius = 145;
+  const owner = players.find((pl) => pl.id === pr.ownerId) || {
+    id: pr.ownerId,
+    name: pr.ownerName,
+    isPlayer: pr.ownerIsPlayer,
+    heroClass: 'sukuna',
+    team: pr.team,
+    x: pr.x,
+    y: pr.y
+  };
+
+  emitFireRing(pr.x, pr.y, blastRadius, 0.42);
+  emitFireRing(pr.x, pr.y, blastRadius * 0.58, 0.3);
+  emitImpactCrater(pr.x, pr.y, 72, 'fire');
+  emitSfx('fireHit');
+  emitSfx('guardBreak');
+  emitShake(11.5, 0.34);
+  emitParticles(pr.x, pr.y, '#ff5924', 36, 75, 340, 0.25, 0.62, 4.6);
+  emitParticles(pr.x, pr.y, '#ffd86b', 22, 45, 240, 0.2, 0.48, 3.6);
+  emitParticles(pr.x, pr.y, '#fff4cc', 12, 30, 160, 0.14, 0.32, 3.0);
+
+  // Разрушаем все разрушаемые постройки (колонны) в радиусе взрыва
+  const pillarsToBreak = OBSTACLES.filter((rect) => {
+    if (rect.kind !== 'pillar') return false;
+    const cx = clamp(pr.x, rect.x, rect.x + rect.w);
+    const cy = clamp(pr.y, rect.y, rect.y + rect.h);
+    return dist(pr.x, pr.y, cx, cy) <= blastRadius;
+  });
+  for (const rect of pillarsToBreak) {
+    emitDestroyPillar(rect, 'Огненная Стрела «Фуга» испепелила каменную преграду!');
+  }
+
+  // Поражение тотемов Колосса в радиусе взрыва
+  if (pr.ownerIsPlayer) {
+    for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+      const tot = colossusTotems[ti];
+      if (tot.hp > 0 && dist(pr.x, pr.y, tot.x, tot.y) <= blastRadius + tot.radius) {
+        hitColossusTotem(tot, owner);
+      }
+    }
+  }
+
+  // Урон, сильный отброс и сильное горение всем врагам в радиусе 145 px
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(owner, cand)) continue;
+    const d = dist(pr.x, pr.y, cand.x, cand.y);
+    if (d <= blastRadius + cand.radius) {
+      const pushAng = d > 1 ? Math.atan2(cand.y - pr.y, cand.x - pr.x) : pr.angle;
+      const kbMult = cand.isBoss ? 0.38 : 1.0;
+      cand.vx += Math.cos(pushAng) * 520 * kbMult;
+      cand.vy += Math.sin(pushAng) * 520 * kbMult;
+      const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
+        dmgType: 'ranged',
+        pierceArmorRatio: 0.35,
+        isHeavyOrSkill: true
+      });
+      if (cand.state !== 'dead') {
+        applyBurn(cand, owner, 4.0);
+      }
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitText(cand.x, cand.y - 34, `-${dealt} ФУГА!`, '#ff8c38', 1.18);
+      }
+    }
+  }
+
+  // Горящая зона огня на полу (3.0 с)
+  fzSeqId++;
+  fireZones.push({
+    id: `fz${fzSeqId}`,
+    x: clamp(pr.x, TILE + 24, WORLD_W - TILE - 24),
+    y: clamp(pr.y, TILE + 24, WORLD_H - TILE - 24),
+    radius: 95,
+    life: 3.0,
+    maxLife: 3.0,
+    tickTimer: 0.45,
+    ownerId: pr.ownerId,
+    ownerName: pr.ownerName,
+    ownerIsPlayer: pr.ownerIsPlayer,
+    ownerHeroClass: 'sukuna',
+    team: pr.team
+  });
+  if (fireZones.length > 8) fireZones.shift();
+}
+
 // ============================================================================
 // МАХОРАГА: ПРОЛОМ ГЕНЕРАЛА (ПКМ) И ПРИНУДИТЕЛЬНАЯ АДАПТАЦИЯ (E)
 // ============================================================================
@@ -502,13 +696,14 @@ function triggerMahoragaDashSlam(p) {
       const kbMult = cand.isBoss ? 0.35 : 1.0;
       cand.vx += Math.cos(pushAng) * 320 * kbMult;
       cand.vy += Math.sin(pushAng) * 320 * kbMult;
-      // Сбивает блок!
+      // Гарантированное пробитие любого блока/щита!
       if (cand.blocking || cand.state === 'guard') {
         cand.blocking = false;
         cand.state = 'stagger';
         cand.stateTimer = 0;
-        cand.stateDuration = 0.55;
-        emitText(cand.x, cand.y - 46, 'БЛОК СБИТ!', '#ffd86b', 1.0);
+        cand.stateDuration = 0.65;
+        emitSfx('guardBreak');
+        emitText(cand.x, cand.y - 46, 'ПРОБИТИЕ БЛОКА!', '#ffd86b', 1.08);
       }
       const dealt = applyJjkDirectDamage(p, cand, baseDmg, {
         dmgType: 'melee',
@@ -575,6 +770,10 @@ function tryJjkPlayerAlt(p, inp) {
     tryGojoRed(p, inp.aim);
     return true;
   }
+  if (p.heroClass === 'sukuna') {
+    trySukunaFuga(p, inp.aim);
+    return true;
+  }
   if (p.heroClass === 'mahoraga') {
     tryMahoragaDash(p, inp.aim);
     return true;
@@ -613,7 +812,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
     jjkDomSeqId++;
     const rad = 215;
     const dur = 3.5;
-    jjkDomains.push({
+    const dom = {
       id: `dom${jjkDomSeqId}`,
       ownerId: p.id,
       ownerName: p.name,
@@ -625,8 +824,10 @@ function tryJjkPlayerSkill(p, aimAngle) {
       radius: rad,
       timer: dur,
       maxDuration: dur,
-      tickTimer: 0
-    });
+      tickTimer: 0,
+      immuneShownIds: new Set()
+    };
+    jjkDomains.push(dom);
     emitSfx('bossRoar');
     emitShake(9, 0.3);
     emitHitCinematic(p.x, p.y, 0.42);
@@ -634,18 +835,24 @@ function tryJjkPlayerSkill(p, aimAngle) {
     emitText(p.x, p.y - 48, 'БЕЗГРАНИЧНАЯ ПУСТОТА!', '#7ae6ff', 1.25);
     emitLog(`${p.name} раскрывает территорию: Безграничная Пустота!`, 'gold');
 
-    const stunDur = gameMode === 'pvp' ? PVP_BALANCE.gojoVoidStunDuration : 0.65;
     for (const cand of [...players, ...enemies]) {
       if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
       if (isFriendly(p, cand)) continue;
       if (dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
+        if (isMahoragaVoidImmune(cand)) {
+          dom.immuneShownIds.add(cand.id);
+          emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
+          continue;
+        }
         if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
           cand.blocking = false;
           cand.state = 'stagger';
           cand.stateTimer = 0;
-          cand.stateDuration = cand.isBoss ? Math.min(0.45, stunDur) : stunDur;
+          cand.stateDuration = 1.5;
+          cand.vx = 0;
+          cand.vy = 0;
           cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.4);
-          emitText(cand.x, cand.y - 42, 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.0);
+          emitText(cand.x, cand.y - 42, 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.05);
         }
       }
     }
@@ -654,7 +861,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
 
   if (p.heroClass === 'sukuna') {
     jjkDomSeqId++;
-    const rad = 225;
+    const rad = 285;
     const dur = 4.0;
     jjkDomains.push({
       id: `dom${jjkDomSeqId}`,
@@ -716,6 +923,15 @@ function tryJjkPlayerSkill(p, aimAngle) {
         const kbMult = cand.isBoss ? 0.38 : 1.0;
         cand.vx += Math.cos(pushAng) * 340 * kbMult;
         cand.vy += Math.sin(pushAng) * 340 * kbMult;
+        // Гарантированное пробитие любого блока/щита!
+        if (cand.blocking || cand.state === 'guard') {
+          cand.blocking = false;
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = 0.65;
+          emitSfx('guardBreak');
+          emitText(cand.x, cand.y - 46, 'ПРОБИТИЕ БЛОКА!', '#ffd86b', 1.08);
+        }
         const dealt = applyJjkDirectDamage(p, cand, 20, {
           dmgType: 'melee',
           pierceArmorRatio: 0.4,
@@ -856,6 +1072,44 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
     return true;
   }
 
+  if (p.state === 'sukuna_fuga_cast') {
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 194) * 0.3 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+    if (Math.random() < 28 * dt) {
+      const col = Math.random() < 0.45 ? '#fff2b2' : '#ff6b24';
+      emitParticles(
+        p.x + Math.cos(p.angle) * 24,
+        p.y + Math.sin(p.angle) * 24,
+        col,
+        1,
+        20,
+        95,
+        0.14,
+        0.32,
+        3.2
+      );
+    }
+    if (p.stateTimer >= p.stateDuration) {
+      const sx = p.x + Math.cos(p.angle) * (p.radius + 18);
+      const sy = p.y + Math.sin(p.angle) * (p.radius + 18);
+      const speed = 560;
+      const fugaDmg = gameMode === 'pvp' ? 36 : 46;
+      spawnProjectile(p, 'jjk_fuga', sx, sy, p.angle, fugaDmg, speed, 16, {
+        life: 460 / speed
+      });
+      emitSfx('fireball');
+      emitShake(5.5, 0.16);
+      emitParticles(sx, sy, '#ff7a24', 18, 45, 220, 0.2, 0.44, 3.8);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.28;
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -890,7 +1144,8 @@ function isJjkProjectile(pr) {
     (pr.kind === 'jjk_blue' ||
       pr.kind === 'jjk_red' ||
       pr.kind === 'jjk_purple' ||
-      pr.kind === 'jjk_dismantle')
+      pr.kind === 'jjk_dismantle' ||
+      pr.kind === 'jjk_fuga')
   );
 }
 
@@ -944,6 +1199,17 @@ function updateJjkProjectileStep(pr, idx, dt) {
       color: '#ff2442',
       size: 3.0
     });
+  } else if (pr.kind === 'jjk_fuga' && Math.random() < 0.9) {
+    particles.push({
+      x: pr.x + (Math.random() - 0.5) * 16,
+      y: pr.y + (Math.random() - 0.5) * 16,
+      vx: -pr.vx * 0.14 + (Math.random() - 0.5) * 55,
+      vy: -pr.vy * 0.14 + (Math.random() - 0.5) * 55,
+      life: 0.24,
+      maxLife: 0.24,
+      color: Math.random() < 0.45 ? '#ffd86b' : '#ff5924',
+      size: 3.8
+    });
   }
 
   const owner = players.find((pl) => pl.id === pr.ownerId) || {
@@ -960,15 +1226,43 @@ function updateJjkProjectileStep(pr, idx, dt) {
   if (pr.life <= 0) {
     if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, null);
     else if (pr.kind === 'jjk_red') detonateGojoRed(pr, null);
+    else if (pr.kind === 'jjk_fuga') detonateSukunaFuga(pr);
     projectiles.splice(idx, 1);
     return;
   }
 
-  // Коллизия со стенами: Пустотный Фиолетовый ИГНОРИРУЕТ внутренние колонны (только внешние границы арены!)
+  // Коллизия со стенами и разрушение построек:
+  // - Пустотный Фиолетовый мгновенно разрушает все колонны на пути (не останавливаясь), бьётся только о внешние стены
+  // - Мировой Разрез разрубает колонны на пути (не останавливаясь), бьётся только о внешние стены
+  // - Фуга детонирует при столкновении с любым препятствием и сносит колонны взрывом
   let hitWall = false;
   if (pr.kind === 'jjk_purple') {
+    for (let oi = OBSTACLES.length - 1; oi >= 0; oi--) {
+      const rect = OBSTACLES[oi];
+      if (rect.kind !== 'pillar') continue;
+      if (pointInRect(pr.x, pr.y, rect, pr.radius + 4)) {
+        const cx = rect.x + rect.w * 0.5;
+        const cy = rect.y + rect.h * 0.5;
+        emitDestroyPillar(rect, 'Пустотный Фиолетовый стёр каменную преграду!');
+        emitImpactCrater(cx, cy, 48, 'fire');
+      }
+    }
     if (pr.x < TILE || pr.x > WORLD_W - TILE || pr.y < TILE || pr.y > WORLD_H - TILE) {
       hitWall = true;
+    }
+  } else if (pr.kind === 'jjk_dismantle') {
+    for (let oi = OBSTACLES.length - 1; oi >= 0; oi--) {
+      const rect = OBSTACLES[oi];
+      if (!pointInRect(pr.x, pr.y, rect, pr.radius * 0.55)) continue;
+      if (rect.kind === 'pillar') {
+        const cx = rect.x + rect.w * 0.5;
+        const cy = rect.y + rect.h * 0.5;
+        emitDestroyPillar(rect, 'Мировой Разрез рассёк каменную преграду!');
+        spawnJjkSlashVisual(cx, cy, pr.angle + PI * 0.5, 96, true, '#ff1e3c');
+      } else {
+        hitWall = true;
+        break;
+      }
     }
   } else {
     for (const rect of OBSTACLES) {
@@ -981,6 +1275,7 @@ function updateJjkProjectileStep(pr, idx, dt) {
   if (hitWall) {
     if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, null);
     else if (pr.kind === 'jjk_red') detonateGojoRed(pr, null);
+    else if (pr.kind === 'jjk_fuga') detonateSukunaFuga(pr);
     else if (pr.kind === 'jjk_purple') {
       emitImpactCrater(pr.x, pr.y, 64, 'fire');
       emitShake(8, 0.22);
@@ -1002,9 +1297,13 @@ function updateJjkProjectileStep(pr, idx, dt) {
           pr.hitIds.add(tot.id);
           hitColossusTotem(tot, owner);
         } else {
-          hitColossusTotem(tot, owner);
-          if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, tot.id);
-          else if (pr.kind === 'jjk_red') detonateGojoRed(pr, tot.id);
+          if (pr.kind === 'jjk_fuga') {
+            detonateSukunaFuga(pr);
+          } else {
+            hitColossusTotem(tot, owner);
+            if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, tot.id);
+            else if (pr.kind === 'jjk_red') detonateGojoRed(pr, tot.id);
+          }
           projectiles.splice(idx, 1);
           return;
         }
@@ -1051,11 +1350,16 @@ function updateJjkProjectileStep(pr, idx, dt) {
     return;
   }
 
-  // Одиночные взрывные сферы (jjk_blue, jjk_red)
+  // Одиночные взрывные снаряды (jjk_blue, jjk_red, jjk_fuga)
   for (const cand of [...players, ...enemies]) {
     if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
     if (isFriendly(owner, cand)) continue;
     if (dist(pr.x, pr.y, cand.x, cand.y) <= pr.radius + cand.radius) {
+      if (pr.kind === 'jjk_fuga') {
+        detonateSukunaFuga(pr);
+        projectiles.splice(idx, 1);
+        return;
+      }
       const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
         dmgType: 'ranged',
         isHeavyOrSkill: pr.kind === 'jjk_red'
@@ -1102,12 +1406,29 @@ function updateJjkWorldEffects(dt) {
     };
 
     if (dom.kind === 'void') {
-      // Безграничная Пустота: замедляет и повышает входящий урон врагам внутри
+      // Безграничная Пустота: первые 1.5 с — полный паралич, оставшиеся 2.0 с — замедление и +25% урона
+      const elapsed = Math.max(0, (dom.maxDuration || 3.5) - dom.timer);
+      if (!dom.immuneShownIds) dom.immuneShownIds = new Set();
       for (const cand of [...players, ...enemies]) {
         if (cand.id === dom.ownerId || cand.state === 'dead') continue;
         if (isFriendly(owner, cand)) continue;
         if (dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+          if (isMahoragaVoidImmune(cand)) {
+            if (!dom.immuneShownIds.has(cand.id)) {
+              dom.immuneShownIds.add(cand.id);
+              emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
+            }
+            continue;
+          }
           cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.25);
+          if (elapsed <= 1.5 && !isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
+            cand.blocking = false;
+            cand.state = 'stagger';
+            cand.stateTimer = 0;
+            cand.stateDuration = Math.max(0.15, 1.5 - elapsed);
+            cand.vx *= Math.pow(0.01, dt);
+            cand.vy *= Math.pow(0.01, dt);
+          }
         }
       }
     } else if (dom.kind === 'shrine') {

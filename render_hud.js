@@ -1315,7 +1315,10 @@ function syncHud() {
   ui.slotShieldName.textContent = meHero.offhandName;
   const isMagmaSlot = meHero.offhandKind === 'magma_wall';
   const isVolleySlot = meHero.offhandKind === 'volley';
-  const isJjkRmbCdSlot = meHero.offhandKind === 'gojo_red' || meHero.offhandKind === 'maho_dash';
+  const isJjkRmbCdSlot =
+    meHero.offhandKind === 'gojo_red' ||
+    meHero.offhandKind === 'maho_dash' ||
+    meHero.offhandKind === 'sukuna_fuga';
   const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
   if (hasRmbCd && (me.rmbCooldown || 0) > 0) {

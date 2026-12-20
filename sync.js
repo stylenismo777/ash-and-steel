@@ -188,8 +188,9 @@ function emitDebris(x, y, count = 10, color = '#6e645b', speedMin = 85, speedMax
   sendNetEvent({ k: 'debris', x: Math.round(x), y: Math.round(y), count, color, speedMin, speedMax, size });
 }
 
-function emitDestroyPillar(rect) {
-  if (!destroyObstaclePillarLocal(rect.x, rect.y, rect.w, rect.h)) return;
+function emitDestroyPillar(rect, customLog = null) {
+  if (!rect || rect.kind !== 'pillar') return false;
+  if (!destroyObstaclePillarLocal(rect.x, rect.y, rect.w, rect.h)) return false;
   sendNetEvent({ k: 'destroyPillar', x: rect.x, y: rect.y, w: rect.w, h: rect.h });
   const cx = rect.x + rect.w * 0.5;
   const cy = rect.y + rect.h * 0.5;
@@ -202,7 +203,12 @@ function emitDestroyPillar(rect) {
   emitShake(8.5, 0.26);
   emitSfx('guardBreak');
   emitText(cx, cy - 18, 'ПРЕГРАДА РАЗРУШЕНА!', '#ffb469', 1.05);
-  emitLog('Железный Колосс сокрушил каменную преграду на арене!', 'blood');
+  if (customLog === null) {
+    emitLog('Железный Колосс сокрушил каменную преграду на арене!', 'blood');
+  } else if (customLog) {
+    emitLog(customLog, 'gold');
+  }
+  return true;
 }
 
 function isBossTransitionInvuln(entity) {

@@ -13,6 +13,7 @@ function spawnWave(wave) {
   archerClones = [];
   clearPaladinState();
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+  if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
   enemyGlobalSkillCd = 0;
   doorOpen = false;
   const hasRangedPlayer = players.some((p) => window.HeroCatalog.getHero(p.heroClass).isRanged);
@@ -104,6 +105,7 @@ function advanceToNextRoom() {
   necroCutscene = null;
   clearPaladinState();
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+  if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
 
   placePlayersAtEntrance();
 
@@ -225,6 +227,7 @@ function resetGame(overrideMode = null) {
   necroCutscene = null;
   clearPaladinState();
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+  if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
   if (typeof resetAltarState === 'function') resetAltarState();
   ui.combatLog.innerHTML = '';
 
@@ -302,6 +305,7 @@ function resetGame(overrideMode = null) {
   }
 
   // Синхронизируем счётчики дискретных команд
+  if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
   for (const p of players) {
     const inp = p.id === 'p1' ? localInput : remoteInputs[p.id];
     if (inp) {
@@ -806,6 +810,7 @@ function tick(now) {
           updateGroundWaves(simDt);
           updateMagmaWalls(simDt);
           if (typeof updateJjkWorldEffects === 'function') updateJjkWorldEffects(simDt);
+          if (typeof updateJjkBattleTimers === 'function') updateJjkBattleTimers(simDt);
           updateArcherClones(simDt);
           updateNecroEruptions(simDt);
           updateGolemDrops(simDt);

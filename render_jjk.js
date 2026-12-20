@@ -548,7 +548,9 @@
     const time = anim.time;
     const state = anim.state;
     const charge = e.sukunaCharge || 0;
-    const isCharging = state === 'sukuna_charging' || charge > 0.02;
+    const isFugaCast = state === 'sukuna_fuga_cast';
+    const fugaProg = isFugaCast ? clamp((e.stateTimer || 0) / Math.max(0.01, e.stateDuration || 0.75), 0, 1) : 0;
+    const isCharging = !isFugaCast && (state === 'sukuna_charging' || charge > 0.02);
     const chargeRatio = clamp(charge / 0.45, 0, 1);
     const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
     const sway = Math.sin(anim.step * 1.15) * (2.0 + anim.moveAmp * 2.5) * s;
@@ -587,7 +589,14 @@
     let rHandX = 10.5 * s;
     let rHandY = 13.2 * s;
 
-    if (isCharging) {
+    if (isFugaCast) {
+      // Натягивает пылающую огненную стрелу «Фуга» двумя руками перед собой
+      const drawK = easeOut(fugaProg);
+      lHandX = lerp(13 * s, 21.5 * s, drawK);
+      lHandY = lerp(-8 * s, -4.5 * s, drawK);
+      rHandX = lerp(12 * s, 7.5 * s, drawK);
+      rHandY = lerp(8 * s, 4.0 * s, drawK);
+    } else if (isCharging) {
       const pull = easeOut(chargeRatio);
       lHandX = lerp(11 * s, 17.5 * s, pull);
       lHandY = lerp(-13 * s, -7.5 * s, pull);
@@ -853,6 +862,103 @@
         ctx.moveTo(bx - 3.6 * s, -7.2 * s * sgn);
         ctx.lineTo(bx + 3.6 * s, 7.2 * s * sgn);
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // КАСТ ОГНЕННОЙ СТРЕЛЫ «ФУГА» (sukuna_fuga_cast) — огненный лук и раскалённая стрела в ладонях!
+    if (isFugaCast) {
+      ctx.save();
+      const k = easeOut(fugaProg);
+      const pulse = 0.86 + 0.14 * Math.sin(time * 24);
+      const bowX = 21 * s;
+      const pullX = lerp(15 * s, 6.5 * s, k);
+      const bowSpan = (12 + k * 9.5) * s;
+
+      // Мощный огненный ореол перед Сукуной
+      drawSoftGlow(
+        ctx,
+        19 * s,
+        0,
+        (16 + k * 18) * s * pulse,
+        'rgba(255, 250, 215, 0.85)',
+        'rgba(255, 118, 28, 0.56)',
+        'rgba(200, 24, 12, 0)'
+      );
+
+      // Пылающая дуга огненного лука
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(180, 24, 10, 0.82)';
+      ctx.lineWidth = (4.8 + k * 2.2) * s;
+      ctx.beginPath();
+      ctx.moveTo(bowX - 5 * s, -bowSpan);
+      ctx.quadraticCurveTo(bowX + 9 * s, 0, bowX - 5 * s, bowSpan);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff7b24';
+      ctx.lineWidth = (2.8 + k * 1.4) * s;
+      ctx.beginPath();
+      ctx.moveTo(bowX - 5 * s, -bowSpan);
+      ctx.quadraticCurveTo(bowX + 9 * s, 0, bowX - 5 * s, bowSpan);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fff5cc';
+      ctx.lineWidth = 1.2 * s;
+      ctx.beginPath();
+      ctx.moveTo(bowX - 4.2 * s, -bowSpan * 0.85);
+      ctx.quadraticCurveTo(bowX + 8.2 * s, 0, bowX - 4.2 * s, bowSpan * 0.85);
+      ctx.stroke();
+
+      // Раскалённая огненная тетива
+      ctx.strokeStyle = '#ffd86b';
+      ctx.lineWidth = 1.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(bowX - 5 * s, -bowSpan);
+      ctx.lineTo(pullX, 0);
+      ctx.lineTo(bowX - 5 * s, bowSpan);
+      ctx.stroke();
+
+      // Массивная пылающая огненная стрела
+      const tipX = (24 + k * 16) * s;
+      const shaftG = ctx.createLinearGradient(pullX, 0, tipX, 0);
+      shaftG.addColorStop(0, '#ff4518');
+      shaftG.addColorStop(0.55, '#ff9824');
+      shaftG.addColorStop(1, '#fff9d6');
+      ctx.strokeStyle = shaftG;
+      ctx.lineWidth = (3.6 + k * 2.6) * s;
+      ctx.beginPath();
+      ctx.moveTo(pullX, 0);
+      ctx.lineTo(tipX, 0);
+      ctx.stroke();
+
+      // Бело-жёлтое ядро древка
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = (1.3 + k * 1.0) * s;
+      ctx.beginPath();
+      ctx.moveTo(pullX + 3 * s, 0);
+      ctx.lineTo(tipX - 2 * s, 0);
+      ctx.stroke();
+
+      // Огненный наконечник
+      ctx.fillStyle = '#fff4c2';
+      ctx.beginPath();
+      ctx.moveTo(tipX + 6.5 * s, 0);
+      ctx.lineTo(tipX - 4.5 * s, -(3.8 + k * 2.4) * s);
+      ctx.lineTo(tipX - 1.5 * s, 0);
+      ctx.lineTo(tipX - 4.5 * s, (3.8 + k * 2.4) * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // Огненные искры вокруг натянутой стрелы
+      for (let i = 0; i < 6; i++) {
+        const a = time * 8 + i * 1.05;
+        const rr = (7 + k * 11 + Math.sin(time * 14 + i * 2) * 3) * s;
+        const sx = 20 * s + Math.cos(a) * rr * 0.75;
+        const sy = Math.sin(a) * rr;
+        ctx.fillStyle = i % 2 === 0 ? '#fff2b2' : '#ff5924';
+        ctx.beginPath();
+        ctx.arc(sx, sy, (1.3 + k * 1.1) * s, 0, TAU);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -1580,7 +1686,7 @@
     const maxDur = Math.max(0.1, dom.maxDuration || 4.0);
     const fadeOut = clamp((dom.timer || 0) / 0.45, 0, 1);
     const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.28, 0, 1));
-    const r = (dom.radius || 225) * (0.25 + 0.75 * openIn);
+    const r = (dom.radius || 285) * (0.25 + 0.75 * openIn);
     const pulse = 0.84 + 0.16 * Math.sin(gameTime * 6.8);
 
     ctx.save();
@@ -1991,6 +2097,91 @@
         ctx.fillStyle = i % 2 === 0 ? '#ff3856' : '#18060c';
         ctx.beginPath();
         ctx.arc(sx, sy, 1.9, 0, TAU);
+        ctx.fill();
+      }
+      return true;
+    }
+
+    if (pr.kind === 'jjk_fuga') {
+      // Огромная детализированная пылающая Огненная Стрела «Фуга» Сукуны (0 shadowBlur!)
+      const pulse = 0.88 + 0.12 * Math.sin(t * 28);
+      const tailLen = r * 5.2;
+      const tipX = r * 1.9;
+
+      // Внешнее раскалённое огненное сияние
+      drawSoftGlow(
+        ctx,
+        r * 0.25,
+        0,
+        r * 2.8 * pulse,
+        'rgba(255, 250, 210, 0.92)',
+        'rgba(255, 112, 24, 0.68)',
+        'rgba(190, 20, 8, 0)'
+      );
+
+      // Длинный многослойный огненный шлейф (алый -> оранжевый -> золотой)
+      const outerTailG = ctx.createLinearGradient(-tailLen, 0, tipX, 0);
+      outerTailG.addColorStop(0, 'rgba(180, 18, 8, 0)');
+      outerTailG.addColorStop(0.45, 'rgba(255, 68, 18, 0.55)');
+      outerTailG.addColorStop(0.82, 'rgba(255, 152, 36, 0.85)');
+      outerTailG.addColorStop(1, 'rgba(255, 244, 195, 0.95)');
+      ctx.fillStyle = outerTailG;
+      ctx.beginPath();
+      ctx.moveTo(tipX, 0);
+      ctx.quadraticCurveTo(r * 0.2, -r * 1.15, -tailLen, Math.sin(t * 24) * 4.5);
+      ctx.quadraticCurveTo(r * 0.2, r * 1.15, tipX, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Средний золотисто-оранжевый язык пламени
+      const midTailG = ctx.createLinearGradient(-tailLen * 0.7, 0, tipX, 0);
+      midTailG.addColorStop(0, 'rgba(255, 120, 24, 0)');
+      midTailG.addColorStop(0.5, 'rgba(255, 186, 56, 0.78)');
+      midTailG.addColorStop(1, 'rgba(255, 252, 224, 0.98)');
+      ctx.fillStyle = midTailG;
+      ctx.beginPath();
+      ctx.moveTo(tipX * 0.96, 0);
+      ctx.quadraticCurveTo(r * 0.15, -r * 0.68, -tailLen * 0.72, -Math.sin(t * 30) * 3.0);
+      ctx.quadraticCurveTo(r * 0.15, r * 0.68, tipX * 0.96, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Массивный огненный наконечник стрелы
+      ctx.fillStyle = '#ff6a1a';
+      ctx.beginPath();
+      ctx.moveTo(tipX + r * 0.55, 0);
+      ctx.lineTo(r * 0.15, -r * 0.95);
+      ctx.lineTo(r * 0.55, 0);
+      ctx.lineTo(r * 0.15, r * 0.95);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ослепительное бело-жёлтое ядро и древко стрелы
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath();
+      ctx.moveTo(tipX + r * 0.35, 0);
+      ctx.lineTo(r * 0.35, -r * 0.45);
+      ctx.lineTo(-tailLen * 0.46, 0);
+      ctx.lineTo(r * 0.35, r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-tailLen * 0.36, 0);
+      ctx.lineTo(tipX + r * 0.18, 0);
+      ctx.stroke();
+
+      // Летящие раскалённые искры вдоль хвоста
+      for (let i = 0; i < 6; i++) {
+        const phase = ((t * 14 + i * 1.37) % 1);
+        const sx = lerp(r * 0.8, -tailLen * 0.95, phase);
+        const sy = Math.sin(t * 20 + i * 2.4) * r * (0.45 + phase * 0.65);
+        ctx.fillStyle = i % 2 === 0 ? '#fff2b2' : '#ff6b24';
+        ctx.beginPath();
+        ctx.arc(sx, sy, (2.6 - phase * 1.4), 0, TAU);
         ctx.fill();
       }
       return true;

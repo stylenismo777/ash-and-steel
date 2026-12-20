@@ -237,7 +237,15 @@ function hasAltarBlessing(playerOrProxy, blessingId) {
 
 function isHeroWithBlockOrParry(heroClass) {
   const hero = window.HeroCatalog.getHero(heroClass || 'knight');
-  return hero.id !== 'archer' && hero.id !== 'mage' && hero.offhandKind !== 'volley' && hero.offhandKind !== 'magma_wall';
+  return (
+    hero.id !== 'archer' &&
+    hero.id !== 'mage' &&
+    hero.offhandKind !== 'volley' &&
+    hero.offhandKind !== 'magma_wall' &&
+    hero.offhandKind !== 'gojo_red' &&
+    hero.offhandKind !== 'maho_dash' &&
+    hero.offhandKind !== 'sukuna_fuga'
+  );
 }
 
 function isBossOrMiniBossTarget(target) {

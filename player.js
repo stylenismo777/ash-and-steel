@@ -697,7 +697,8 @@ function updatePlayer(p, inp, dt) {
     hero.offhandKind !== 'volley' &&
     hero.offhandKind !== 'magma_wall' &&
     hero.offhandKind !== 'gojo_red' &&
-    hero.offhandKind !== 'maho_dash';
+    hero.offhandKind !== 'maho_dash' &&
+    hero.offhandKind !== 'sukuna_fuga';
   const wantsBlock = canBlockClass && inp.block && p.state === 'idle' && p.exhaustedTimer <= 0 && p.stamina > 2;
   if (wantsBlock && !p.blocking) {
     p.blocking = true;

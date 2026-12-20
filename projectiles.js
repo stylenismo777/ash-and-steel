@@ -424,6 +424,7 @@ function updateFireZones(dt) {
         id: fz.ownerId,
         name: fz.ownerName,
         isPlayer: fz.ownerIsPlayer,
+        heroClass: fz.ownerHeroClass || '',
         team: fz.team,
         x: fz.x,
         y: fz.y

@@ -529,6 +529,8 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     mahoAdaptBuffTimer: 0,
     mahoAdaptCd: 0,
     mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
+    mahoTotalAdaptations: 0,
+    jjkFlaskTimer: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
 
@@ -657,6 +659,8 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     mahoAdaptBuffTimer: 0,
     mahoAdaptCd: 0,
     mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
+    mahoTotalAdaptations: 0,
+    jjkFlaskTimer: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
     burstLeft: 0,
@@ -737,6 +741,8 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     mahoAdaptBuffTimer: 0,
     mahoAdaptCd: 0,
     mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
+    mahoTotalAdaptations: 0,
+    jjkFlaskTimer: 0,
 
     potions: !cfg.isBoss && !cfg.isSummon && !cfg.isGolem ? 0 : cfg.potions || 0,
     potionApplied: false,

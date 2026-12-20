@@ -887,7 +887,13 @@ canvas.addEventListener('mousedown', (e) => {
     mouse.rightDown = true;
     const me = getMyPlayer();
     const offKind = me ? window.HeroCatalog.getHero(me.heroClass).offhandKind : '';
-    if (offKind === 'volley' || offKind === 'magma_wall' || offKind === 'gojo_red' || offKind === 'maho_dash') {
+    if (
+      offKind === 'volley' ||
+      offKind === 'magma_wall' ||
+      offKind === 'gojo_red' ||
+      offKind === 'maho_dash' ||
+      offKind === 'sukuna_fuga'
+    ) {
       localInput.altSeq++;
     }
     refreshLocalMovementInput();
