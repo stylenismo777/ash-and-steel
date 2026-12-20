@@ -260,6 +260,13 @@ function serializeEntity(e) {
     sStT: Math.round((e.samuraiStanceTimer || 0) * 10) / 10,
     sSt: e.samuraiStacks || 0,
     wSlw: (e.woundSlowTimer || 0) > 0 ? 1 : 0,
+    vSlw: (e.voidSlowTimer || 0) > 0 ? 1 : 0,
+    gInf: Math.round((e.gojoInfinityTimer || 0) * 100) / 100,
+    gPur: Math.round((e.gojoPurpleCd || 0) * 10) / 10,
+    sChg: Math.round((e.sukunaCharge || 0) * 100) / 100,
+    mRot: Math.round((e.mahoWheelRot || 0) * 1000) / 1000,
+    mFls: Math.round((e.mahoWheelFlash || 0) * 100) / 100,
+    mBuf: Math.round((e.mahoAdaptBuffTimer || 0) * 100) / 100,
     pPh: e.paladinPhase || 1,
     pSh: Math.round((e.paladinShieldHp || 0) * 10) / 10,
     pShM: e.paladinShieldMax || 0,
@@ -430,6 +437,8 @@ function sendSnapshot() {
     cBl: colossusBlasters.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), a: Math.round(b.angle * 1000) / 1000, t: Math.round(b.timer * 100) / 100, ct: b.chargeTime, ft: b.fireTime, w: b.width })),
     cDb: colossusDarkBeams.map((d) => ({ x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, d: d.delay })),
     cCs: colossusCutscene ? { k: colossusCutscene.kind, x: Math.round(colossusCutscene.x), y: Math.round(colossusCutscene.y), t: Math.round(colossusCutscene.timer * 100) / 100, d: colossusCutscene.duration, ix: Math.round(colossusCutscene.impX), iy: Math.round(colossusCutscene.impY), iv: colossusCutscene.impVisible ? 1 : 0 } : null,
+    jjkD: jjkDomains.map((d) => ({ id: d.id, o: d.ownerId, k: d.kind, x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, md: d.maxDuration })),
+    jjkS: jjkSlashes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), a: Math.round(s.angle * 1000) / 1000, l: s.len, t: Math.round(s.timer * 100) / 100, mt: s.maxTimer, h: s.heavy ? 1 : 0, c: s.color || '#ff2e4c' })),
     shop: shopState && shopState.open ? shopState : null,
     altar:
       typeof altarState !== 'undefined' && altarState && altarState.open
@@ -624,6 +633,8 @@ function applySnapshot(msg) {
   colossusBlasters = (Array.isArray(msg.cBl) ? msg.cBl : []).map((b) => ({ x: b.x, y: b.y, angle: b.a, timer: b.t, chargeTime: b.ct || 0.9, fireTime: b.ft || 0.46, width: b.w || 46 }));
   colossusDarkBeams = (Array.isArray(msg.cDb) ? msg.cDb : []).map((d) => ({ x: d.x, y: d.y, radius: d.r, timer: d.t, delay: d.d || 0.88 }));
   colossusCutscene = msg.cCs ? { kind: msg.cCs.k, x: msg.cCs.x, y: msg.cCs.y, timer: msg.cCs.t, duration: msg.cCs.d, impX: msg.cCs.ix, impY: msg.cCs.iy, impVisible: !!msg.cCs.iv } : null;
+  jjkDomains = (Array.isArray(msg.jjkD) ? msg.jjkD : []).map((d) => ({ id: d.id, ownerId: d.o, kind: d.k, x: d.x, y: d.y, radius: d.r, timer: d.t, maxDuration: d.md || 3.5 }));
+  jjkSlashes = (Array.isArray(msg.jjkS) ? msg.jjkS : []).map((s) => ({ x: s.x, y: s.y, angle: s.a, len: s.l, timer: s.t, maxTimer: s.mt || 0.22, heavy: !!s.h, color: s.c || '#ff2e4c' }));
 }
 
 function reconcileList(currentList, incoming, isPlayerList) {
@@ -647,6 +658,13 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.samuraiStanceTimer = s.sStT || 0;
     e.samuraiStacks = s.sSt || 0;
     e.woundSlowTimer = s.wSlw ? 0.5 : 0;
+    e.voidSlowTimer = s.vSlw ? 0.5 : 0;
+    e.gojoInfinityTimer = s.gInf || 0;
+    e.gojoPurpleCd = s.gPur || 0;
+    e.sukunaCharge = s.sChg || 0;
+    e.mahoWheelRot = s.mRot || 0;
+    e.mahoWheelFlash = s.mFls || 0;
+    e.mahoAdaptBuffTimer = s.mBuf || 0;
     if (isPlayerList) {
       e.heroClass = s.hc || e.heroClass || 'knight';
       e.weaponKind = s.wk || window.HeroCatalog.getHero(e.heroClass).weaponKind;
@@ -884,6 +902,7 @@ function handleNetworkEvent(ev) {
       golemDrops.length = 0;
       necroCutscene = null;
       clearPaladinState();
+      if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
       if (typeof resetAltarState === 'function') resetAltarState();
       ui.combatLog.innerHTML = '';
       ui.overlay.classList.add('hidden');
@@ -928,7 +947,9 @@ function sendGuestInput(force = false) {
     ix: localInput.ix,
     iy: localInput.iy,
     aim: Math.round(localInput.aim * 1000) / 1000,
+    ad: Math.round(localInput.aimDist || 160),
     blk: localInput.block ? 1 : 0,
+    ah: localInput.atkHold ? 1 : 0,
     atk: localInput.atkSeq,
     alt: localInput.altSeq,
     sk: localInput.skillSeq,
@@ -1026,7 +1047,9 @@ net.onMessage = (msg, fromPlayerId) => {
       ix: clamp(Number(msg.ix) || 0, -1, 1),
       iy: clamp(Number(msg.iy) || 0, -1, 1),
       aim: Number(msg.aim) || 0,
+      aimDist: clamp(Number(msg.ad) || 160, 0, 320),
       block: !!msg.blk,
+      atkHold: !!msg.ah,
       atkSeq: Number(msg.atk) || 0,
       altSeq: Number(msg.alt) || 0,
       skillSeq: Number(msg.sk) || 0,

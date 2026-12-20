@@ -25,9 +25,10 @@ function spawnProjectile(owner, kind, x, y, angle, damage, speed, radius, extra 
     radius,
     predatorRollSeq: extra && extra.predatorRollSeq ? extra.predatorRollSeq : 0,
     fromClone: !!(extra && extra.fromClone),
-    life: kind === 'skull' ? window.BossCatalog.NECROMANCER.skullLife : 2.2
+    hitIds: extra && extra.hitIds ? extra.hitIds : null,
+    life: extra && extra.life ? extra.life : kind === 'skull' ? window.BossCatalog.NECROMANCER.skullLife : 2.2
   });
-  emitSfx(kind === 'fireball' || kind === 'skull' ? 'fireball' : 'bow');
+  emitSfx(kind === 'fireball' || kind === 'skull' || kind === 'jjk_red' || kind === 'jjk_purple' ? 'fireball' : 'bow');
 }
 
 
@@ -59,9 +60,12 @@ function detonateFireball(pr, directHitId = null) {
     if (isFriendly(ownerProxy, cand)) continue;
     const d = dist(pr.x, pr.y, cand.x, cand.y);
     if (d <= blastRadius + cand.radius) {
-      const finalBlast = pr.ownerIsPlayer
+      let finalBlast = pr.ownerIsPlayer
         ? applyAltarAttackModifiers(ownerProxy, cand, scaledBlast, { consumePredator: false })
         : mitigateAltarHazardDamage(cand, scaledBlast);
+      if (typeof applyJjkDamageModifiers === 'function') {
+        finalBlast = applyJjkDamageModifiers(ownerProxy, cand, finalBlast, 'ranged');
+      }
       if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
         damageNecromancer(cand, finalBlast, ownerProxy);
         if (necroCutscene || paladinCutscene || colossusCutscene) return;
@@ -364,6 +368,9 @@ function updateGroundWaves(dt) {
             dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
           }
           dmg = mitigateAltarHazardDamage(cand, dmg);
+          if (typeof applyJjkDamageModifiers === 'function') {
+            dmg = applyJjkDamageModifiers(ownerProxy, cand, dmg, 'ranged');
+          }
           cand.hp = Math.max(0, cand.hp - dmg);
           cand.hurtFlash = 0.24;
           cand.vx += Math.cos(gw.angle) * B.slamKnockback;
@@ -426,9 +433,12 @@ function updateFireZones(dt) {
         if (isFriendly(ownerProxy, cand)) continue;
         if (dist(fz.x, fz.y, cand.x, cand.y) <= fz.radius + cand.radius * 0.6) {
           const diff = getDifficultyCfg();
-          const tickDmg = fz.ownerIsPlayer
+          let tickDmg = fz.ownerIsPlayer
             ? 4
             : mitigateAltarHazardDamage(cand, Math.max(1, Math.round(4 * diff.damageMult)));
+          if (typeof applyJjkDamageModifiers === 'function') {
+            tickDmg = applyJjkDamageModifiers(ownerProxy, cand, tickDmg, 'dot');
+          }
           if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
             damageNecromancer(cand, tickDmg, ownerProxy);
             if (necroCutscene || paladinCutscene || colossusCutscene) return;
@@ -465,6 +475,10 @@ function updateProjectiles(dt) {
     }
     const pr = projectiles[i];
     if (!pr) continue;
+    if (typeof isJjkProjectile === 'function' && isJjkProjectile(pr)) {
+      updateJjkProjectileStep(pr, i, dt);
+      continue;
+    }
     pr.life -= dt;
     if (pr.kind === 'skull') {
       // Самонаводящийся фиолетовый череп Некроманта
@@ -836,6 +850,9 @@ function updateProjectiles(dt) {
         }
         if (isFire && hitTarget.isPlayer) {
           dmg = mitigateAltarHazardDamage(hitTarget, dmg);
+        }
+        if (typeof applyJjkDamageModifiers === 'function') {
+          dmg = applyJjkDamageModifiers(killerProxy, hitTarget, dmg, 'ranged');
         }
 
         if (hitTarget.archetype === 'miniboss_necro' || hitTarget.archetype === 'miniboss_paladin' || hitTarget.archetype === 'boss_knight') {

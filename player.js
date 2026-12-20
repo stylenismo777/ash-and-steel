@@ -28,8 +28,11 @@ function spendStamina(entity, amount) {
 // ============================================================================
 // ДЕЙСТВИЯ ИГРОКОВ
 // ============================================================================
-function tryPlayerAttack(p, aimAngle, isVolley = false) {
+function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   if (gameOver || p.state === 'dead') return;
+  if (typeof tryJjkPlayerAttack === 'function' && tryJjkPlayerAttack(p, inp || { aim: aimAngle, aimDist: 160, atkHold: false, block: false }, isVolley)) {
+    return;
+  }
   const hero = window.HeroCatalog.getHero(p.heroClass);
   if (isVolley && hero.offhandKind === 'volley' && (p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ВЕЕР: ${p.rmbCooldown.toFixed(1)}с`, '#d48b63', 0.82);
@@ -103,6 +106,8 @@ function tryPlayerAttack(p, aimAngle, isVolley = false) {
       );
     } else if (hero.id === 'assassin' && !isVolley && !isBlockCounter) {
       baseDmg = Math.max(1, Math.round(baseDmg * PVP_BALANCE.assassinLmbDamageMult));
+    } else if (hero.id === 'mahoraga' && !isVolley && !isBlockCounter) {
+      baseDmg = Math.max(1, Math.round(baseDmg * PVP_BALANCE.mahoragaLmbDamageMult));
     }
   }
   if (p.enraged && hero.rageDamage && !isVolley) {
@@ -420,6 +425,7 @@ function updateArcherClones(dt) {
 
 function tryPlayerSkill(p, aimAngle) {
   if (gameOver || p.state === 'dead') return;
+  if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if (hero.id === 'archer') {
@@ -483,7 +489,8 @@ function tryPlayerSkill(p, aimAngle) {
         cand.vx += Math.cos(pushA) * 445 * kbMult;
         cand.vy += Math.sin(pushA) * 445 * kbMult;
         if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
-          const dmg = applyAltarAttackModifiers(p, cand, 14);
+          let dmg = applyAltarAttackModifiers(p, cand, 14);
+          if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'ranged');
           if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
             damageNecromancer(cand, dmg, p);
             continue;
@@ -643,6 +650,7 @@ function updatePlayer(p, inp, dt) {
   }
   updateStatusEffects(p, dt);
   if (p.state === 'dead') return;
+  if (typeof updateJjkPlayerPreState === 'function') updateJjkPlayerPreState(p, inp, dt);
 
   // Ярость игрока-Берсерка при ОЗ <= 45%: урон 30 -> 38, выносливость 95 -> 125!
   if (hero.hasRage && !p.enraged && p.hp > 0 && p.hp <= p.maxHp * 0.45) {
@@ -660,14 +668,16 @@ function updatePlayer(p, inp, dt) {
 
   if (inp.atkSeq > p.lastAtkSeq) {
     p.lastAtkSeq = inp.atkSeq;
-    tryPlayerAttack(p, inp.aim, false);
+    tryPlayerAttack(p, inp.aim, false, inp);
   }
   if ((inp.altSeq || 0) > (p.lastAltSeq || 0)) {
     p.lastAltSeq = inp.altSeq;
     if (hero.offhandKind === 'volley') {
-      tryPlayerAttack(p, inp.aim, true);
+      tryPlayerAttack(p, inp.aim, true, inp);
     } else if (hero.offhandKind === 'magma_wall') {
       tryMageMagmaWall(p, inp.aim);
+    } else if (typeof tryJjkPlayerAlt === 'function') {
+      tryJjkPlayerAlt(p, inp);
     }
   }
   if ((inp.skillSeq || 0) > (p.lastSkillSeq || 0)) {
@@ -683,7 +693,11 @@ function updatePlayer(p, inp, dt) {
     tryPlayerPotion(p);
   }
 
-  const canBlockClass = hero.offhandKind !== 'volley' && hero.offhandKind !== 'magma_wall';
+  const canBlockClass =
+    hero.offhandKind !== 'volley' &&
+    hero.offhandKind !== 'magma_wall' &&
+    hero.offhandKind !== 'gojo_red' &&
+    hero.offhandKind !== 'maho_dash';
   const wantsBlock = canBlockClass && inp.block && p.state === 'idle' && p.exhaustedTimer <= 0 && p.stamina > 2;
   if (wantsBlock && !p.blocking) {
     p.blocking = true;
@@ -757,10 +771,15 @@ function updatePlayer(p, inp, dt) {
       const pushA = dd > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : p.skillDashAngle;
       const kbMult = cand.isBoss ? 0.35 : 1.0;
 
+      if (kind === 'maho_dash') {
+        p.stateTimer = p.stateDuration;
+        continue;
+      }
       if (kind === 'knight_bash') {
         let dmg = 24;
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
+        if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
         if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
           damageNecromancer(cand, dmg, p);
           p.stateTimer = p.stateDuration;
@@ -790,6 +809,7 @@ function updatePlayer(p, inp, dt) {
         let dmg = 15;
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
+        if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
         if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
           damageNecromancer(cand, dmg, p);
           continue;
@@ -820,7 +840,8 @@ function updatePlayer(p, inp, dt) {
           }
         }
       } else if (kind === 'spear_pierce') {
-        const dmg = applyAltarAttackModifiers(p, cand, 36, { isHeavyOrSkill: true });
+        let dmg = applyAltarAttackModifiers(p, cand, 36, { isHeavyOrSkill: true });
+        if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
         if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
           damageNecromancer(cand, dmg, p);
           continue;
@@ -840,6 +861,7 @@ function updatePlayer(p, inp, dt) {
         let dmg = p.enraged ? 44 : 34;
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
+        if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
         if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
           damageNecromancer(cand, dmg, p);
           continue;
@@ -866,10 +888,15 @@ function updatePlayer(p, inp, dt) {
     }
 
     if (p.stateTimer >= p.stateDuration) {
+      if (kind === 'maho_dash' && typeof triggerMahoragaDashSlam === 'function') {
+        triggerMahoragaDashSlam(p);
+      }
       p.state = 'idle';
       p.stateTimer = 0;
       p.skillDashKind = '';
     }
+  } else if (typeof updateJjkPlayerCustomState === 'function' && updateJjkPlayerCustomState(p, inp, ix, iy, dt)) {
+    // Обработано в jjk_heroes.js (зарядка Фиолетового / Сукуны)
   } else if (p.state === 'charging') {
     // Самурай удерживает ЛКМ: копит заряд для разрубающего удара (короткое нажатие -> быстрый удар с разворота!)
     p.chargeTimer = (p.chargeTimer || 0) + dt;
@@ -921,8 +948,17 @@ function updatePlayer(p, inp, dt) {
               ? PVP_BALANCE.archerParalyzeSlowMult
               : 0.72
             : 1.0;
+    const voidSlowMult =
+      (p.voidSlowTimer || 0) > 0 ? (gameMode === 'pvp' ? PVP_BALANCE.gojoVoidSlowMult : 0.55) : 1.0;
+    const mahoSpeedMult = (p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
-    const moveBase = (p.moveSpeed || hero.moveSpeed || 186) * (p.enraged ? 1.15 : 1.0) * slowMult * moveSpeedMult;
+    const moveBase =
+      (p.moveSpeed || hero.moveSpeed || 186) *
+      (p.enraged ? 1.15 : 1.0) *
+      slowMult *
+      voidSlowMult *
+      mahoSpeedMult *
+      moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);
     p.vy = lerp(p.vy, iy * baseSpeed, 14 * dt);
@@ -948,6 +984,11 @@ function updatePlayer(p, inp, dt) {
           p.predatorConsumedRollSeq !== p.predatorRollSeq
             ? p.predatorRollSeq || 0
             : 0;
+        if (p.heroClass === 'gojo' && typeof fireGojoWindupProjectile === 'function' && fireGojoWindupProjectile(p, armedPredatorSeq)) {
+          p.state = 'recovery';
+          p.stateTimer = 0;
+          p.stateDuration = hero.recovery || 0.41;
+        } else {
         for (const off of offsets) {
           const shotAngle = normalizeAngle(p.attackOriginAngle + off);
           let sx = p.x + Math.cos(shotAngle) * spawnDist;
@@ -996,6 +1037,7 @@ function updatePlayer(p, inp, dt) {
         p.state = 'recovery';
         p.stateTimer = 0;
         p.stateDuration = hero.recovery || 0.28;
+        }
       } else {
         p.state = 'active';
         p.stateTimer = 0;

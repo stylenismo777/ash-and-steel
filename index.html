@@ -340,7 +340,26 @@
           <div id="dev-pass-err" class="dev-err hidden">Неверный пароль</div>
         </div>
 
+        <div id="dev-secret-view" class="dev-controls-view hidden">
+          <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+            <p class="setting-note" style="margin: 0; font-size: 13px; color: #d8cfc4;">
+              Секретный доступ открывает 3 героев из «Магической битвы» (Сатору Годжо, Рёмен Сукуна, Махорага) для PvE, PvP и Полигона. Прогресс забегов сохраняется честно.
+            </p>
+            <button id="btn-secret-unlock-jjk" class="primary-btn">Открыть секретных героев (Магическая битва)</button>
+            <div id="secret-jjk-status" class="setting-note hidden" style="color: #7fe0a0; font-weight: 700; text-align: center;">
+              Секретные герои открыты!
+            </div>
+          </div>
+          <div class="settings-footer" style="margin-top: 14px;">
+            <button id="btn-dev-secret-relogin" class="icon-btn">Другой код</button>
+            <button id="btn-dev-secret-close" class="primary-btn">ЗАКРЫТЬ</button>
+          </div>
+        </div>
+
         <div id="dev-controls-view" class="dev-controls-view hidden">
+          <div class="setting-row-actions" style="margin-bottom: 10px;">
+            <button id="btn-dev-unlock-jjk" class="secondary-btn" style="width: 100%;">Открыть секретных героев (Магическая битва)</button>
+          </div>
           <div class="setting-row">
             <label class="toggle-label" for="dev-god-mode">
               <input type="checkbox" id="dev-god-mode" />
@@ -682,6 +701,7 @@
   <script src="render_paladin.js"></script>
   <script src="render_colossus.js"></script>
   <script src="render_mobs.js"></script>
+  <script src="render_jjk.js"></script>
   <script src="render_entities.js"></script>
   <script src="vfx.js"></script>
   <script src="audio.js"></script>
@@ -689,6 +709,7 @@
   <script src="arena_buffer.js"></script>
   <script src="sync.js"></script>
   <script src="altar.js"></script>
+  <script src="jjk_heroes.js"></script>
   <script src="player.js"></script>
   <script src="combat.js"></script>
   <script src="projectiles.js"></script>

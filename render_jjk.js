@@ -1,0 +1,1979 @@
+// РЕНДЕР 3 СЕКРЕТНЫХ ГЕРОЕВ «МАГИЧЕСКОЙ БИТВЫ» (JJK):
+// Сатору Годжо (gojo), Рёмен Сукуна (sukuna), Махорага (mahoraga),
+// а также их Территории (Безграничная Пустота / Зловещая Святыня), разрезы и снаряды.
+// Чистый Canvas (0 вызовов ctx.shadowBlur), dark-fantasy ink-стиль, вид сверху (+X — вперёд).
+(() => {
+  'use strict';
+
+  const PI = Math.PI;
+  const TAU = PI * 2;
+  const INK = '#0d0b10';
+
+  function clamp(v, min, max) {
+    return v < min ? min : v > max ? max : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function easeOut(t) {
+    const u = 1 - t;
+    return 1 - u * u;
+  }
+
+  function easeInOut(t) {
+    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  }
+
+  // Мягкое радиальное свечение (замена ctx.shadowBlur)
+  function drawSoftGlow(ctx, x, y, r, inner, mid, outer) {
+    if (r <= 0.5) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.5, mid);
+    g.addColorStop(1, outer);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  function handles(e) {
+    return !!(e && (e.heroClass === 'gojo' || e.heroClass === 'sukuna' || e.heroClass === 'mahoraga'));
+  }
+
+  function getAnim(e, opts) {
+    const dur = Math.max(0.01, e.stateDuration || (opts && opts.dur) || 0.35);
+    const t = clamp((e.stateTimer || 0) / dur, 0, 1);
+    const speed = Math.hypot(e.vx || 0, e.vy || 0);
+    const moveAmp = clamp(speed / 160, 0, 1);
+    const step = e.stepPhase || 0;
+    const time = (opts && opts.gameTime) || 0;
+    const breathe = Math.sin(time * 3.0 + (e.x || 0) * 0.03) * 0.7;
+    const swingDir = e.swingDir === -1 ? -1 : 1;
+    const hurt = (e.hurtFlash || 0) > 0;
+    const isBlocking = !!(e.blocking || e.state === 'guard');
+    return {
+      dur,
+      t,
+      speed,
+      moveAmp,
+      step,
+      time,
+      breathe,
+      swingDir,
+      hurt,
+      isBlocking,
+      state: e.state || 'idle',
+      attackType: e.attackType || 'light'
+    };
+  }
+
+  // Фляга крови при лечении (без shadowBlur)
+  function drawBloodFlask(ctx, s) {
+    ctx.save();
+    const fx = 14 * s;
+    const fy = 6.5 * s;
+    drawSoftGlow(ctx, fx, fy, 10 * s, 'rgba(255, 58, 72, 0.58)', 'rgba(200, 24, 38, 0.24)', 'rgba(140, 12, 20, 0)');
+    const g = ctx.createRadialGradient(fx - 1.5 * s, fy - 1.5 * s, 0.8 * s, fx, fy, 5.2 * s);
+    g.addColorStop(0, '#ff9ea6');
+    g.addColorStop(0.5, '#d92632');
+    g.addColorStop(1, '#5e0a12');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#ffd2d6';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 5.0 * s, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Эффект замедления от «Безграничной Пустоты» на самом бойце
+  function drawVoidSlowAura(ctx, e, s, time) {
+    if (!((e.voidSlowTimer || 0) > 0.01)) return;
+    const alpha = clamp((e.voidSlowTimer || 0) / 0.35, 0.25, 1);
+    ctx.save();
+    ctx.strokeStyle = `rgba(122, 230, 255, ${(0.55 * alpha).toFixed(3)})`;
+    ctx.lineWidth = 1.6 * s;
+    ctx.setLineDash([5 * s, 4 * s]);
+    ctx.rotate(time * 2.4);
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 * s, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Маленькая ветвящаяся молния между (x0,y0) и (x1,y1)
+  function drawLightningArc(ctx, x0, y0, x1, y1, seed, amp, color, width) {
+    const segs = 5;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    for (let i = 1; i < segs; i++) {
+      const f = i / segs;
+      const jag = Math.sin(seed * 17.3 + i * 9.1) * amp * Math.sin(f * PI);
+      ctx.lineTo(x0 + dx * f + nx * jag, y0 + dy * f + ny * jag);
+    }
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 1. САТОРУ ГОДЖО (gojo)
+  // =========================================================================
+  function drawGojo(ctx, e, opts, anim) {
+    const s = (opts && opts.bodyScale) || 1.0;
+    const hurt = anim.hurt;
+    const time = anim.time;
+    const state = anim.state;
+    const isPurpleCharge = state === 'gojo_purple_charge';
+    const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
+    const isRedCast = isAttack && (anim.attackType === 'heavy' || anim.attackType === 'red');
+    const infTimer = e.gojoInfinityTimer || 0;
+    const hasInfinity = infTimer > 0.01;
+    const sway = Math.sin(anim.step * 1.2) * (1.8 + anim.moveAmp * 2.4) * s;
+
+    ctx.save();
+
+    // Нижняя фалда тёмной куртки мага (колышется при движении)
+    const coatG = ctx.createLinearGradient(-15 * s, 0, 6 * s, 0);
+    coatG.addColorStop(0, hurt ? '#8aa4c4' : '#0b0e18');
+    coatG.addColorStop(0.55, hurt ? '#a9c6e8' : '#151c2e');
+    coatG.addColorStop(1, hurt ? '#cfe2fa' : '#1f2942');
+    ctx.fillStyle = coatG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(2 * s, -12.5 * s);
+    ctx.quadraticCurveTo(-8 * s, -14 * s + sway * 0.4, -15.5 * s, -9.5 * s + sway);
+    ctx.quadraticCurveTo(-18 * s, sway * 0.9, -15.5 * s, 9.5 * s + sway);
+    ctx.quadraticCurveTo(-8 * s, 14 * s + sway * 0.4, 2 * s, 12.5 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Координаты рук с учётом фазы боя
+    let lHandX = 8.5 * s;
+    let lHandY = -12.8 * s;
+    let rHandX = 9.5 * s;
+    let rHandY = 12.8 * s;
+    let purpleProg = 0;
+
+    if (isPurpleCharge) {
+      purpleProg = clamp((e.stateTimer || 0) / Math.max(0.01, e.stateDuration || 0.45), 0, 1);
+      const converge = easeInOut(purpleProg);
+      lHandX = lerp(13 * s, 18 * s, converge);
+      lHandY = lerp(-15 * s, -5.5 * s, converge);
+      rHandX = lerp(13 * s, 18 * s, converge);
+      rHandY = lerp(15 * s, 5.5 * s, converge);
+    } else if (isAttack) {
+      const k = state === 'windup' ? -0.35 * anim.t : state === 'active' ? 1.0 : 1.0 - anim.t;
+      if (isRedCast) {
+        rHandX = (10 + 10.5 * k) * s;
+        rHandY = (11 - 5.5 * k) * s;
+        lHandX = (6 - 2 * k) * s;
+        lHandY = -13 * s;
+      } else {
+        lHandX = (10 + 9.5 * k) * s;
+        lHandY = (-11 + 5.0 * k) * s;
+        rHandX = (8 + 2.5 * k) * s;
+        rHandY = 13 * s;
+      }
+    } else if (anim.isBlocking) {
+      lHandX = 13.5 * s;
+      lHandY = -6.5 * s;
+      rHandX = 13.5 * s;
+      rHandY = 6.5 * s;
+    } else {
+      const walkSwing = Math.sin(anim.step) * 2.4 * anim.moveAmp * s;
+      lHandX += walkSwing;
+      rHandX -= walkSwing;
+    }
+
+    // Рукава и кисти
+    const drawSleeveAndHand = (hx, hy, side) => {
+      const shX = 1.5 * s;
+      const shY = side * 12.2 * s;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 7.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(shX, shY);
+      ctx.lineTo(hx - 1.2 * s, hy);
+      ctx.stroke();
+
+      ctx.strokeStyle = hurt ? '#b8d4f4' : '#182035';
+      ctx.lineWidth = 4.8 * s;
+      ctx.beginPath();
+      ctx.moveTo(shX, shY);
+      ctx.lineTo(hx - 1.2 * s, hy);
+      ctx.stroke();
+
+      // Светлая ладонь
+      ctx.fillStyle = hurt ? '#ffe8e8' : '#f0dcd2';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 3.1 * s, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawSleeveAndHand(lHandX, lHandY, -1);
+    drawSleeveAndHand(rHandX, rHandY, 1);
+
+    // Торс: строгий тёмно-синий китель мага с высоким воротником
+    const torsoG = ctx.createRadialGradient(2 * s, -2 * s, 1, 0, 0, 15.5 * s);
+    if (hurt) {
+      torsoG.addColorStop(0, '#d8ecff');
+      torsoG.addColorStop(0.6, '#7ba4cf');
+      torsoG.addColorStop(1, '#31496b');
+    } else {
+      torsoG.addColorStop(0, '#273452');
+      torsoG.addColorStop(0.55, '#161d30');
+      torsoG.addColorStop(1, '#0b0e18');
+    }
+    ctx.fillStyle = torsoG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.ellipse(0.5 * s, 0, (11.5 + anim.breathe * 0.35) * s, (14.8 + anim.breathe * 0.25) * s, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Строчка и золотая пуговица воротника
+    ctx.strokeStyle = hurt ? '#ffffff' : 'rgba(120, 156, 210, 0.35)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-2 * s, -10.5 * s);
+    ctx.quadraticCurveTo(4 * s, 0, -2 * s, 10.5 * s);
+    ctx.stroke();
+
+    ctx.fillStyle = '#d8b76a';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.arc(7.5 * s, 2.5 * s, 1.55 * s, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Высокий воротник-стойка
+    ctx.fillStyle = hurt ? '#9ec0e6' : '#101524';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(1.5 * s, 0, 9.6 * s, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Голова + чёрная повязка на глазах
+    const headX = 2.6 * s;
+    const headR = 8.4 * s;
+    const skinG = ctx.createRadialGradient(headX + 2.5 * s, -1.5 * s, 1, headX, 0, headR);
+    skinG.addColorStop(0, hurt ? '#ffffff' : '#f7e6dc');
+    skinG.addColorStop(1, hurt ? '#d4c2c2' : '#d2b6a8');
+    ctx.fillStyle = skinG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(headX, 0, headR, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Чёрная повязка на глазах спереди
+    ctx.fillStyle = '#090b10';
+    ctx.strokeStyle = '#252c3e';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(headX, 0, headR + 0.35 * s, -1.18, 1.18);
+    ctx.quadraticCurveTo(headX + 4.0 * s, 0, headX + Math.cos(-1.18) * (headR + 0.35 * s), Math.sin(-1.18) * (headR + 0.35 * s));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Проглядывающее сияние Шести Глаз при Фиолетовом, Бесконечности или атаке
+    const sixEyesActive = isPurpleCharge || hasInfinity || state === 'active';
+    if (sixEyesActive) {
+      const eyeGlow = isPurpleCharge ? 1.0 : 0.72 + 0.25 * Math.sin(time * 9);
+      for (const side of [-1, 1]) {
+        const ex = headX + 6.4 * s;
+        const ey = side * 2.8 * s;
+        drawSoftGlow(
+          ctx,
+          ex,
+          ey,
+          5.6 * s * eyeGlow,
+          'rgba(180, 245, 255, 0.85)',
+          'rgba(76, 201, 255, 0.36)',
+          'rgba(76, 201, 255, 0)'
+        );
+        ctx.fillStyle = '#e0fbff';
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, 1.35 * s, 1.05 * s, 0, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // Контрастные светло-белые/ледяные растрёпанные волосы Годжо
+    const hairG = ctx.createRadialGradient(headX - 1.5 * s, -2 * s, 1, headX - 1 * s, 0, headR * 1.45);
+    hairG.addColorStop(0, '#ffffff');
+    hairG.addColorStop(0.55, '#eef6ff');
+    hairG.addColorStop(1, '#9ab8d8');
+    ctx.fillStyle = hairG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.35;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    // 9 динамичных заострённых прядей вокруг макушки и затылка
+    const spikes = [
+      { a: -2.95, r: 1.42 },
+      { a: -2.45, r: 1.52 },
+      { a: -1.95, r: 1.38 },
+      { a: -1.42, r: 1.30 },
+      { a: -0.95, r: 1.08 },
+      { a: 0.95, r: 1.08 },
+      { a: 1.42, r: 1.32 },
+      { a: 1.98, r: 1.44 },
+      { a: 2.52, r: 1.50 }
+    ];
+    for (let i = 0; i < spikes.length; i++) {
+      const sp = spikes[i];
+      const nx = spikes[(i + 1) % spikes.length];
+      const midA = i === 4 ? 0 : (sp.a + nx.a) * 0.5;
+      const tipX = headX + Math.cos(sp.a) * headR * sp.r;
+      const tipY = Math.sin(sp.a) * headR * sp.r;
+      if (i === 0) ctx.moveTo(tipX, tipY);
+      else ctx.lineTo(tipX, tipY);
+      if (i === 4) {
+        // Вырез спереди открывает чёрную повязку
+        ctx.quadraticCurveTo(headX + 3.2 * s, 0, headX + Math.cos(nx.a) * headR * nx.r, Math.sin(nx.a) * headR * nx.r);
+      } else {
+        const valR = headR * 0.86;
+        ctx.lineTo(headX + Math.cos(midA) * valR, Math.sin(midA) * valR);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Лёгкие пряди-блики на макушке
+    ctx.strokeStyle = 'rgba(130, 175, 220, 0.55)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(headX - 6 * s, -3 * s);
+    ctx.quadraticCurveTo(headX - 1 * s, -4 * s, headX + 3.5 * s, -5.5 * s);
+    ctx.moveTo(headX - 6.5 * s, 2.5 * s);
+    ctx.quadraticCurveTo(headX - 1.5 * s, 3.5 * s, headX + 3.5 * s, 5.2 * s);
+    ctx.stroke();
+
+    // Магические сгустки в руках: Синий, Красный или схождение Пустотного Фиолетового!
+    if (isPurpleCharge) {
+      const c = easeInOut(purpleProg);
+      const orbDist = lerp(15 * s, 2.5 * s, c);
+      const bx = 21 * s;
+      const by = -orbDist;
+      const rx = 21 * s;
+      const ry = orbDist;
+
+      // Сфера Синего (слева)
+      drawSoftGlow(ctx, bx, by, 14 * s, 'rgba(215, 250, 255, 0.95)', 'rgba(76, 201, 255, 0.65)', 'rgba(30, 120, 255, 0)');
+      ctx.fillStyle = '#e6fbff';
+      ctx.beginPath();
+      ctx.arc(bx, by, 4.2 * s, 0, TAU);
+      ctx.fill();
+
+      // Сфера Красного (справа)
+      drawSoftGlow(ctx, rx, ry, 14 * s, 'rgba(255, 220, 228, 0.95)', 'rgba(255, 46, 76, 0.65)', 'rgba(190, 18, 46, 0)');
+      ctx.fillStyle = '#ffe6ec';
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.2 * s, 0, TAU);
+      ctx.fill();
+
+      // Фиолетовая вспышка схождения и молнии
+      const mx = 21 * s;
+      const my = 0;
+      const violetR = (10 + c * 18) * s;
+      drawSoftGlow(
+        ctx,
+        mx,
+        my,
+        violetR,
+        `rgba(248, 224, 255, ${(0.35 + c * 0.6).toFixed(3)})`,
+        `rgba(168, 85, 247, ${(0.25 + c * 0.55).toFixed(3)})`,
+        'rgba(100, 30, 200, 0)'
+      );
+      drawLightningArc(ctx, bx, by, rx, ry, time * 14, 5 * s, '#e879f9', 1.8 * s);
+      drawLightningArc(ctx, bx, by, rx, ry, time * 19 + 2, 3.5 * s, '#ffffff', 1.0 * s);
+    } else if (isAttack) {
+      const gx = isRedCast ? rHandX + 4 * s : lHandX + 4 * s;
+      const gy = isRedCast ? rHandY : lHandY;
+      if (isRedCast) {
+        drawSoftGlow(ctx, gx, gy, 12 * s, 'rgba(255, 225, 232, 0.95)', 'rgba(255, 46, 76, 0.65)', 'rgba(200, 18, 48, 0)');
+        ctx.fillStyle = '#fff0f3';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 3.5 * s, 0, TAU);
+        ctx.fill();
+      } else {
+        drawSoftGlow(ctx, gx, gy, 12 * s, 'rgba(220, 250, 255, 0.95)', 'rgba(76, 201, 255, 0.65)', 'rgba(28, 120, 255, 0)');
+        ctx.fillStyle = '#ebfcff';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 3.5 * s, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // БАРЬЕР БЕСКОНЕЧНОСТИ (gojoInfinityTimer > 0) — чётко виден всем игрокам!
+    if (hasInfinity) {
+      const fade = clamp(infTimer / 0.45, 0, 1);
+      const pulse = 0.88 + 0.12 * Math.sin(time * 9.5);
+      const bR = 25.5 * s * (0.98 + 0.03 * Math.sin(time * 7));
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      // Многослойная голубая сфера искажения пространства
+      const domeG = ctx.createRadialGradient(0, 0, bR * 0.42, 0, 0, bR);
+      domeG.addColorStop(0, 'rgba(90, 200, 255, 0.02)');
+      domeG.addColorStop(0.68, `rgba(90, 200, 255, ${(0.16 * pulse).toFixed(3)})`);
+      domeG.addColorStop(0.92, `rgba(145, 232, 255, ${(0.42 * pulse).toFixed(3)})`);
+      domeG.addColorStop(1, 'rgba(210, 250, 255, 0)');
+      ctx.fillStyle = domeG;
+      ctx.beginPath();
+      ctx.arc(0, 0, bR, 0, TAU);
+      ctx.fill();
+
+      // Внешнее тонкое силовое кольцо
+      ctx.strokeStyle = `rgba(120, 224, 255, ${(0.72 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.8 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, bR * 0.94, 0, TAU);
+      ctx.stroke();
+
+      // Вращающиеся сегментированные дуги Бесконечности
+      ctx.save();
+      ctx.rotate(time * 2.1);
+      ctx.strokeStyle = 'rgba(220, 250, 255, 0.78)';
+      ctx.lineWidth = 1.5 * s;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const a0 = (TAU / 3) * i;
+        ctx.beginPath();
+        ctx.arc(0, 0, bR * 0.86, a0, a0 + 0.85);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.rotate(-time * 3.0);
+      ctx.strokeStyle = 'rgba(96, 188, 255, 0.55)';
+      ctx.lineWidth = 1.15 * s;
+      ctx.setLineDash([4 * s, 5 * s]);
+      ctx.beginPath();
+      ctx.arc(0, 0, bR * 1.02, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Искры пространственного искажения по периметру
+      for (let i = 0; i < 5; i++) {
+        const ang = time * (1.8 + i * 0.25) + i * 1.256;
+        const rr = bR * (0.86 + 0.14 * Math.sin(time * 6 + i * 2));
+        const sx = Math.cos(ang) * rr;
+        const sy = Math.sin(ang) * rr;
+        ctx.fillStyle = i % 2 === 0 ? '#e0fbff' : '#7ae6ff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, (1.4 + (i % 2) * 0.6) * s, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawVoidSlowAura(ctx, e, s, time);
+    if (state === 'drinking') drawBloodFlask(ctx, s);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. РЁМЕН СУКУНА (sukuna)
+  // =========================================================================
+  function drawSukuna(ctx, e, opts, anim) {
+    const s = (opts && opts.bodyScale) || 1.0;
+    const hurt = anim.hurt;
+    const time = anim.time;
+    const state = anim.state;
+    const charge = e.sukunaCharge || 0;
+    const isCharging = state === 'sukuna_charging' || charge > 0.02;
+    const chargeRatio = clamp(charge / 0.45, 0, 1);
+    const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
+    const sway = Math.sin(anim.step * 1.15) * (2.0 + anim.moveAmp * 2.5) * s;
+
+    ctx.save();
+
+    // Подол кремово-белого кимоно с багровой подкладкой
+    const hemG = ctx.createLinearGradient(-16 * s, 0, 5 * s, 0);
+    hemG.addColorStop(0, hurt ? '#ffd0d8' : '#7a1222');
+    hemG.addColorStop(0.28, hurt ? '#ffe6ea' : '#c8beac');
+    hemG.addColorStop(1, hurt ? '#ffffff' : '#f2ece0');
+    ctx.fillStyle = hemG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(2 * s, -13.5 * s);
+    ctx.quadraticCurveTo(-8 * s, -15.5 * s + sway * 0.4, -16.5 * s, -10.5 * s + sway);
+    ctx.quadraticCurveTo(-19 * s, sway * 0.9, -16.5 * s, 10.5 * s + sway);
+    ctx.quadraticCurveTo(-8 * s, 15.5 * s + sway * 0.4, 2 * s, 13.5 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Багровая кайма подкладки по заднему краю
+    ctx.strokeStyle = hurt ? '#ff98a8' : '#9e182e';
+    ctx.lineWidth = 2.0 * s;
+    ctx.beginPath();
+    ctx.moveTo(-15.2 * s, -9.2 * s + sway);
+    ctx.quadraticCurveTo(-17.6 * s, sway * 0.9, -15.2 * s, 9.2 * s + sway);
+    ctx.stroke();
+
+    // Положение рук
+    let lHandX = 9.5 * s;
+    let lHandY = -13.2 * s;
+    let rHandX = 10.5 * s;
+    let rHandY = 13.2 * s;
+
+    if (isCharging) {
+      const pull = easeOut(chargeRatio);
+      lHandX = lerp(11 * s, 17.5 * s, pull);
+      lHandY = lerp(-13 * s, -7.5 * s, pull);
+      rHandX = lerp(11 * s, 17.5 * s, pull);
+      rHandY = lerp(13 * s, 7.5 * s, pull);
+    } else if (anim.isBlocking) {
+      lHandX = 14.5 * s;
+      lHandY = -4.5 * s;
+      rHandX = 14.5 * s;
+      rHandY = 4.5 * s;
+    } else if (isAttack) {
+      const k = state === 'windup' ? -0.35 * anim.t : state === 'active' ? 1.0 : 1.0 - anim.t;
+      const dir = anim.swingDir;
+      if (dir > 0) {
+        rHandX = (11 + 10.5 * k) * s;
+        rHandY = (11 - 7.5 * k) * s;
+        lHandX = (8 - 1.5 * k) * s;
+      } else {
+        lHandX = (11 + 10.5 * k) * s;
+        lHandY = (-11 + 7.5 * k) * s;
+        rHandX = (8 - 1.5 * k) * s;
+      }
+    } else {
+      const walkSwing = Math.sin(anim.step) * 2.3 * anim.moveAmp * s;
+      lHandX += walkSwing;
+      rHandX -= walkSwing;
+    }
+
+    // Широкие белые рукава кимоно + обнажённые предплечья с чёрными проклятыми тату-полосами
+    const drawSukunaArm = (hx, hy, side) => {
+      const shX = 1.0 * s;
+      const shY = side * 12.6 * s;
+      const midX = lerp(shX, hx, 0.56);
+      const midY = lerp(shY, hy, 0.56);
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      // Широкий белый рукав от плеча до локтя
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 8.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(shX, shY);
+      ctx.lineTo(midX, midY);
+      ctx.stroke();
+
+      ctx.strokeStyle = hurt ? '#ffffff' : '#ede6d8';
+      ctx.lineWidth = 5.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(shX, shY);
+      ctx.lineTo(midX, midY);
+      ctx.stroke();
+
+      // Предплечье (кожа)
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5.8 * s;
+      ctx.beginPath();
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+
+      ctx.strokeStyle = hurt ? '#ffe6e6' : '#ebd0c2';
+      ctx.lineWidth = 3.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+
+      // Чёрные проклятые тату-полосы (двойные кольца на предплечье и запястье)
+      const ang = Math.atan2(hy - midY, hx - midX);
+      const nx = -Math.sin(ang);
+      const ny = Math.cos(ang);
+      ctx.strokeStyle = '#110d12';
+      ctx.lineWidth = 1.5 * s;
+      for (const f of [0.35, 0.72]) {
+        const tx = lerp(midX, hx, f);
+        const ty = lerp(midY, hy, f);
+        ctx.beginPath();
+        ctx.moveTo(tx - nx * 2.1 * s, ty - ny * 2.1 * s);
+        ctx.lineTo(tx + nx * 2.1 * s, ty + ny * 2.1 * s);
+        ctx.stroke();
+      }
+
+      // Когтистая кисть
+      ctx.fillStyle = hurt ? '#fff0f0' : '#ebd0c2';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 2.9 * s, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawSukunaArm(lHandX, lHandY, -1);
+    drawSukunaArm(rHandX, rHandY, 1);
+
+    // Торс: светлое кремовое кимоно с чёрным поясом-оби и багровой подкладкой
+    const bodyG = ctx.createRadialGradient(2 * s, -2 * s, 1, 0, 0, 16 * s);
+    if (hurt) {
+      bodyG.addColorStop(0, '#ffffff');
+      bodyG.addColorStop(0.6, '#ffccd4');
+      bodyG.addColorStop(1, '#c97c88');
+    } else {
+      bodyG.addColorStop(0, '#faf5ea');
+      bodyG.addColorStop(0.6, '#e2d8c5');
+      bodyG.addColorStop(1, '#afa28c');
+    }
+    ctx.fillStyle = bodyG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.ellipse(0.5 * s, 0, (11.8 + anim.breathe * 0.35) * s, (15.4 + anim.breathe * 0.25) * s, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Чёрный пояс-оби и багровый воротник-запах кимоно
+    ctx.strokeStyle = '#141016';
+    ctx.lineWidth = 4.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(-4.5 * s, -13.5 * s);
+    ctx.quadraticCurveTo(-7.5 * s, 0, -4.5 * s, 13.5 * s);
+    ctx.stroke();
+
+    // Багровая V-образная горловина
+    ctx.strokeStyle = '#9e162a';
+    ctx.lineWidth = 2.6 * s;
+    ctx.beginPath();
+    ctx.moveTo(4 * s, -8.5 * s);
+    ctx.lineTo(9.5 * s, 0);
+    ctx.lineTo(4 * s, 8.5 * s);
+    ctx.stroke();
+
+    // Чёрные тату-полосы на плечах
+    ctx.strokeStyle = '#140f16';
+    ctx.lineWidth = 1.6 * s;
+    ctx.beginPath();
+    ctx.moveTo(-1 * s, -12 * s);
+    ctx.lineTo(3.5 * s, -10.5 * s);
+    ctx.moveTo(-1 * s, 12 * s);
+    ctx.lineTo(3.5 * s, 10.5 * s);
+    ctx.stroke();
+
+    // Голова Сукуны
+    const headX = 2.8 * s;
+    const headR = 8.4 * s;
+    const faceG = ctx.createRadialGradient(headX + 2.5 * s, -1.5 * s, 1, headX, 0, headR);
+    faceG.addColorStop(0, hurt ? '#ffffff' : '#f4dfd3');
+    faceG.addColorStop(1, hurt ? '#e0b8be' : '#caa898');
+    ctx.fillStyle = faceG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(headX, 0, headR, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Чёрные проклятые татуировки на лбу и переносице
+    ctx.strokeStyle = '#120d14';
+    ctx.lineWidth = 1.25 * s;
+    ctx.beginPath();
+    ctx.moveTo(headX + 2.5 * s, -4.8 * s);
+    ctx.lineTo(headX + 4.8 * s, -3.5 * s);
+    ctx.moveTo(headX + 2.5 * s, 4.8 * s);
+    ctx.lineTo(headX + 4.8 * s, 3.5 * s);
+    ctx.moveTo(headX + 4.6 * s, -1.8 * s);
+    ctx.lineTo(headX + 4.6 * s, 1.8 * s);
+    ctx.stroke();
+
+    // 4 ГОРЯЩИХ АЛЫХ ГЛАЗА СУКУНЫ!
+    const eyePulse = 0.8 + 0.2 * Math.sin(time * 8.5);
+    for (const side of [-1, 1]) {
+      // Основные верхние глаза
+      const ex1 = headX + 6.4 * s;
+      const ey1 = side * 2.5 * s;
+      drawSoftGlow(ctx, ex1, ey1, 4.5 * s * eyePulse, 'rgba(255, 66, 94, 0.72)', 'rgba(220, 18, 48, 0.25)', 'rgba(180, 10, 30, 0)');
+      ctx.fillStyle = '#ff2442';
+      ctx.beginPath();
+      ctx.ellipse(ex1, ey1, 1.45 * s, 0.95 * s, side * -0.18, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ffd6de';
+      ctx.beginPath();
+      ctx.arc(ex1 + 0.35 * s, ey1, 0.52 * s, 0, TAU);
+      ctx.fill();
+
+      // Дополнительные нижние/внешние глаза Сукуны
+      const ex2 = headX + 5.2 * s;
+      const ey2 = side * 4.5 * s;
+      ctx.fillStyle = '#ff2e4c';
+      ctx.beginPath();
+      ctx.ellipse(ex2, ey2, 1.1 * s, 0.72 * s, side * -0.3, 0, TAU);
+      ctx.fill();
+    }
+
+    // Растрёпанные розово-малиновые волосы (зачёсаны назад шипами)
+    const hairG = ctx.createRadialGradient(headX - 2 * s, -1 * s, 1, headX - 2 * s, 0, headR * 1.4);
+    hairG.addColorStop(0, '#f499aa');
+    hairG.addColorStop(0.55, '#e87d92');
+    hairG.addColorStop(1, '#983148');
+    ctx.fillStyle = hairG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.35;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    const sSpikes = [
+      { a: -2.95, r: 1.52 },
+      { a: -2.50, r: 1.58 },
+      { a: -2.02, r: 1.42 },
+      { a: -1.52, r: 1.24 },
+      { a: -1.05, r: 1.02 },
+      { a: 1.05, r: 1.02 },
+      { a: 1.52, r: 1.24 },
+      { a: 2.02, r: 1.44 },
+      { a: 2.50, r: 1.56 }
+    ];
+    for (let i = 0; i < sSpikes.length; i++) {
+      const sp = sSpikes[i];
+      const nx = sSpikes[(i + 1) % sSpikes.length];
+      const tipX = headX + Math.cos(sp.a) * headR * sp.r;
+      const tipY = Math.sin(sp.a) * headR * sp.r;
+      if (i === 0) ctx.moveTo(tipX, tipY);
+      else ctx.lineTo(tipX, tipY);
+      if (i === 4) {
+        ctx.quadraticCurveTo(headX + 1.8 * s, 0, headX + Math.cos(nx.a) * headR * nx.r, Math.sin(nx.a) * headR * nx.r);
+      } else {
+        const midA = (sp.a + nx.a) * 0.5;
+        ctx.lineTo(headX + Math.cos(midA) * headR * 0.84, Math.sin(midA) * headR * 0.84);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // КОНТРБЛОК: перекрёстный багровый щит-разрез перед Сукуной
+    if (anim.isBlocking) {
+      ctx.save();
+      const bx = 18 * s;
+      drawSoftGlow(ctx, bx, 0, 17 * s, 'rgba(255, 58, 86, 0.42)', 'rgba(180, 14, 42, 0.18)', 'rgba(90, 6, 18, 0)');
+      ctx.lineCap = 'round';
+      // Багровая защитная дуга
+      ctx.strokeStyle = 'rgba(20, 6, 12, 0.85)';
+      ctx.lineWidth = 6.2 * s;
+      ctx.beginPath();
+      ctx.arc(6 * s, 0, 17 * s, -0.92, 0.92);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff2442';
+      ctx.lineWidth = 3.2 * s;
+      ctx.beginPath();
+      ctx.arc(6 * s, 0, 17 * s, -0.88, 0.88);
+      ctx.stroke();
+
+      // Перекрёстные X-разрезы щита
+      for (const sgn of [-1, 1]) {
+        ctx.strokeStyle = '#ff425e';
+        ctx.lineWidth = 2.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(bx - 5 * s, -10 * s * sgn);
+        ctx.lineTo(bx + 5 * s, 10 * s * sgn);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.moveTo(bx - 3.6 * s, -7.2 * s * sgn);
+        ctx.lineTo(bx + 3.6 * s, 7.2 * s * sgn);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ЗАРЯД МИРОВОГО РАЗРЕЗА (sukuna_charging / sukunaCharge > 0)
+    if (isCharging) {
+      ctx.save();
+      const ready = chargeRatio >= 0.95;
+      const pulse = 0.82 + 0.18 * Math.sin(time * (ready ? 22 : 13));
+      const arcR = (16 + chargeRatio * 10) * s;
+      const halfA = 0.55 + chargeRatio * 0.55;
+
+      drawSoftGlow(
+        ctx,
+        16 * s,
+        0,
+        (16 + chargeRatio * 14) * s,
+        ready ? 'rgba(255, 220, 228, 0.65)' : 'rgba(255, 46, 76, 0.45)',
+        'rgba(180, 14, 38, 0.25)',
+        'rgba(40, 4, 12, 0)'
+      );
+
+      // Чёрно-багровая нарастающая режущая дуга
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0e060a';
+      ctx.lineWidth = (5.0 + chargeRatio * 4.5) * s;
+      ctx.beginPath();
+      ctx.arc(4 * s, 0, arcR, -halfA, halfA);
+      ctx.stroke();
+
+      ctx.strokeStyle = ready ? '#ff1e3c' : '#d91c38';
+      ctx.lineWidth = (2.6 + chargeRatio * 2.6) * s * pulse;
+      ctx.beginPath();
+      ctx.arc(4 * s, 0, arcR, -halfA * 0.95, halfA * 0.95);
+      ctx.stroke();
+
+      ctx.strokeStyle = ready ? '#ffffff' : '#ffb8c4';
+      ctx.lineWidth = (1.0 + chargeRatio * 1.2) * s;
+      ctx.beginPath();
+      ctx.arc(4 * s, 0, arcR, -halfA * 0.78, halfA * 0.78);
+      ctx.stroke();
+
+      // Проклятые чёрно-алые искры вокруг рук
+      for (let i = 0; i < 4; i++) {
+        const ang = (i - 1.5) * 0.55 + Math.sin(time * 12 + i * 2) * 0.2;
+        const rr = arcR + (3 + Math.sin(time * 16 + i) * 3) * s;
+        ctx.fillStyle = i % 2 === 0 ? '#ff2442' : '#12080d';
+        ctx.beginPath();
+        ctx.arc(4 * s + Math.cos(ang) * rr, Math.sin(ang) * rr, (1.6 + chargeRatio * 1.1) * s, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawVoidSlowAura(ctx, e, s, time);
+    if (state === 'drinking') drawBloodFlask(ctx, s);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 3. МАХОРАГА (mahoraga) — Божественный Генерал
+  // =========================================================================
+  function drawDharmaWheel(ctx, cx, cy, r, rot, s, flash, adaptActive) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+
+    // Вспышка адаптации при mahoWheelFlash > 0
+    if (flash > 0.01) {
+      const f = clamp(flash / 0.85, 0, 1);
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        r * (1.8 + (1 - f) * 1.1),
+        `rgba(255, 252, 220, ${(0.85 * f).toFixed(3)})`,
+        `rgba(245, 198, 68, ${(0.52 * f).toFixed(3)})`,
+        'rgba(212, 155, 32, 0)'
+      );
+      ctx.strokeStyle = `rgba(255, 240, 150, ${(0.9 * f).toFixed(3)})`;
+      ctx.lineWidth = (2.8 * f + 0.8) * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (1.15 + (1 - f) * 1.25), 0, TAU);
+      ctx.stroke();
+    } else if (adaptActive) {
+      drawSoftGlow(ctx, 0, 0, r * 1.5, 'rgba(255, 232, 130, 0.45)', 'rgba(220, 170, 42, 0.18)', 'rgba(180, 120, 20, 0)');
+    }
+
+    // 8 спиц с золотыми шарами на концах (каноничное 8-спицевое Колесо Дхармы)
+    for (let i = 0; i < 8; i++) {
+      const a = (TAU / 8) * i;
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a);
+      // Тёмный ink-контур спицы
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3.8 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cosA * r * 0.25, sinA * r * 0.25);
+      ctx.lineTo(cosA * r * 1.24, sinA * r * 1.24);
+      ctx.stroke();
+
+      // Золотая спица
+      ctx.strokeStyle = flash > 0.1 ? '#fff4b8' : '#e5bd4c';
+      ctx.lineWidth = 2.0 * s;
+      ctx.beginPath();
+      ctx.moveTo(cosA * r * 0.25, sinA * r * 0.25);
+      ctx.lineTo(cosA * r * 1.22, sinA * r * 1.22);
+      ctx.stroke();
+
+      // Шар-рукоять на конце каждой спицы
+      const ox = cosA * r * 1.28;
+      const oy = sinA * r * 1.28;
+      const orbG = ctx.createRadialGradient(ox - 0.8 * s, oy - 0.8 * s, 0.3 * s, ox, oy, 2.7 * s);
+      orbG.addColorStop(0, '#fff7cc');
+      orbG.addColorStop(0.5, '#e8bc42');
+      orbG.addColorStop(1, '#7a5612');
+      ctx.fillStyle = orbG;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 2.45 * s, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Внешний золотой обод колеса
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4.8 * s;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = flash > 0.1 ? '#fff2b0' : '#deb23e';
+    ctx.lineWidth = 2.7 * s;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fff3b8';
+    ctx.lineWidth = 0.85 * s;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 0.4 * s, 0, TAU);
+    ctx.stroke();
+
+    // Центральная ступица колеса
+    const hubG = ctx.createRadialGradient(-1 * s, -1 * s, 0.5 * s, 0, 0, r * 0.34);
+    hubG.addColorStop(0, '#fff7cc');
+    hubG.addColorStop(0.55, '#d9ab36');
+    hubG.addColorStop(1, '#6e4c10');
+    ctx.fillStyle = hubG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.32, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawSwordOfExtermination(ctx, s, hurt, time, adaptActive) {
+    ctx.save();
+    const len = 36 * s;
+
+    // Мягкий золотисто-изумрудный рунный ореол вдоль клинка
+    drawSoftGlow(
+      ctx,
+      len * 0.52,
+      0,
+      15 * s,
+      adaptActive ? 'rgba(255, 240, 148, 0.42)' : 'rgba(134, 239, 172, 0.26)',
+      'rgba(218, 174, 58, 0.14)',
+      'rgba(180, 130, 30, 0)'
+    );
+
+    // Тёмно-золотой наруч, сросшийся с предплечьем
+    ctx.fillStyle = '#1a171d';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-8 * s, -4.6 * s, 11 * s, 9.2 * s, 2.5 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Золотой декоративный обод наруча
+    ctx.fillStyle = '#d9ae3c';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-2 * s, -5.6 * s, 4.4 * s, 11.2 * s, 1.4 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Массивный золотой клинок Меча Истребления
+    const bladeG = ctx.createLinearGradient(0, -5.5 * s, len, 5.5 * s);
+    if (hurt) {
+      bladeG.addColorStop(0, '#fff8d6');
+      bladeG.addColorStop(1, '#f0d484');
+    } else {
+      bladeG.addColorStop(0, '#a67b1c');
+      bladeG.addColorStop(0.35, '#f2cc59');
+      bladeG.addColorStop(0.7, '#fff2b2');
+      bladeG.addColorStop(1, '#c9982a');
+    }
+    ctx.fillStyle = bladeG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(2 * s, -4.6 * s);
+    ctx.lineTo(10 * s, -6.2 * s);
+    ctx.lineTo(len * 0.78, -4.4 * s);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(len * 0.78, 4.4 * s);
+    ctx.lineTo(10 * s, 6.2 * s);
+    ctx.lineTo(2 * s, 4.6 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Изумрудно-золотой рунный дол по центру клинка (положительная энергия)
+    const runePulse = 0.72 + 0.28 * Math.sin(time * 7.5);
+    ctx.strokeStyle = `rgba(110, 240, 170, ${(0.78 * runePulse).toFixed(3)})`;
+    ctx.lineWidth = 2.1 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(5.5 * s, 0);
+    ctx.lineTo(len * 0.84, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f0fdf4';
+    ctx.lineWidth = 0.9 * s;
+    ctx.beginPath();
+    ctx.moveTo(7 * s, 0);
+    ctx.lineTo(len * 0.75, 0);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawMahoraga(ctx, e, opts, anim) {
+    // Махорага чуть крупнее и массивнее обычных героев
+    const s = ((opts && opts.bodyScale) || 1.0) * 1.15;
+    const hurt = anim.hurt;
+    const time = anim.time;
+    const state = anim.state;
+    const wheelRot = e.mahoWheelRot || 0;
+    const wheelFlash = e.mahoWheelFlash || 0;
+    const adaptTimer = e.mahoAdaptBuffTimer || 0;
+    const adaptActive = adaptTimer > 0.01;
+    const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
+    const isDash = state === 'dodge' || (isAttack && anim.attackType === 'heavy');
+    const sway = Math.sin(anim.step * 1.1) * (1.8 + anim.moveAmp * 2.2) * s;
+
+    ctx.save();
+
+    // Золотая боевая аура адаптации вокруг тела (mahoAdaptBuffTimer > 0)
+    if (adaptActive) {
+      const aFade = clamp(adaptTimer / 0.6, 0, 1);
+      const aPulse = 0.82 + 0.18 * Math.sin(time * 10);
+      ctx.save();
+      ctx.globalAlpha = aFade;
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        30 * s * aPulse,
+        'rgba(255, 242, 168, 0.34)',
+        'rgba(235, 180, 48, 0.22)',
+        'rgba(180, 120, 20, 0)'
+      );
+      ctx.strokeStyle = `rgba(255, 224, 110, ${(0.65 * aPulse).toFixed(3)})`;
+      ctx.lineWidth = 1.8 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 * s, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Чёрно-золотая боевая поясная повязка (колышется сзади)
+    const sashG = ctx.createLinearGradient(-16 * s, 0, 4 * s, 0);
+    sashG.addColorStop(0, '#121016');
+    sashG.addColorStop(0.7, '#26212b');
+    sashG.addColorStop(1, '#3b3342');
+    ctx.fillStyle = sashG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -13 * s);
+    ctx.quadraticCurveTo(-9 * s, -14 * s + sway * 0.4, -15.5 * s, -8.5 * s + sway);
+    ctx.lineTo(-17.5 * s, sway * 0.9);
+    ctx.lineTo(-15.5 * s, 8.5 * s + sway);
+    ctx.quadraticCurveTo(-9 * s, 14 * s + sway * 0.4, 0, 13 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Золотая кайма повязки
+    ctx.strokeStyle = '#d9ae3c';
+    ctx.lineWidth = 1.7 * s;
+    ctx.beginPath();
+    ctx.moveTo(-14.2 * s, -7.6 * s + sway);
+    ctx.lineTo(-16.0 * s, sway * 0.9);
+    ctx.lineTo(-14.2 * s, 7.6 * s + sway);
+    ctx.stroke();
+
+    // Кинематика рук и Меча Истребления
+    let swordAngle = 0.28;
+    let rHandX = 11 * s;
+    let rHandY = 14.5 * s;
+    let lHandX = 10 * s;
+    let lHandY = -14.8 * s;
+
+    if (isDash) {
+      swordAngle = -0.05;
+      rHandX = 16.5 * s;
+      rHandY = 10.5 * s;
+      lHandX = 4.5 * s;
+      lHandY = -16 * s;
+    } else if (isAttack) {
+      const dir = anim.swingDir;
+      if (state === 'windup') {
+        const k = easeOut(anim.t);
+        swordAngle = lerp(0.28, dir * 1.45, k);
+        rHandX = lerp(11 * s, 5 * s, k);
+        rHandY = lerp(14.5 * s, 16.5 * s, k);
+      } else if (state === 'active') {
+        const k = easeInOut(anim.t);
+        swordAngle = lerp(dir * 1.45, -dir * 1.35, k);
+        rHandX = (14.5 + Math.sin(k * PI) * 4.5) * s;
+        rHandY = lerp(15 * s, 4 * s, k);
+      } else {
+        const k = easeOut(anim.t);
+        swordAngle = lerp(-dir * 1.35, 0.28, k);
+        rHandX = lerp(14 * s, 11 * s, k);
+        rHandY = lerp(8 * s, 14.5 * s, k);
+      }
+      lHandX = 6 * s;
+      lHandY = -15.5 * s;
+    } else if (anim.isBlocking) {
+      swordAngle = -1.15;
+      rHandX = 15 * s;
+      rHandY = 9 * s;
+      lHandX = 14 * s;
+      lHandY = -9 * s;
+    } else {
+      const walkSwing = Math.sin(anim.step) * 2.5 * anim.moveAmp * s;
+      lHandX += walkSwing;
+      rHandX -= walkSwing * 0.7;
+      swordAngle = 0.28 + Math.sin(time * 2.4) * 0.06;
+    }
+
+    // Левая мускулистая рука
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 8.4 * s;
+    ctx.beginPath();
+    ctx.moveTo(1 * s, -13.5 * s);
+    ctx.lineTo(lHandX, lHandY);
+    ctx.stroke();
+    ctx.strokeStyle = hurt ? '#fff0ee' : '#dcd6c8';
+    ctx.lineWidth = 5.6 * s;
+    ctx.beginPath();
+    ctx.moveTo(1 * s, -13.5 * s);
+    ctx.lineTo(lHandX, lHandY);
+    ctx.stroke();
+    // Костяной кулак
+    ctx.fillStyle = hurt ? '#ffffff' : '#e8e3d8';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(lHandX + 1.2 * s, lHandY, 3.6 * s, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Правая мускулистая рука + Меч Истребления
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 8.6 * s;
+    ctx.beginPath();
+    ctx.moveTo(1 * s, 13.5 * s);
+    ctx.lineTo(rHandX, rHandY);
+    ctx.stroke();
+    ctx.strokeStyle = hurt ? '#fff0ee' : '#dcd6c8';
+    ctx.lineWidth = 5.8 * s;
+    ctx.beginPath();
+    ctx.moveTo(1 * s, 13.5 * s);
+    ctx.lineTo(rHandX, rHandY);
+    ctx.stroke();
+
+    ctx.translate(rHandX, rHandY);
+    ctx.rotate(swordAngle);
+    drawSwordOfExtermination(ctx, s, hurt, time, adaptActive);
+    ctx.restore();
+
+    // Массивный мускулистый бело-костяной торс и широченные плечи
+    const torsoG = ctx.createRadialGradient(3 * s, -2 * s, 2, 0, 0, 18.5 * s);
+    if (hurt) {
+      torsoG.addColorStop(0, '#ffffff');
+      torsoG.addColorStop(0.55, '#ffe0dc');
+      torsoG.addColorStop(1, '#c49690');
+    } else {
+      torsoG.addColorStop(0, '#f5f2ea');
+      torsoG.addColorStop(0.55, '#dcd6c8');
+      torsoG.addColorStop(1, '#9e9585');
+    }
+    ctx.fillStyle = torsoG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.ellipse(0.8 * s, 0, (12.8 + anim.breathe * 0.4) * s, (17.2 + anim.breathe * 0.3) * s, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Мускульные тени плеч/дельт и рельеф спины
+    ctx.strokeStyle = 'rgba(46, 40, 36, 0.48)';
+    ctx.lineWidth = 1.3 * s;
+    ctx.beginPath();
+    ctx.arc(1 * s, -12.2 * s, 5.2 * s, -0.5, 2.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(1 * s, 12.2 * s, 5.2 * s, -2.3, 0.5);
+    ctx.stroke();
+
+    // Вытянутая бело-костяная голова с 4 крыльями по бокам вместо глаз!
+    const headX = 3.5 * s;
+    ctx.save();
+    // 4 белых крыла по бокам головы (2 верхних крупных, 2 нижних поменьше)
+    for (const side of [-1, 1]) {
+      // Крупное внешнее крыло
+      ctx.fillStyle = hurt ? '#ffffff' : '#f2efe6';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.35;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(headX + 2.5 * s, side * 5.2 * s);
+      ctx.quadraticCurveTo(headX + 5.5 * s, side * 13.5 * s, headX - 3.5 * s, side * 17.5 * s);
+      ctx.quadraticCurveTo(headX - 4.5 * s, side * 11.5 * s, headX - 2.0 * s, side * 5.8 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Второе (нижнее) крыло чуть позади
+      ctx.fillStyle = hurt ? '#f5e8e6' : '#ddd7c9';
+      ctx.beginPath();
+      ctx.moveTo(headX - 0.5 * s, side * 5.0 * s);
+      ctx.quadraticCurveTo(headX - 1.5 * s, side * 12.5 * s, headX - 9.2 * s, side * 14.5 * s);
+      ctx.quadraticCurveTo(headX - 7.5 * s, side * 9.0 * s, headX - 4.5 * s, side * 4.2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Прожилка пера
+      ctx.strokeStyle = 'rgba(80, 72, 64, 0.45)';
+      ctx.lineWidth = 0.9 * s;
+      ctx.beginPath();
+      ctx.moveTo(headX + 1 * s, side * 6.5 * s);
+      ctx.quadraticCurveTo(headX + 1.2 * s, side * 11.5 * s, headX - 2.5 * s, side * 15.2 * s);
+      ctx.stroke();
+    }
+
+    // Вытянутый череп и затылочный гребень
+    const skullG = ctx.createRadialGradient(headX + 2 * s, -1.5 * s, 1, headX, 0, 11 * s);
+    skullG.addColorStop(0, '#faf8f2');
+    skullG.addColorStop(0.65, '#dfd9cb');
+    skullG.addColorStop(1, '#9c9384');
+    ctx.fillStyle = skullG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.55;
+    ctx.beginPath();
+    ctx.moveTo(headX + 9.2 * s, 0);
+    ctx.quadraticCurveTo(headX + 8.0 * s, -6.2 * s, headX - 1.5 * s, -6.6 * s);
+    ctx.quadraticCurveTo(headX - 8.5 * s, -5.0 * s, headX - 13.5 * s, 0);
+    ctx.quadraticCurveTo(headX - 8.5 * s, 5.0 * s, headX - 1.5 * s, 6.6 * s);
+    ctx.quadraticCurveTo(headX + 8.0 * s, 6.2 * s, headX + 9.2 * s, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Скуловой контур челюсти спереди
+    ctx.strokeStyle = 'rgba(40, 34, 30, 0.55)';
+    ctx.lineWidth = 1.15 * s;
+    ctx.beginPath();
+    ctx.moveTo(headX + 5.8 * s, -3.5 * s);
+    ctx.quadraticCurveTo(headX + 8.2 * s, 0, headX + 5.8 * s, 3.5 * s);
+    ctx.stroke();
+    ctx.restore();
+
+    // КОЛЕСО ДХАРМЫ — парит за/над головой и плавно вращается по e.mahoWheelRot!
+    const wheelBob = Math.sin(time * 2.8) * 1.1 * s;
+    drawDharmaWheel(ctx, -11.5 * s + wheelBob * 0.5, 0, 11.2 * s, wheelRot, s, wheelFlash, adaptActive);
+
+    drawVoidSlowAura(ctx, e, s, time);
+    if (state === 'drinking') drawBloodFlask(ctx, s);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // ГЛАВНЫЕ ТОЧКИ ВХОДА ДЛЯ БОЙЦОВ (drawModel / drawDead)
+  // =========================================================================
+  function drawModel(ctx, e, opts) {
+    if (!handles(e)) return;
+    const anim = getAnim(e, opts);
+    if (e.heroClass === 'gojo') drawGojo(ctx, e, opts, anim);
+    else if (e.heroClass === 'sukuna') drawSukuna(ctx, e, opts, anim);
+    else if (e.heroClass === 'mahoraga') drawMahoraga(ctx, e, opts, anim);
+  }
+
+  function drawDead(ctx, e, opts) {
+    if (!handles(e)) return;
+    const s = ((opts && opts.bodyScale) || 1.0) * (e.heroClass === 'mahoraga' ? 1.14 : 1.0);
+    ctx.save();
+    ctx.rotate((e.angle || 0) + 0.55);
+
+    // Тёмная лужа под поверженным героем
+    const pool = ctx.createRadialGradient(0, 2, 4, 0, 2, 27 * s);
+    if (e.heroClass === 'gojo') {
+      pool.addColorStop(0, 'rgba(38, 16, 36, 0.62)');
+      pool.addColorStop(0.65, 'rgba(14, 10, 22, 0.36)');
+    } else if (e.heroClass === 'sukuna') {
+      pool.addColorStop(0, 'rgba(84, 10, 20, 0.66)');
+      pool.addColorStop(0.65, 'rgba(30, 6, 10, 0.36)');
+    } else {
+      pool.addColorStop(0, 'rgba(42, 36, 26, 0.58)');
+      pool.addColorStop(0.65, 'rgba(18, 16, 14, 0.32)');
+    }
+    pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(0, 3 * s, 28 * s, 17 * s, 0, 0, TAU);
+    ctx.fill();
+
+    if (e.heroClass === 'gojo') {
+      ctx.fillStyle = '#121828';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(-2 * s, 0, 18 * s, 11 * s, 0.1, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // Голова с белыми волосами и повязкой
+      ctx.fillStyle = '#d4e4f4';
+      ctx.beginPath();
+      ctx.arc(14 * s, 1 * s, 7.6 * s, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#090b10';
+      ctx.fillRect(15 * s, -4.5 * s, 4.5 * s, 10.5 * s);
+    } else if (e.heroClass === 'sukuna') {
+      ctx.fillStyle = '#cfc5b4';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(-2 * s, 0, 19 * s, 11.5 * s, 0.12, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#8a1426';
+      ctx.lineWidth = 2.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(-14 * s, -4 * s);
+      ctx.lineTo(10 * s, 4 * s);
+      ctx.stroke();
+
+      // Розовые волосы
+      ctx.fillStyle = '#c45a70';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(14 * s, 1 * s, 7.6 * s, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Поверженный Махорага + потухшее Колесо Дхармы рядом
+      ctx.fillStyle = '#c4bdb0';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(-2 * s, 0, 21 * s, 13 * s, 0.08, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1b181f';
+      ctx.fillRect(-10 * s, -11 * s, 6 * s, 22 * s);
+
+      ctx.fillStyle = '#dad4c6';
+      ctx.beginPath();
+      ctx.ellipse(15 * s, 1 * s, 9 * s, 6.2 * s, 0.1, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      drawDharmaWheel(ctx, -18 * s, -12 * s, 8.8 * s, e.mahoWheelRot || 0, s * 0.85, 0, false);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 4. ЭФФЕКТЫ МИРА (ТЕРРИТОРИИ ПОД БОЙЦАМИ)
+  // =========================================================================
+  function drawVoidDomain(ctx, dom, gameTime) {
+    const maxDur = Math.max(0.1, dom.maxDuration || 3.5);
+    const fadeOut = clamp((dom.timer || 0) / 0.45, 0, 1);
+    const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.28, 0, 1));
+    const r = (dom.radius || 215) * (0.25 + 0.75 * openIn);
+    const pulse = 0.85 + 0.15 * Math.sin(gameTime * 5.2);
+
+    ctx.save();
+    ctx.translate(dom.x, dom.y);
+    ctx.globalAlpha = fadeOut;
+
+    // Глубокий тёмно-космический купол
+    const bg = ctx.createRadialGradient(0, 0, r * 0.06, 0, 0, r);
+    bg.addColorStop(0, 'rgba(6, 10, 28, 0.78)');
+    bg.addColorStop(0.45, 'rgba(10, 18, 48, 0.64)');
+    bg.addColorStop(0.82, 'rgba(26, 48, 104, 0.44)');
+    bg.addColorStop(0.95, 'rgba(82, 198, 255, 0.28)');
+    bg.addColorStop(1, 'rgba(76, 201, 255, 0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+
+    // Клип по кругу территории для звёзд и лучей
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.99, 0, TAU);
+    ctx.clip();
+
+    // Голубо-фиолетовые лучи искажения из горизонта событий
+    ctx.save();
+    ctx.rotate(gameTime * 0.22);
+    for (let i = 0; i < 12; i++) {
+      const a = (TAU / 12) * i;
+      const rayG = ctx.createLinearGradient(0, 0, Math.cos(a) * r, Math.sin(a) * r);
+      rayG.addColorStop(0, 'rgba(180, 240, 255, 0.18)');
+      rayG.addColorStop(0.55, i % 2 === 0 ? 'rgba(90, 200, 255, 0.08)' : 'rgba(155, 110, 255, 0.08)');
+      rayG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rayG;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, a - 0.08, a + 0.08);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Детерминированное звёздное поле внутри Пустоты
+    for (let i = 0; i < 42; i++) {
+      const ang = i * 2.39996 + gameTime * (0.04 + (i % 3) * 0.02);
+      const distF = 0.14 + ((i * 37) % 83) / 100;
+      const sx = Math.cos(ang) * r * distF;
+      const sy = Math.sin(ang) * r * distF;
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(gameTime * (2.2 + (i % 5) * 0.6) + i));
+      const sz = 1.0 + (i % 3) * 0.7;
+      ctx.fillStyle =
+        i % 5 === 0
+          ? `rgba(186, 150, 255, ${(0.85 * tw).toFixed(3)})`
+          : i % 3 === 0
+            ? `rgba(122, 230, 255, ${(0.9 * tw).toFixed(3)})`
+            : `rgba(240, 250, 255, ${(0.85 * tw).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sz, 0, TAU);
+      ctx.fill();
+    }
+
+    // Концентрические световые кольца — горизонты событий
+    const rings = [0.22, 0.46, 0.72];
+    for (let i = 0; i < rings.length; i++) {
+      const rr = r * rings[i];
+      ctx.strokeStyle =
+        i === 0
+          ? `rgba(215, 248, 255, ${(0.48 * pulse).toFixed(3)})`
+          : i === 1
+            ? 'rgba(110, 215, 255, 0.28)'
+            : 'rgba(154, 120, 255, 0.24)';
+      ctx.lineWidth = i === 0 ? 2.2 : 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, TAU);
+      ctx.stroke();
+    }
+
+    // Сияющее центральное ядро Пустоты (белый горизонт событий)
+    drawSoftGlow(
+      ctx,
+      0,
+      0,
+      r * 0.24,
+      'rgba(220, 250, 255, 0.42)',
+      'rgba(96, 195, 255, 0.18)',
+      'rgba(20, 40, 120, 0)'
+    );
+    ctx.restore();
+
+    // Чёткая светящаяся граница radius
+    ctx.strokeStyle = 'rgba(10, 18, 42, 0.82)';
+    ctx.lineWidth = 6.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(110, 224, 255, ${(0.82 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(235, 252, 255, 0.9)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1.2, 0, TAU);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawShrineDomain(ctx, dom, gameTime) {
+    const maxDur = Math.max(0.1, dom.maxDuration || 4.0);
+    const fadeOut = clamp((dom.timer || 0) / 0.45, 0, 1);
+    const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.28, 0, 1));
+    const r = (dom.radius || 225) * (0.25 + 0.75 * openIn);
+    const pulse = 0.84 + 0.16 * Math.sin(gameTime * 6.8);
+
+    ctx.save();
+    ctx.translate(dom.x, dom.y);
+    ctx.globalAlpha = fadeOut;
+
+    // Мрачный багрово-чёрный ритуальный круг
+    const bg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+    bg.addColorStop(0, 'rgba(66, 6, 16, 0.72)');
+    bg.addColorStop(0.5, 'rgba(32, 4, 10, 0.58)');
+    bg.addColorStop(0.84, 'rgba(105, 10, 24, 0.36)');
+    bg.addColorStop(0.96, 'rgba(255, 36, 66, 0.26)');
+    bg.addColorStop(1, 'rgba(255, 36, 66, 0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+
+    // Внутренние ритуальные кольца и кровавые насечки
+    ctx.strokeStyle = 'rgba(255, 48, 76, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.68, 0, TAU);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(-gameTime * 0.35);
+    ctx.strokeStyle = 'rgba(255, 62, 88, 0.22)';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.86, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // TOP-DOWN СИЛУЭТ ДЕМОНИЧЕСКОЙ СВЯТЫНИ В ЦЕНТРЕ (алтарь, черепа, красная кровля с рогами)
+    const shScale = clamp(r / 225, 0.45, 1.1);
+    ctx.save();
+    ctx.scale(shScale, shScale);
+
+    // Адское багровое свечение под Святыней
+    drawSoftGlow(ctx, 0, 0, 62, 'rgba(255, 36, 66, 0.42)', 'rgba(140, 10, 26, 0.22)', 'rgba(40, 2, 8, 0)');
+
+    // Тёмный восьмиугольный каменный алтарь-основание
+    ctx.fillStyle = '#180c10';
+    ctx.strokeStyle = '#090406';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (TAU / 8) * i + PI / 8;
+      const px = Math.cos(a) * 42;
+      const py = Math.sin(a) * 34;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 4 костяных черепа по углам алтаря
+    for (const sx of [-26, 26]) {
+      for (const sy of [-20, 20]) {
+        ctx.fillStyle = '#d8cfc0';
+        ctx.strokeStyle = '#12080a';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4.6, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ff2442';
+        ctx.beginPath();
+        ctx.arc(sx - 1.5, sy - 0.5, 1.0, 0, TAU);
+        ctx.arc(sx + 1.5, sy - 0.5, 1.0, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // Красная изогнутая кровля Святыни (тории/пагода с острыми рогами-скатами)
+    const roofG = ctx.createLinearGradient(-46, -26, 46, 26);
+    roofG.addColorStop(0, '#4a0712');
+    roofG.addColorStop(0.5, '#9e1228');
+    roofG.addColorStop(1, '#3d060e');
+    ctx.fillStyle = roofG;
+    ctx.strokeStyle = '#0c0406';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-48, -24);
+    ctx.quadraticCurveTo(0, -14, 48, -24);
+    ctx.quadraticCurveTo(32, 0, 48, 24);
+    ctx.quadraticCurveTo(0, 14, -48, 24);
+    ctx.quadraticCurveTo(-32, 0, -48, -24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Верхний конёк крыши и багровые рёбра
+    ctx.strokeStyle = '#ff3858';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-36, 0);
+    ctx.lineTo(36, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1a060a';
+    ctx.strokeStyle = '#ff2442';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 12, 8, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Пульсирующая кровавая граница radius
+    ctx.strokeStyle = 'rgba(18, 4, 8, 0.85)';
+    ctx.lineWidth = 6.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(255, 36, 66, ${(0.84 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 190, 200, 0.78)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1.3, 0, TAU);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawWorldEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
+    if (!jjkDomains || jjkDomains.length === 0) return;
+    for (let i = 0; i < jjkDomains.length; i++) {
+      const dom = jjkDomains[i];
+      if (!dom || (dom.timer || 0) <= 0) continue;
+      if (dom.kind === 'void') drawVoidDomain(ctx, dom, gameTime || 0);
+      else drawShrineDomain(ctx, dom, gameTime || 0);
+    }
+  }
+
+  // =========================================================================
+  // 5. ПОВЕРХНОСТНЫЕ ЭФФЕКТЫ (РАЗРЕЗЫ СУКУНЫ ПОВЕРХ БОЙЦОВ)
+  // =========================================================================
+  function drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
+    if (!jjkSlashes || jjkSlashes.length === 0) return;
+    for (let i = 0; i < jjkSlashes.length; i++) {
+      const sl = jjkSlashes[i];
+      if (!sl || (sl.timer || 0) <= 0) continue;
+      const a = clamp(sl.timer / Math.max(0.01, sl.maxTimer || 0.22), 0, 1);
+      const half = (sl.len || 78) * 0.5 * (0.85 + 0.25 * (1 - a));
+      const wOuter = (sl.heavy ? 8.5 : 4.8) * a + 1.2;
+      const wCore = (sl.heavy ? 3.2 : 1.7) * a + 0.4;
+      const col = sl.color || '#ff2442';
+
+      ctx.save();
+      ctx.translate(sl.x, sl.y);
+      ctx.rotate(sl.angle || 0);
+      ctx.globalAlpha = a;
+
+      // Тёмно-чёрная проклятая тень разреза (заострённый веретенообразный контур)
+      ctx.fillStyle = 'rgba(12, 4, 8, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-half * 1.06, 0);
+      ctx.quadraticCurveTo(0, -wOuter * 1.25, half * 1.06, 0);
+      ctx.quadraticCurveTo(0, wOuter * 1.25, -half * 1.06, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Алый/цветной бритвенный слой
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(-half, 0);
+      ctx.quadraticCurveTo(0, -wOuter * 0.8, half, 0);
+      ctx.quadraticCurveTo(0, wOuter * 0.8, -half, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ослепительно-белое режущее ядро
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-half * 0.84, 0);
+      ctx.quadraticCurveTo(0, -wCore, half * 0.84, 0);
+      ctx.quadraticCurveTo(0, wCore, -half * 0.84, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Перекрёстная вспышка в центре для тяжёлых разрезов
+      if (sl.heavy) {
+        drawSoftGlow(ctx, 0, 0, 18 * a + 4, 'rgba(255, 240, 245, 0.8)', 'rgba(255, 36, 66, 0.42)', 'rgba(180, 10, 30, 0)');
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6 * a;
+        ctx.beginPath();
+        ctx.moveTo(0, -11 * a);
+        ctx.lineTo(0, 11 * a);
+        ctx.stroke();
+      }
+
+      // Летящие микро-искры вдоль линии реза
+      ctx.fillStyle = '#ffd6de';
+      for (let k = -1; k <= 1; k += 2) {
+        const sx = k * half * (0.45 + (1 - a) * 0.35);
+        const sy = k * (1 - a) * 6.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, (sl.heavy ? 2.1 : 1.4) * a, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // 6. СНАРЯДЫ JJK (jjk_blue, jjk_red, jjk_purple, jjk_dismantle)
+  // Вызывается из vfx.js уже после ctx.translate(pr.x, pr.y); ctx.rotate(pr.angle);
+  // =========================================================================
+  function drawProjectile(ctx, pr, gameTime) {
+    if (!pr || !pr.kind) return false;
+    const t = gameTime || 0;
+    const r = pr.radius || 14;
+
+    if (pr.kind === 'jjk_blue') {
+      // Синяя вихревая сингулярность с затягивающими дугами
+      const tailLen = r * 3.1;
+      const tailG = ctx.createLinearGradient(-tailLen, 0, r * 0.5, 0);
+      tailG.addColorStop(0, 'rgba(28, 120, 255, 0)');
+      tailG.addColorStop(0.55, 'rgba(64, 188, 255, 0.38)');
+      tailG.addColorStop(1, 'rgba(205, 248, 255, 0.82)');
+      ctx.fillStyle = tailG;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.3, -r * 0.85);
+      ctx.quadraticCurveTo(-tailLen * 0.45, -r * 0.4, -tailLen, 0);
+      ctx.quadraticCurveTo(-tailLen * 0.45, r * 0.4, r * 0.3, r * 0.85);
+      ctx.closePath();
+      ctx.fill();
+
+      drawSoftGlow(ctx, 0, 0, r * 2.35, 'rgba(220, 252, 255, 0.95)', 'rgba(60, 192, 255, 0.72)', 'rgba(20, 88, 220, 0)');
+
+      // Затягивающие вихревые дуги
+      ctx.save();
+      ctx.rotate(t * 9.5);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const a = (TAU / 3) * i;
+        ctx.strokeStyle = i === 0 ? 'rgba(230, 252, 255, 0.9)' : 'rgba(92, 214, 255, 0.78)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.15, a, a + 1.15);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Глубокое кобальтово-белое ядро сингулярности
+      const coreG = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 0.78);
+      coreG.addColorStop(0, '#ffffff');
+      coreG.addColorStop(0.5, '#7ae6ff');
+      coreG.addColorStop(1, '#1d4ed8');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, TAU);
+      ctx.fill();
+      return true;
+    }
+
+    if (pr.kind === 'jjk_red') {
+      // Пульсирующая алая сфера отталкивания с ударным кольцом
+      const pulse = 0.86 + 0.14 * Math.sin(t * 24);
+      const tailLen = r * 3.4;
+      const tailG = ctx.createLinearGradient(-tailLen, 0, r * 0.6, 0);
+      tailG.addColorStop(0, 'rgba(180, 14, 42, 0)');
+      tailG.addColorStop(0.5, 'rgba(255, 42, 74, 0.52)');
+      tailG.addColorStop(1, 'rgba(255, 224, 232, 0.9)');
+      ctx.fillStyle = tailG;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.4, -r * 0.9);
+      ctx.quadraticCurveTo(-tailLen * 0.45, -r * 0.35, -tailLen, 0);
+      ctx.quadraticCurveTo(-tailLen * 0.45, r * 0.35, r * 0.4, r * 0.9);
+      ctx.closePath();
+      ctx.fill();
+
+      drawSoftGlow(ctx, 0, 0, r * 2.5 * pulse, 'rgba(255, 235, 240, 0.96)', 'rgba(255, 36, 68, 0.78)', 'rgba(160, 10, 32, 0)');
+
+      // Ударное кольцо давления вокруг Красного
+      ctx.strokeStyle = 'rgba(255, 160, 178, 0.85)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (1.12 + 0.15 * Math.sin(t * 18)), 0, TAU);
+      ctx.stroke();
+
+      // Сжатое рубиново-белое ядро
+      const coreG = ctx.createRadialGradient(1, 0, 1, 0, 0, r * 0.72);
+      coreG.addColorStop(0, '#ffffff');
+      coreG.addColorStop(0.45, '#ff6b84');
+      coreG.addColorStop(1, '#b80c28');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.68, 0, TAU);
+      ctx.fill();
+      return true;
+    }
+
+    if (pr.kind === 'jjk_purple') {
+      // Гигантская фиолетово-белая сфера Пустотного Фиолетового с молниями и хвостом искажения!
+      const pulse = 0.9 + 0.1 * Math.sin(t * 18);
+      const tailLen = r * 3.8;
+      const tailG = ctx.createLinearGradient(-tailLen, 0, r * 0.6, 0);
+      tailG.addColorStop(0, 'rgba(88, 28, 180, 0)');
+      tailG.addColorStop(0.45, 'rgba(168, 85, 247, 0.48)');
+      tailG.addColorStop(0.85, 'rgba(232, 160, 255, 0.78)');
+      tailG.addColorStop(1, 'rgba(255, 245, 255, 0.95)');
+      ctx.fillStyle = tailG;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.4, -r * 1.05);
+      ctx.quadraticCurveTo(-tailLen * 0.5, -r * 0.65, -tailLen, Math.sin(t * 20) * 4);
+      ctx.quadraticCurveTo(-tailLen * 0.5, r * 0.65, r * 0.4, r * 1.05);
+      ctx.closePath();
+      ctx.fill();
+
+      // Внешнее фиолетово-пурпурное сияние
+      drawSoftGlow(ctx, 0, 0, r * 2.4 * pulse, 'rgba(255, 244, 255, 0.98)', 'rgba(168, 85, 247, 0.78)', 'rgba(76, 16, 158, 0)');
+
+      // Вращающееся кольцо искажения
+      ctx.save();
+      ctx.rotate(t * 7.2);
+      ctx.strokeStyle = 'rgba(233, 180, 255, 0.82)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([r * 0.55, r * 0.35]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.15, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Молнии вокруг сферы
+      for (let i = 0; i < 4; i++) {
+        const a0 = t * 6 + i * (PI * 0.5);
+        const a1 = a0 + 1.1;
+        drawLightningArc(
+          ctx,
+          Math.cos(a0) * r * 0.75,
+          Math.sin(a0) * r * 0.75,
+          Math.cos(a1) * r * 1.38,
+          Math.sin(a1) * r * 1.38,
+          t * 15 + i * 3,
+          r * 0.25,
+          i % 2 === 0 ? '#f5d0fe' : '#c084fc',
+          1.7
+        );
+      }
+
+      // Ослепительное бело-фиолетовое ядро
+      const coreG = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 0.9);
+      coreG.addColorStop(0, '#ffffff');
+      coreG.addColorStop(0.55, '#f0abfc');
+      coreG.addColorStop(1, '#7e22ce');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.82, 0, TAU);
+      ctx.fill();
+      return true;
+    }
+
+    if (pr.kind === 'jjk_dismantle') {
+      // Широкий багрово-белый серп Мирового Разреза Сукуны
+      const R = r * 1.25;
+      const cx = -R * 0.42;
+
+      // Багровый ореол вдоль серпа
+      drawSoftGlow(ctx, r * 0.25, 0, R * 1.3, 'rgba(255, 66, 94, 0.42)', 'rgba(180, 12, 36, 0.18)', 'rgba(40, 4, 10, 0)');
+
+      // Заострённый серп с чёрным проклятым контуром
+      ctx.fillStyle = '#0e0509';
+      ctx.beginPath();
+      ctx.arc(cx, 0, R * 1.08, -1.12, 1.12);
+      ctx.arc(cx - R * 0.22, 0, R * 0.94, 1.05, -1.05, true);
+      ctx.closePath();
+      ctx.fill();
+
+      // Пылающее багровое лезвие
+      const bladeG = ctx.createLinearGradient(cx, 0, cx + R, 0);
+      bladeG.addColorStop(0, '#8a0c22');
+      bladeG.addColorStop(0.6, '#ff2442');
+      bladeG.addColorStop(1, '#ff8096');
+      ctx.fillStyle = bladeG;
+      ctx.beginPath();
+      ctx.arc(cx, 0, R * 1.02, -1.04, 1.04);
+      ctx.arc(cx - R * 0.16, 0, R * 0.92, 0.98, -0.98, true);
+      ctx.closePath();
+      ctx.fill();
+
+      // Бритвенно-белая режущая кромка
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, 0, R * 0.98, -0.84, 0.84);
+      ctx.stroke();
+
+      // Проклятые чёрно-алые искры шлейфа
+      for (let i = -2; i <= 2; i++) {
+        const ang = i * 0.36;
+        const sx = cx + Math.cos(ang) * R * 0.72 - 6;
+        const sy = Math.sin(ang) * R * 0.72;
+        ctx.fillStyle = i % 2 === 0 ? '#ff3856' : '#18060c';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.9, 0, TAU);
+        ctx.fill();
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  window.JjkRenderer = {
+    handles,
+    drawModel,
+    drawDead,
+    drawWorldEffects,
+    drawOverlayEffects,
+    drawProjectile
+  };
+})();

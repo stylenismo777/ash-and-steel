@@ -1,0 +1,1221 @@
+'use strict';
+// БОЕВАЯ ЛОГИКА, ТЕРРИТОРИИ, СНАРЯДЫ И ПАССИВКИ СЕКРЕТНЫХ ГЕРОЕВ «МАГИЧЕСКОЙ БИТВЫ»
+// (Сатору Годжо, Рёмен Сукуна, Махорага)
+
+const JJK_RANDOM_SLASH_ANGLES = [0, PI * 0.5, PI * 0.25, -PI * 0.25];
+
+function clearJjkWorldState() {
+  jjkDomains.length = 0;
+  jjkSlashes.length = 0;
+}
+
+function resetMahoragaAdaptation(p) {
+  if (!p) return;
+  p.mahoAdaptStacks = { melee: 0, ranged: 0, dot: 0 };
+  p.mahoAdaptCd = 0;
+  p.mahoWheelFlash = 0;
+  p.mahoAdaptBuffTimer = 0;
+}
+
+function spawnJjkSlashVisual(x, y, angle, len, heavy = false, color = '#ff2e4c') {
+  jjkSlSeqId++;
+  const maxTimer = heavy ? 0.34 : 0.22;
+  jjkSlashes.push({
+    id: `jsl${jjkSlSeqId}`,
+    x,
+    y,
+    angle,
+    len,
+    timer: maxTimer,
+    maxTimer,
+    heavy: !!heavy,
+    color
+  });
+  if (jjkSlashes.length > 48) jjkSlashes.shift();
+}
+
+// ============================================================================
+// ЕДИНЫЕ ХЕЛПЕРЫ МОДИФИКАЦИИ УРОНА (ПУСТОТА + БЕСКОНЕЧНОСТЬ + АДАПТАЦИЯ)
+// ============================================================================
+function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgType = 'melee') {
+  let dmg = Math.max(0, Math.round(rawDmg || 0));
+  if (dmg <= 0 || !defender) return dmg;
+
+  // 1. Бафф Махораги «Принудительная Адаптация»: +15% исходящего урона
+  if (attacker && attacker.isPlayer && attacker.heroClass === 'mahoraga' && (attacker.mahoAdaptBuffTimer || 0) > 0) {
+    dmg = Math.max(1, Math.round(dmg * 1.15));
+  }
+
+  // 2. Уязвимость внутри «Безграничной Пустоты» Годжо: +25% входящего урона
+  if ((defender.voidSlowTimer || 0) > 0) {
+    dmg = Math.max(1, Math.round(dmg * 1.25));
+  }
+
+  // 3. Пассивка Годжо «Бесконечность»: при получении урона активируется (если не в КД) и режет урон на 75%
+  if (defender.isPlayer && defender.heroClass === 'gojo' && defender.state !== 'dead') {
+    if ((defender.gojoInfinityTimer || 0) <= 0 && (defender.gojoInfinityCd || 0) <= 0) {
+      defender.gojoInfinityTimer = 2.5;
+      emitSfx('parry');
+      emitParticles(defender.x, defender.y, '#5ce1ff', 14, 25, 130, 0.2, 0.45, 3.2);
+      emitText(defender.x, defender.y - 42, 'БЕСКОНЕЧНОСТЬ!', '#7ae6ff', 1.0);
+    }
+    if ((defender.gojoInfinityTimer || 0) > 0) {
+      dmg = Math.max(1, Math.round(dmg * 0.25));
+    }
+  }
+
+  // 4. Пассивка Махораги «Адаптация (Колесо Дхармы)»: до 4 стаков (-15% каждый = до -60%) по типу урона + хил +5 ОЗ
+  if (defender.isPlayer && defender.heroClass === 'mahoraga' && defender.state !== 'dead') {
+    const key = dmgType === 'ranged' ? 'ranged' : dmgType === 'dot' ? 'dot' : 'melee';
+    if (!defender.mahoAdaptStacks) {
+      defender.mahoAdaptStacks = { melee: 0, ranged: 0, dot: 0 };
+    }
+    const stacks = clamp(defender.mahoAdaptStacks[key] || 0, 0, 4);
+    if (stacks > 0) {
+      dmg = Math.max(1, Math.round(dmg * (1 - stacks * 0.15)));
+    }
+    if ((defender.mahoAdaptCd || 0) <= 0 && stacks < 4) {
+      defender.mahoAdaptStacks[key] = stacks + 1;
+      defender.mahoAdaptCd = 1.8;
+      defender.mahoWheelRot = (defender.mahoWheelRot || 0) + PI * 0.25;
+      defender.mahoWheelFlash = 0.6;
+      const healAmt = Math.min(defender.maxHp - defender.hp, 5);
+      if (healAmt > 0) defender.hp += healAmt;
+      const typeLabel = key === 'ranged' ? 'СНАРЯДЫ' : key === 'dot' ? 'ЭФФЕКТЫ' : 'БЛИЖНИЙ';
+      emitSfx('parry');
+      emitParticles(defender.x, defender.y, '#ffd86b', 14, 30, 140, 0.22, 0.48, 3.4);
+      emitText(
+        defender.x,
+        defender.y - 46,
+        `АДАПТАЦИЯ (${typeLabel} ${stacks + 1}/4)${healAmt > 0 ? ` +${healAmt}` : ''}`,
+        '#ffe07d',
+        0.95
+      );
+    }
+  }
+
+  return dmg;
+}
+
+// ============================================================================
+// ХЕЛПЕР ПРЯМОГО УРОНА ДЛЯ JJK-МЕХАНИК (УЧИТЫВАЕТ БОССОВ, АЛТАРЬ И ЗАЩИТУ)
+// ============================================================================
+function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
+  if (!target || target.state === 'dead' || target.invulnTimer > 0) return 0;
+  if (isDevGodModeFor(target) || isBossTransitionInvuln(target)) {
+    emitText(target.x, target.y - 32, isBossTransitionInvuln(target) ? 'НЕУЯЗВИМ!' : 'НЕУЯЗВИМОСТЬ', '#ffd06b', 0.85);
+    return 0;
+  }
+
+  const dmgType = opts.dmgType || 'ranged';
+  const pierceArmorRatio = opts.pierceArmorRatio !== undefined ? opts.pierceArmorRatio : 0; // 1.0 = полное пробитие
+  let dmg = Math.max(1, Math.round(rawDmg));
+
+  if (target.armor > 0 && target.state !== 'stagger' && pierceArmorRatio < 1) {
+    const effArmor = target.armor * (1 - clamp(pierceArmorRatio, 0, 1));
+    dmg = Math.max(1, Math.round(dmg * (1 - effArmor)));
+  }
+
+  if (attacker && attacker.isPlayer) {
+    dmg = applyAltarAttackModifiers(attacker, target, dmg, {
+      isHeavyOrSkill: !!opts.isHeavyOrSkill,
+      consumePredator: opts.consumePredator !== false,
+      isShieldHit:
+        (target.necroShieldHp || 0) > 0 || (target.paladinShieldHp || 0) > 0 || !!target.blocking
+    });
+  }
+
+  dmg = applyJjkDamageModifiers(attacker, target, dmg, dmgType);
+
+  // Боссы (Некромант / Паладин / Колосс)
+  if (
+    target.archetype === 'miniboss_necro' ||
+    target.archetype === 'miniboss_paladin' ||
+    target.archetype === 'boss_knight'
+  ) {
+    if (opts.bypassShields) {
+      // Мировой Разрез Сукуны пробивает даже щиты мини-боссов напрямую в ХП (если босс не в неуязвимой фазе)
+      if (!target.necroShieldInvuln && !target.colossusIntangible) {
+        const prevHp = target.hp;
+        target.hp = Math.max(0, target.hp - dmg);
+        if (attacker && attacker.isPlayer) {
+          recordPlayerDamage(attacker, target, prevHp - target.hp);
+          onAltarSuccessfulHit(attacker, target);
+        }
+        target.hurtFlash = 0.24;
+        if (target.hp <= 0) handleEntityDeath(target, attacker);
+        return dmg;
+      }
+    }
+    damageNecromancer(target, dmg, attacker);
+    if (attacker && attacker.isPlayer) onAltarSuccessfulHit(attacker, target);
+    return dmg;
+  }
+
+  const prevHp = target.hp;
+  target.hp = Math.max(0, target.hp - dmg);
+  if (attacker && attacker.isPlayer) {
+    recordPlayerDamage(attacker, target, prevHp - target.hp);
+    onAltarSuccessfulHit(attacker, target);
+  }
+  if (target.isPlayer) stats.hitsTaken++;
+  target.hurtFlash = Math.max(target.hurtFlash || 0, 0.22);
+
+  if (target.hp <= 0) {
+    handleEntityDeath(target, attacker);
+  }
+  return dmg;
+}
+
+// Пассивка Сукуны: каждый 3-й попавший разрез вешает сильное кровотечение (5x3) и лечит +6 ОЗ (+5 в PvP)
+function onSukunaSlashHit(owner, target) {
+  if (!owner || !owner.isPlayer || owner.heroClass !== 'sukuna') return;
+  owner.sukunaHitCount = (owner.sukunaHitCount || 0) + 1;
+  if (owner.sukunaHitCount % 3 === 0) {
+    if (target && target.state !== 'dead') {
+      applyBleed(target, owner, 2.5, 5);
+    }
+    if (owner.state !== 'dead' && owner.hp > 0) {
+      const baseHeal = gameMode === 'pvp' ? PVP_BALANCE.sukunaRegenHeal : 6;
+      const healed = Math.min(owner.maxHp - owner.hp, baseHeal);
+      if (healed > 0) {
+        owner.hp += healed;
+        emitParticles(owner.x, owner.y, '#ff3b5c', 10, 20, 100, 0.2, 0.42, 3.0);
+        emitText(owner.x, owner.y - 36, `РЕГЕН +${healed}`, '#ff6b86', 0.98);
+      }
+    }
+  }
+}
+
+// ============================================================================
+// ГОДЖО: СИНИЙ, КРАСНЫЙ, ПУСТОТНЫЙ ФИОЛЕТОВЫЙ И БЕЗГРАНИЧНАЯ ПУСТОТА
+// ============================================================================
+function tryGojoBlue(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('gojo');
+  const cost = hero.staminaCost || 20;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(14, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return true;
+  }
+  const canCast = p.state === 'idle' || (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.78);
+  if (!canCast) return true;
+
+  p.blocking = false;
+  p.state = 'windup';
+  p.stateTimer = 0;
+  p.stateDuration = hero.windup || 0.14;
+  p.attackType = 'gojo_blue';
+  const baseDmg = gameMode === 'pvp' ? Math.round(20 * PVP_BALANCE.gojoBlueDamageMult) : 20;
+  p.attackDamage = baseDmg;
+  p.attackOriginAngle = aimAngle;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.staminaDelay = 0.72;
+  emitSfx('swing');
+  return true;
+}
+
+function tryGojoRed(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('gojo');
+  if ((p.rmbCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КРАСНЫЙ: ${p.rmbCooldown.toFixed(1)}с`, '#ff7a7a', 0.82);
+    return;
+  }
+  const cost = hero.rmbStamina || 22;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(14, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return;
+
+  p.blocking = false;
+  p.state = 'windup';
+  p.stateTimer = 0;
+  p.stateDuration = 0.16;
+  p.attackType = 'gojo_red';
+  const baseDmg = gameMode === 'pvp' ? Math.round(30 * PVP_BALANCE.gojoRedDamageMult) : 30;
+  p.attackDamage = baseDmg;
+  p.attackOriginAngle = aimAngle;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.rmbCooldown = (hero.rmbCooldown || 4.5) * getAltarCooldownMult(p);
+  p.staminaDelay = 0.8;
+  emitSfx('fireball');
+}
+
+function tryStartGojoPurple(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('gojo');
+  if ((p.rmbCooldown || 0) > 0 || (p.gojoPurpleCd || 0) > 0) return false;
+  const cost = hero.purpleStamina || 35;
+  if (p.exhaustedTimer > 0 || p.stamina < cost) return false;
+  const canStart =
+    p.state === 'idle' ||
+    p.state === 'recovery' ||
+    (p.state === 'windup' && p.stateTimer < 0.14 && (p.attackType === 'gojo_blue' || p.attackType === 'gojo_red'));
+  if (!canStart) return false;
+
+  p.blocking = false;
+  p.state = 'gojo_purple_charge';
+  p.stateTimer = 0;
+  p.stateDuration = 0.45;
+  p.attackType = 'gojo_purple';
+  p.attackOriginAngle = aimAngle;
+  p.angle = aimAngle;
+  p.gojoComboLock = true;
+  spendStamina(p, cost);
+  const cdMult = getAltarCooldownMult(p);
+  p.gojoPurpleCd = (hero.purpleCooldown || 12.0) * cdMult;
+  p.rmbCooldown = (hero.rmbCooldown || 4.5) * cdMult;
+  emitSfx('bossRoar');
+  emitParticles(p.x, p.y, '#4cc9ff', 14, 30, 120, 0.25, 0.45, 3.4);
+  emitParticles(p.x, p.y, '#ff3b5c', 14, 30, 120, 0.25, 0.45, 3.4);
+  emitText(p.x, p.y - 44, 'ПУСТОТНЫЙ ФИОЛЕТОВЫЙ!', '#c87aff', 1.2);
+  emitLog(`${p.name} совмещает Синий и Красный — Пустотный Фиолетовый!`, 'gold');
+  return true;
+}
+
+function detonateGojoBlue(pr, directHitId = null) {
+  const pullRadius = 115;
+  const owner = players.find((pl) => pl.id === pr.ownerId) || {
+    id: pr.ownerId,
+    name: pr.ownerName,
+    isPlayer: pr.ownerIsPlayer,
+    team: pr.team,
+    x: pr.x,
+    y: pr.y
+  };
+
+  emitFireRing(pr.x, pr.y, pullRadius, 0.3, 'blue');
+  emitSfx('dodge');
+  emitShake(4.2, 0.14);
+  emitParticles(pr.x, pr.y, '#4cc9ff', 22, 40, 200, 0.22, 0.48, 3.6);
+  emitParticles(pr.x, pr.y, '#bfefff', 10, 20, 110, 0.16, 0.34, 2.6);
+
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(owner, cand)) continue;
+    const d = dist(pr.x, pr.y, cand.x, cand.y);
+    if (d <= pullRadius + cand.radius) {
+      // Мягкое притяжение к центру взрыва с учётом коллизий арены
+      if (d > 8) {
+        const pullAng = Math.atan2(pr.y - cand.y, pr.x - cand.x);
+        const pullFactor = cand.isBoss ? 0.32 : 0.62;
+        const stepDist = Math.min(d - 6, pullRadius * 0.55) * pullFactor;
+        cand.x += Math.cos(pullAng) * stepDist;
+        cand.y += Math.sin(pullAng) * stepDist;
+        cand.vx += Math.cos(pullAng) * (cand.isBoss ? 110 : 230);
+        cand.vy += Math.sin(pullAng) * (cand.isBoss ? 110 : 230);
+        resolveCircleRects(cand);
+      }
+      if (cand.id !== directHitId) {
+        const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
+          dmgType: 'ranged',
+          isHeavyOrSkill: false,
+          consumePredator: false
+        });
+        if (dealt > 0) {
+          emitText(cand.x, cand.y - 26, `-${dealt} СИНИЙ`, '#5ce1ff', 0.95);
+        }
+      }
+    }
+  }
+}
+
+function detonateGojoRed(pr, directHitId = null) {
+  const blastRadius = 95;
+  const owner = players.find((pl) => pl.id === pr.ownerId) || {
+    id: pr.ownerId,
+    name: pr.ownerName,
+    isPlayer: pr.ownerIsPlayer,
+    team: pr.team,
+    x: pr.x,
+    y: pr.y
+  };
+
+  emitFireRing(pr.x, pr.y, blastRadius, 0.32, 'red');
+  emitImpactCrater(pr.x, pr.y, 44, 'fire');
+  emitSfx('fireHit');
+  emitShake(7.5, 0.22);
+  emitParticles(pr.x, pr.y, '#ff2e4c', 26, 60, 280, 0.22, 0.5, 4.0);
+  emitParticles(pr.x, pr.y, '#ffd0d8', 12, 35, 180, 0.16, 0.36, 3.0);
+
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(owner, cand)) continue;
+    const d = dist(pr.x, pr.y, cand.x, cand.y);
+    if (d <= blastRadius + cand.radius) {
+      const pushAng = d > 1 ? Math.atan2(cand.y - pr.y, cand.x - pr.x) : pr.angle;
+      const kbMult = cand.isBoss ? 0.38 : 1.0;
+      cand.vx += Math.cos(pushAng) * 460 * kbMult;
+      cand.vy += Math.sin(pushAng) * 460 * kbMult;
+      if (cand.id !== directHitId) {
+        const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
+          dmgType: 'ranged',
+          isHeavyOrSkill: true,
+          consumePredator: false
+        });
+        if (dealt > 0) {
+          emitText(cand.x, cand.y - 28, `-${dealt} КРАСНЫЙ!`, '#ff4d6a', 1.05);
+        }
+      }
+    }
+  }
+}
+
+// ============================================================================
+// СУКУНА: РАСЩЕПЛЕНИЕ ПО КУРСОРУ, МИРОВОЙ РАЗРЕЗ И ЗЛОВЕЩАЯ СВЯТЫНЯ
+// ============================================================================
+function performSukunaCursorSlash(p, aimAngle, aimDist, isCounter = false) {
+  const distClamped = clamp(Number(aimDist) || 140, 24, 290);
+  let tx = clamp(p.x + Math.cos(aimAngle) * distClamped, TILE + 12, WORLD_W - TILE - 12);
+  let ty = clamp(p.y + Math.sin(aimAngle) * distClamped, TILE + 12, WORLD_H - TILE - 12);
+
+  // Мягкий авто-прилип к ближайшему врагу в радиусе 42 px от точки курсора
+  let snapTarget = null;
+  let bestSnapD = 42;
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead') continue;
+    if (isFriendly(p, cand)) continue;
+    const d = dist(tx, ty, cand.x, cand.y);
+    if (d <= bestSnapD + cand.radius * 0.5) {
+      bestSnapD = d;
+      snapTarget = cand;
+    }
+  }
+  if (snapTarget) {
+    tx = snapTarget.x;
+    ty = snapTarget.y;
+  }
+
+  const slashAngle = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
+  const slashLen = isCounter ? 92 : 78;
+  spawnJjkSlashVisual(tx, ty, slashAngle, slashLen, isCounter, isCounter ? '#ff667d' : '#ff2e4c');
+
+  emitSfx(isCounter ? 'swingHeavy' : 'swing');
+  emitParticles(tx, ty, '#ff2e4c', 12, 35, 160, 0.16, 0.36, 3.0);
+
+  let baseDmg = gameMode === 'pvp' ? Math.round(24 * PVP_BALANCE.sukunaSlashDamageMult) : 24;
+  if (isCounter) {
+    baseDmg = Math.round(baseDmg * 1.2);
+    emitText(p.x, p.y - 36, 'КОНТР-РАЗРЕЗ!', '#ff6b86', 1.02);
+  }
+
+  const hitRadius = slashLen * 0.52;
+  let anyHit = false;
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    if (dist(tx, ty, cand.x, cand.y) <= hitRadius + cand.radius) {
+      const dealt = applyJjkDirectDamage(p, cand, baseDmg, {
+        dmgType: 'ranged',
+        pierceArmorRatio: isCounter ? 1.0 : 0.25,
+        isHeavyOrSkill: isCounter
+      });
+      if (dealt > 0) {
+        anyHit = true;
+        stats.hitsLanded++;
+        emitSfx('hit');
+        emitBlood(cand.x, cand.y, slashAngle, isCounter);
+        emitText(cand.x, cand.y - 26, `-${dealt}`, '#ff425e', isCounter ? 1.12 : 1.0);
+        onSukunaSlashHit(p, cand);
+      }
+    }
+  }
+
+  // Поражение тотемов Колосса разрезом по курсору
+  for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+    const tot = colossusTotems[ti];
+    if (dist(tx, ty, tot.x, tot.y) <= hitRadius + tot.radius) {
+      hitColossusTotem(tot, p);
+      anyHit = true;
+    }
+  }
+
+  if (anyHit) {
+    emitShake(isCounter ? 5.2 : 3.2, 0.12);
+  }
+}
+
+function fireSukunaWorldSlash(p, aimAngle) {
+  const baseDmg = gameMode === 'pvp' ? Math.round(44 * PVP_BALANCE.sukunaWorldSlashDamageMult) : 44;
+  const speed = 680;
+  const sx = p.x + Math.cos(aimAngle) * (p.radius + 16);
+  const sy = p.y + Math.sin(aimAngle) * (p.radius + 16);
+  spawnProjectile(p, 'jjk_dismantle', sx, sy, aimAngle, baseDmg, speed, 28, {
+    life: 380 / speed,
+    hitIds: new Set()
+  });
+  spawnJjkSlashVisual(sx, sy, aimAngle + PI * 0.5, 96, true, '#ff1e3c');
+  emitSfx('swingHeavy');
+  emitShake(6.5, 0.18);
+  emitParticles(sx, sy, '#ff2442', 18, 50, 220, 0.2, 0.45, 3.6);
+  emitText(p.x, p.y - 40, 'МИРОВОЙ РАЗРЕЗ!', '#ff425e', 1.18);
+}
+
+// ============================================================================
+// МАХОРАГА: ПРОЛОМ ГЕНЕРАЛА (ПКМ) И ПРИНУДИТЕЛЬНАЯ АДАПТАЦИЯ (E)
+// ============================================================================
+function tryMahoragaDash(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('mahoraga');
+  if ((p.rmbCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `ПРОЛОМ: ${p.rmbCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return;
+  }
+  const cost = hero.rmbStamina || 22;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(14, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return;
+
+  p.blocking = false;
+  p.state = 'skill_dash';
+  p.stateTimer = 0;
+  p.stateDuration = 0.24;
+  p.skillDashKind = 'maho_dash';
+  p.skillDashAngle = aimAngle;
+  p.skillDashSpeed = 710;
+  p.skillDashHitIds.clear();
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.rmbCooldown = (hero.rmbCooldown || 5.0) * getAltarCooldownMult(p);
+  emitSfx('swingHeavy');
+  emitText(p.x, p.y - 36, 'ПРОЛОМ ГЕНЕРАЛА!', '#ffd86b', 1.05);
+}
+
+function triggerMahoragaDashSlam(p) {
+  const rad = 88;
+  const baseDmg = gameMode === 'pvp' ? Math.round(26 * PVP_BALANCE.mahoragaDashDamageMult) : 26;
+  emitFireRing(p.x, p.y, rad, 0.3, 'gold');
+  emitImpactCrater(p.x, p.y, 48, 'stone');
+  emitDebris(p.x, p.y, 10, '#786e62', 80, 230, 4.0);
+  emitSfx('guardBreak');
+  emitShake(8.0, 0.22);
+  emitParticles(p.x, p.y, '#ffd86b', 22, 50, 240, 0.22, 0.5, 3.8);
+
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    const d = dist(p.x, p.y, cand.x, cand.y);
+    if (d <= rad + cand.radius) {
+      const pushAng = d > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : p.angle;
+      const kbMult = cand.isBoss ? 0.35 : 1.0;
+      cand.vx += Math.cos(pushAng) * 320 * kbMult;
+      cand.vy += Math.sin(pushAng) * 320 * kbMult;
+      // Сбивает блок!
+      if (cand.blocking || cand.state === 'guard') {
+        cand.blocking = false;
+        cand.state = 'stagger';
+        cand.stateTimer = 0;
+        cand.stateDuration = 0.55;
+        emitText(cand.x, cand.y - 46, 'БЛОК СБИТ!', '#ffd86b', 1.0);
+      }
+      const dealt = applyJjkDirectDamage(p, cand, baseDmg, {
+        dmgType: 'melee',
+        pierceArmorRatio: 0.4,
+        isHeavyOrSkill: true
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitText(cand.x, cand.y - 28, `-${dealt} ПРОЛОМ`, '#ffe07d', 1.05);
+      }
+    }
+  }
+}
+
+// ============================================================================
+// ХУКИ ДЛЯ PLAYER.JS: ЛКМ, ПКМ, E И ОБНОВЛЕНИЕ СОСТОЯНИЙ JJK-ГЕРОЕВ
+// ============================================================================
+function tryJjkPlayerAttack(p, inp, isVolley) {
+  if (isVolley) return false;
+  if (p.heroClass === 'gojo') {
+    if (inp.atkHold && inp.block && tryStartGojoPurple(p, inp.aim)) {
+      return true;
+    }
+    return tryGojoBlue(p, inp.aim);
+  }
+  if (p.heroClass === 'sukuna') {
+    const hero = window.HeroCatalog.getHero('sukuna');
+    const isBlockCounter = (p.counterReadyTimer || 0) > 0;
+    const cost = isBlockCounter ? 14 : hero.staminaCost || 18;
+    if (p.exhaustedTimer > 0 || p.stamina < Math.min(14, cost)) {
+      emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+      return true;
+    }
+    if (isBlockCounter) {
+      p.counterReadyTimer = 0;
+      p.blocking = false;
+      p.angle = inp.aim;
+      spendStamina(p, 14);
+      performSukunaCursorSlash(p, inp.aim, inp.aimDist, true);
+      p.sukunaLmbCd = 0.25;
+      return true;
+    }
+    if ((p.sukunaLmbCd || 0) > 0) return true;
+    const canCast = p.state === 'idle' || (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.72);
+    if (!canCast) return true;
+
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'sukuna_charging';
+    p.stateTimer = 0;
+    p.sukunaCharge = 0;
+    p.attackOriginAngle = inp.aim;
+    p.angle = inp.aim;
+    return true;
+  }
+  return false;
+}
+
+function tryJjkPlayerAlt(p, inp) {
+  if (p.heroClass === 'gojo') {
+    if (inp.atkHold && inp.block && tryStartGojoPurple(p, inp.aim)) {
+      return true;
+    }
+    tryGojoRed(p, inp.aim);
+    return true;
+  }
+  if (p.heroClass === 'mahoraga') {
+    tryMahoragaDash(p, inp.aim);
+    return true;
+  }
+  return false;
+}
+
+function tryJjkPlayerSkill(p, aimAngle) {
+  if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
+  const hero = window.HeroCatalog.getHero(p.heroClass);
+
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 30;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return true;
+  }
+
+  // Махорага может прожать Принудительную Адаптацию даже из оглушения (stagger)!
+  const canUse =
+    p.heroClass === 'mahoraga'
+      ? p.state === 'idle' || p.state === 'recovery' || p.state === 'stagger'
+      : p.state === 'idle' || p.state === 'recovery';
+  if (!canUse) return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 22.0) * getAltarCooldownMult(p);
+
+  if (p.heroClass === 'gojo') {
+    jjkDomSeqId++;
+    const rad = 215;
+    const dur = 3.5;
+    jjkDomains.push({
+      id: `dom${jjkDomSeqId}`,
+      ownerId: p.id,
+      ownerName: p.name,
+      ownerIsPlayer: true,
+      team: p.team,
+      kind: 'void',
+      x: p.x,
+      y: p.y,
+      radius: rad,
+      timer: dur,
+      maxDuration: dur,
+      tickTimer: 0
+    });
+    emitSfx('bossRoar');
+    emitShake(9, 0.3);
+    emitHitCinematic(p.x, p.y, 0.42);
+    emitParticles(p.x, p.y, '#7ae6ff', 28, 50, 260, 0.3, 0.65, 3.8);
+    emitText(p.x, p.y - 48, 'БЕЗГРАНИЧНАЯ ПУСТОТА!', '#7ae6ff', 1.25);
+    emitLog(`${p.name} раскрывает территорию: Безграничная Пустота!`, 'gold');
+
+    const stunDur = gameMode === 'pvp' ? PVP_BALANCE.gojoVoidStunDuration : 0.65;
+    for (const cand of [...players, ...enemies]) {
+      if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+      if (isFriendly(p, cand)) continue;
+      if (dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
+        if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
+          cand.blocking = false;
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = cand.isBoss ? Math.min(0.45, stunDur) : stunDur;
+          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.4);
+          emitText(cand.x, cand.y - 42, 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.0);
+        }
+      }
+    }
+    return true;
+  }
+
+  if (p.heroClass === 'sukuna') {
+    jjkDomSeqId++;
+    const rad = 225;
+    const dur = 4.0;
+    jjkDomains.push({
+      id: `dom${jjkDomSeqId}`,
+      ownerId: p.id,
+      ownerName: p.name,
+      ownerIsPlayer: true,
+      team: p.team,
+      kind: 'shrine',
+      x: p.x,
+      y: p.y,
+      radius: rad,
+      timer: dur,
+      maxDuration: dur,
+      tickTimer: 0.2
+    });
+    emitSfx('bossRoar');
+    emitShake(9.5, 0.32);
+    emitHitCinematic(p.x, p.y, 0.42);
+    emitParticles(p.x, p.y, '#ff2442', 30, 55, 270, 0.28, 0.62, 4.0);
+    emitText(p.x, p.y - 48, 'ЗЛОВЕЩАЯ СВЯТЫНЯ!', '#ff425e', 1.25);
+    emitLog(`${p.name} раскрывает территорию: Зловещая Святыня!`, 'blood');
+    return true;
+  }
+
+  if (p.heroClass === 'mahoraga') {
+    // Снимаем станы и все дебаффы (вырывается даже из Безграничной Пустоты!)
+    if (p.state === 'stagger') {
+      p.state = 'idle';
+      p.stateTimer = 0;
+    }
+    p.slowTimer = 0;
+    p.woundSlowTimer = 0;
+    p.voidSlowTimer = 0;
+    p.bleedTimer = 0;
+    p.burnTimer = 0;
+    p.nauseaTimer = 0;
+    p.invertTimer = 0;
+    p.disorientTimer = 0;
+    p.flashBlindTimer = 0;
+    p.blackFlashTimer = 0;
+    p.mahoWheelRot = (p.mahoWheelRot || 0) + PI * 0.25;
+    p.mahoWheelFlash = 0.85;
+    p.mahoAdaptBuffTimer = 4.5;
+
+    const rad = 120;
+    emitFireRing(p.x, p.y, rad, 0.34, 'gold');
+    emitSfx('parry');
+    emitShake(7.0, 0.22);
+    emitParticles(p.x, p.y, '#ffd86b', 28, 60, 260, 0.25, 0.55, 4.0);
+    emitText(p.x, p.y - 46, 'ПРИНУДИТЕЛЬНАЯ АДАПТАЦИЯ!', '#ffe07d', 1.18);
+    emitLog(`${p.name} сбрасывает эффекты и усиливается (+16% скор., +15% урон на 4.5 с)!`, 'gold');
+
+    for (const cand of [...players, ...enemies]) {
+      if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+      if (isFriendly(p, cand)) continue;
+      const d = dist(p.x, p.y, cand.x, cand.y);
+      if (d <= rad + cand.radius) {
+        const pushAng = d > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : aimAngle;
+        const kbMult = cand.isBoss ? 0.38 : 1.0;
+        cand.vx += Math.cos(pushAng) * 340 * kbMult;
+        cand.vy += Math.sin(pushAng) * 340 * kbMult;
+        const dealt = applyJjkDirectDamage(p, cand, 20, {
+          dmgType: 'melee',
+          pierceArmorRatio: 0.4,
+          isHeavyOrSkill: true
+        });
+        if (dealt > 0) {
+          emitText(cand.x, cand.y - 28, `-${dealt}`, '#ffe07d', 1.0);
+        }
+      }
+    }
+    return true;
+  }
+
+  return false;
+}
+
+function updateJjkPlayerPreState(p, inp, dt) {
+  // Таймеры JJK-героев (тикают у всех игроков, чтобы не залипали)
+  p.voidSlowTimer = Math.max(0, (p.voidSlowTimer || 0) - dt);
+  p.gojoPurpleCd = Math.max(0, (p.gojoPurpleCd || 0) - dt);
+  p.sukunaLmbCd = Math.max(0, (p.sukunaLmbCd || 0) - dt);
+  p.mahoAdaptCd = Math.max(0, (p.mahoAdaptCd || 0) - dt);
+  p.mahoWheelFlash = Math.max(0, (p.mahoWheelFlash || 0) - dt);
+  p.mahoAdaptBuffTimer = Math.max(0, (p.mahoAdaptBuffTimer || 0) - dt);
+
+  if (isDevInfSkillsFor(p)) {
+    p.gojoPurpleCd = 0;
+    p.gojoInfinityCd = 0;
+    p.mahoAdaptCd = 0;
+  }
+
+  if (p.heroClass === 'gojo') {
+    if ((p.gojoInfinityTimer || 0) > 0) {
+      p.gojoInfinityTimer = Math.max(0, p.gojoInfinityTimer - dt);
+      if (p.gojoInfinityTimer <= 0) {
+        p.gojoInfinityCd = 8.5;
+      }
+    } else if ((p.gojoInfinityCd || 0) > 0) {
+      p.gojoInfinityCd = Math.max(0, p.gojoInfinityCd - dt);
+    } else {
+      // Авто-активация Бесконечности при приближении врага ближе 110 px
+      for (const cand of [...players, ...enemies]) {
+        if (cand.id === p.id || cand.state === 'dead') continue;
+        if (isFriendly(p, cand)) continue;
+        if (dist(p.x, p.y, cand.x, cand.y) <= 110) {
+          p.gojoInfinityTimer = 2.5;
+          emitSfx('parry');
+          emitParticles(p.x, p.y, '#5ce1ff', 14, 25, 130, 0.2, 0.45, 3.2);
+          emitText(p.x, p.y - 42, 'БЕСКОНЕЧНОСТЬ!', '#7ae6ff', 1.0);
+          break;
+        }
+      }
+    }
+
+    // Проверка комбо ЛКМ + ПКМ -> Пустотный Фиолетовый
+    if (!inp.atkHold || !inp.block) {
+      p.gojoComboLock = false;
+    } else if (!p.gojoComboLock) {
+      tryStartGojoPurple(p, inp.aim);
+    }
+  }
+}
+
+function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
+  const hero = window.HeroCatalog.getHero(p.heroClass);
+  const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
+
+  if (p.state === 'gojo_purple_charge') {
+    p.angle = rotateToward(p.angle, inp.aim, 10 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 196) * 0.35 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+    if (Math.random() < 26 * dt) {
+      const col = Math.random() < 0.5 ? '#4cc9ff' : '#ff3b5c';
+      emitParticles(
+        p.x + Math.cos(p.angle) * 26,
+        p.y + Math.sin(p.angle) * 26,
+        col,
+        1,
+        15,
+        85,
+        0.14,
+        0.3,
+        3.2
+      );
+    }
+    if (p.stateTimer >= p.stateDuration) {
+      const sx = p.x + Math.cos(p.angle) * (p.radius + 20);
+      const sy = p.y + Math.sin(p.angle) * (p.radius + 20);
+      const purpleDmg = gameMode === 'pvp' ? Math.round(56 * PVP_BALANCE.gojoPurpleDamageMult) : 56;
+      spawnProjectile(p, 'jjk_purple', sx, sy, p.angle, purpleDmg, 560, 34, {
+        life: 1.45,
+        hitIds: new Set()
+      });
+      emitSfx('fireHit');
+      emitShake(10.5, 0.3);
+      emitHitCinematic(sx, sy, 0.38);
+      emitImpactCrater(sx, sy, 52, 'fire');
+      emitParticles(sx, sy, '#a855f7', 26, 60, 280, 0.24, 0.55, 4.4);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.36;
+    }
+    return true;
+  }
+
+  if (p.state === 'sukuna_charging') {
+    p.sukunaCharge = (p.sukunaCharge || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 14 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 194) * 0.42 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+    if (p.sukunaCharge >= 0.22 && Math.random() < 20 * dt) {
+      emitParticles(p.x, p.y, p.sukunaCharge >= 0.45 ? '#ff1e3c' : '#ff7a8a', 1, 20, 90, 0.14, 0.3, 3.0);
+    }
+
+    const released = !inp.atkHold;
+    if (released || p.sukunaCharge >= 0.55) {
+      const isWorldSlash = p.sukunaCharge >= 0.45;
+      p.sukunaCharge = 0;
+      if (isWorldSlash && p.stamina >= 28) {
+        spendStamina(p, 28);
+        fireSukunaWorldSlash(p, p.angle);
+        p.state = 'recovery';
+        p.stateTimer = 0;
+        p.stateDuration = 0.36;
+      } else {
+        spendStamina(p, hero.staminaCost || 18);
+        performSukunaCursorSlash(p, p.angle, inp.aimDist, false);
+        p.sukunaLmbCd = 0.42;
+        p.state = 'recovery';
+        p.stateTimer = 0;
+        p.stateDuration = 0.14;
+      }
+    }
+    return true;
+  }
+
+  return false;
+}
+
+// Выпуск снарядов Годжо в конце windup (вызывается из player.js)
+function fireGojoWindupProjectile(p, armedPredatorSeq) {
+  const spawnDist = p.radius + 14;
+  const sx = p.x + Math.cos(p.attackOriginAngle) * spawnDist;
+  const sy = p.y + Math.sin(p.attackOriginAngle) * spawnDist;
+  if (p.attackType === 'gojo_blue') {
+    spawnProjectile(p, 'jjk_blue', sx, sy, p.attackOriginAngle, p.attackDamage, 520, 11, {
+      life: 0.85,
+      predatorRollSeq: armedPredatorSeq || 0
+    });
+    return true;
+  }
+  if (p.attackType === 'gojo_red') {
+    spawnProjectile(p, 'jjk_red', sx, sy, p.attackOriginAngle, p.attackDamage, 660, 12, {
+      life: 0.9,
+      predatorRollSeq: armedPredatorSeq || 0
+    });
+    return true;
+  }
+  return false;
+}
+
+// ============================================================================
+// ОБНОВЛЕНИЕ СНАРЯДОВ JJK (ВЫЗЫВАЕТСЯ ИЗ projectiles.js)
+// ============================================================================
+function isJjkProjectile(pr) {
+  return (
+    pr &&
+    (pr.kind === 'jjk_blue' ||
+      pr.kind === 'jjk_red' ||
+      pr.kind === 'jjk_purple' ||
+      pr.kind === 'jjk_dismantle')
+  );
+}
+
+function updateJjkProjectileStep(pr, idx, dt) {
+  pr.life -= dt;
+  pr.x += pr.vx * dt;
+  pr.y += pr.vy * dt;
+
+  // Хвост частиц
+  if (pr.kind === 'jjk_purple' && Math.random() < 0.85) {
+    particles.push({
+      x: pr.x + (Math.random() - 0.5) * 28,
+      y: pr.y + (Math.random() - 0.5) * 28,
+      vx: -pr.vx * 0.1 + (Math.random() - 0.5) * 55,
+      vy: -pr.vy * 0.1 + (Math.random() - 0.5) * 55,
+      life: 0.24,
+      maxLife: 0.24,
+      color: Math.random() < 0.5 ? '#a855f7' : '#e0aaff',
+      size: 4.2
+    });
+  } else if (pr.kind === 'jjk_blue' && Math.random() < 0.65) {
+    particles.push({
+      x: pr.x + (Math.random() - 0.5) * 10,
+      y: pr.y + (Math.random() - 0.5) * 10,
+      vx: -pr.vx * 0.12,
+      vy: -pr.vy * 0.12,
+      life: 0.2,
+      maxLife: 0.2,
+      color: '#4cc9ff',
+      size: 3.0
+    });
+  } else if (pr.kind === 'jjk_red' && Math.random() < 0.7) {
+    particles.push({
+      x: pr.x + (Math.random() - 0.5) * 10,
+      y: pr.y + (Math.random() - 0.5) * 10,
+      vx: -pr.vx * 0.12,
+      vy: -pr.vy * 0.12,
+      life: 0.2,
+      maxLife: 0.2,
+      color: '#ff2e4c',
+      size: 3.2
+    });
+  } else if (pr.kind === 'jjk_dismantle' && Math.random() < 0.75) {
+    particles.push({
+      x: pr.x + (Math.random() - 0.5) * 24,
+      y: pr.y + (Math.random() - 0.5) * 24,
+      vx: (Math.random() - 0.5) * 40,
+      vy: (Math.random() - 0.5) * 40,
+      life: 0.18,
+      maxLife: 0.18,
+      color: '#ff2442',
+      size: 3.0
+    });
+  }
+
+  const owner = players.find((pl) => pl.id === pr.ownerId) || {
+    id: pr.ownerId,
+    name: pr.ownerName,
+    isPlayer: pr.ownerIsPlayer,
+    heroClass: pr.ownerHeroClass || '',
+    team: pr.team,
+    x: pr.x,
+    y: pr.y
+  };
+
+  // Завершение времени жизни
+  if (pr.life <= 0) {
+    if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, null);
+    else if (pr.kind === 'jjk_red') detonateGojoRed(pr, null);
+    projectiles.splice(idx, 1);
+    return;
+  }
+
+  // Коллизия со стенами: Пустотный Фиолетовый ИГНОРИРУЕТ внутренние колонны (только внешние границы арены!)
+  let hitWall = false;
+  if (pr.kind === 'jjk_purple') {
+    if (pr.x < TILE || pr.x > WORLD_W - TILE || pr.y < TILE || pr.y > WORLD_H - TILE) {
+      hitWall = true;
+    }
+  } else {
+    for (const rect of OBSTACLES) {
+      if (pointInRect(pr.x, pr.y, rect, pr.radius * 0.5)) {
+        hitWall = true;
+        break;
+      }
+    }
+  }
+  if (hitWall) {
+    if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, null);
+    else if (pr.kind === 'jjk_red') detonateGojoRed(pr, null);
+    else if (pr.kind === 'jjk_purple') {
+      emitImpactCrater(pr.x, pr.y, 64, 'fire');
+      emitShake(8, 0.22);
+      emitParticles(pr.x, pr.y, '#a855f7', 24, 50, 260, 0.24, 0.52, 4.2);
+    } else {
+      emitSparks(pr.x, pr.y, normalizeAngle(pr.angle + PI), '#ff425e', 10, 220);
+    }
+    projectiles.splice(idx, 1);
+    return;
+  }
+
+  // Тотемы Демонического Колосса
+  if (pr.ownerIsPlayer) {
+    for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+      const tot = colossusTotems[ti];
+      if (tot.hp > 0 && dist(pr.x, pr.y, tot.x, tot.y) <= pr.radius + tot.radius + 4) {
+        if (pr.hitIds) {
+          if (pr.hitIds.has(tot.id)) continue;
+          pr.hitIds.add(tot.id);
+          hitColossusTotem(tot, owner);
+        } else {
+          hitColossusTotem(tot, owner);
+          if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, tot.id);
+          else if (pr.kind === 'jjk_red') detonateGojoRed(pr, tot.id);
+          projectiles.splice(idx, 1);
+          return;
+        }
+      }
+    }
+  }
+
+  // Пробивающие снаряды (jjk_purple, jjk_dismantle)
+  if (pr.kind === 'jjk_purple' || pr.kind === 'jjk_dismantle') {
+    if (!pr.hitIds) pr.hitIds = new Set();
+    const isPurple = pr.kind === 'jjk_purple';
+    for (const cand of [...players, ...enemies]) {
+      if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+      if (isFriendly(owner, cand) || pr.hitIds.has(cand.id)) continue;
+      if (dist(pr.x, pr.y, cand.x, cand.y) <= pr.radius + cand.radius) {
+        pr.hitIds.add(cand.id);
+        const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
+          dmgType: 'ranged',
+          pierceArmorRatio: isPurple ? 0.65 : 1.0,
+          bypassShields: !isPurple,
+          isHeavyOrSkill: true
+        });
+        if (dealt > 0) {
+          stats.hitsLanded++;
+          const kbMult = cand.isBoss ? 0.35 : 1.0;
+          const kbForce = isPurple ? 420 : 210;
+          cand.vx += Math.cos(pr.angle) * kbForce * kbMult;
+          cand.vy += Math.sin(pr.angle) * kbForce * kbMult;
+          emitSfx(isPurple ? 'fireHit' : 'hitHeavy');
+          emitShake(isPurple ? 9 : 6, 0.2);
+          emitParticles(cand.x, cand.y, isPurple ? '#c87aff' : '#ff2442', 18, 45, 220, 0.22, 0.48, 3.8);
+          if (isPurple) {
+            emitImpactCrater(cand.x, cand.y, 46, 'fire');
+            emitText(cand.x, cand.y - 34, `-${dealt} ФИОЛЕТОВЫЙ!`, '#d49eff', 1.2);
+          } else {
+            spawnJjkSlashVisual(cand.x, cand.y, pr.angle + PI * 0.5, 92, true, '#ff1e3c');
+            emitBlood(cand.x, cand.y, pr.angle, true);
+            emitText(cand.x, cand.y - 32, `-${dealt} МИРОВОЙ РАЗРЕЗ!`, '#ff425e', 1.15);
+            onSukunaSlashHit(owner, cand);
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  // Одиночные взрывные сферы (jjk_blue, jjk_red)
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(owner, cand)) continue;
+    if (dist(pr.x, pr.y, cand.x, cand.y) <= pr.radius + cand.radius) {
+      const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
+        dmgType: 'ranged',
+        isHeavyOrSkill: pr.kind === 'jjk_red'
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitText(
+          cand.x,
+          cand.y - 28,
+          pr.kind === 'jjk_red' ? `-${dealt} КРАСНЫЙ!` : `-${dealt} СИНИЙ`,
+          pr.kind === 'jjk_red' ? '#ff4d6a' : '#5ce1ff',
+          pr.kind === 'jjk_red' ? 1.1 : 1.0
+        );
+      }
+      if (pr.kind === 'jjk_blue') detonateGojoBlue(pr, cand.id);
+      else detonateGojoRed(pr, cand.id);
+      projectiles.splice(idx, 1);
+      return;
+    }
+  }
+}
+
+// ============================================================================
+// ОБНОВЛЕНИЕ ТЕРРИТОРИЙ И ВИЗУАЛЬНЫХ РАЗРЕЗОВ (ХОСТ + КЛИЕНТ)
+// ============================================================================
+function updateJjkWorldEffects(dt) {
+  // 1. Расширения территории
+  for (let i = jjkDomains.length - 1; i >= 0; i--) {
+    const dom = jjkDomains[i];
+    dom.timer -= dt;
+    if (dom.timer <= 0) {
+      jjkDomains.splice(i, 1);
+      continue;
+    }
+
+    const owner = players.find((pl) => pl.id === dom.ownerId) || {
+      id: dom.ownerId,
+      name: dom.ownerName,
+      isPlayer: dom.ownerIsPlayer,
+      heroClass: dom.kind === 'void' ? 'gojo' : 'sukuna',
+      team: dom.team,
+      x: dom.x,
+      y: dom.y
+    };
+
+    if (dom.kind === 'void') {
+      // Безграничная Пустота: замедляет и повышает входящий урон врагам внутри
+      for (const cand of [...players, ...enemies]) {
+        if (cand.id === dom.ownerId || cand.state === 'dead') continue;
+        if (isFriendly(owner, cand)) continue;
+        if (dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.25);
+        }
+      }
+    } else if (dom.kind === 'shrine') {
+      // Зловещая Святыня: каждые 0.45 с случайные разрезы по всем врагам внутри
+      dom.tickTimer -= dt;
+      if (dom.tickTimer <= 0) {
+        dom.tickTimer = 0.45;
+        const tickDmg = gameMode === 'pvp' ? PVP_BALANCE.sukunaShrineTickDmg : 11;
+        let hitAny = false;
+        let firstHitTarget = null;
+        for (const cand of [...players, ...enemies]) {
+          if (cand.id === dom.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+          if (isFriendly(owner, cand)) continue;
+          if (dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+            const slAng = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
+            spawnJjkSlashVisual(
+              cand.x + (Math.random() - 0.5) * 16,
+              cand.y + (Math.random() - 0.5) * 16,
+              slAng,
+              64,
+              false,
+              '#ff2442'
+            );
+            const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
+              dmgType: 'dot',
+              pierceArmorRatio: 0.5,
+              consumePredator: false
+            });
+            if (dealt > 0) {
+              hitAny = true;
+              if (!firstHitTarget) firstHitTarget = cand;
+              emitText(cand.x, cand.y - 24, `-${dealt}`, '#ff425e', 0.88);
+            }
+          }
+        }
+        if (hitAny) {
+          emitSfx('swing');
+          onSukunaSlashHit(owner, firstHitTarget);
+        }
+      }
+    }
+  }
+
+  // 2. Таймеры визуальных разрезов
+  for (let i = jjkSlashes.length - 1; i >= 0; i--) {
+    jjkSlashes[i].timer -= dt;
+    if (jjkSlashes[i].timer <= 0) jjkSlashes.splice(i, 1);
+  }
+}
+
+// ============================================================================
+// БЕЗОПАСНЫЕ ФОЛЛБЭКИ ОТРИСОВКИ (ДО ПОДКЛЮЧЕНИЯ render_jjk.js ВИЗУАЛИСТОМ 2/2)
+// ============================================================================
+function drawJjkWorldFallback(ctx) {
+  for (const dom of jjkDomains) {
+    const fade = clamp(dom.timer / 0.5, 0, 1);
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 8);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const g = ctx.createRadialGradient(dom.x, dom.y, 12, dom.x, dom.y, dom.radius);
+    if (dom.kind === 'void') {
+      g.addColorStop(0, 'rgba(18, 32, 72, 0.42)');
+      g.addColorStop(0.72, 'rgba(14, 18, 46, 0.34)');
+      g.addColorStop(1, 'rgba(76, 201, 255, 0.08)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(122, 230, 255, ${0.55 + pulse * 0.35})`;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+    } else {
+      g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
+      g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');
+      g.addColorStop(1, 'rgba(255, 36, 66, 0.08)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 58, 86, ${0.55 + pulse * 0.35})`;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawJjkOverlayFallback(ctx) {
+  for (const sl of jjkSlashes) {
+    const a = clamp(sl.timer / Math.max(0.01, sl.maxTimer), 0, 1);
+    const half = (sl.len || 78) * 0.5;
+    ctx.save();
+    ctx.translate(sl.x, sl.y);
+    ctx.rotate(sl.angle);
+    ctx.globalAlpha = a;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = sl.color || '#ff2e4c';
+    ctx.lineWidth = sl.heavy ? 6.5 * a + 2 : 3.8 * a + 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-half, 0);
+    ctx.lineTo(half, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = sl.heavy ? 2.4 * a : 1.3 * a;
+    ctx.beginPath();
+    ctx.moveTo(-half * 0.78, 0);
+    ctx.lineTo(half * 0.78, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+}

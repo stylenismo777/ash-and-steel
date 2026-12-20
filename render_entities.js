@@ -3527,6 +3527,10 @@
   // Отрисовка павшего/мёртвого бойца
   function drawDeadBody(ctx, e, opts) {
     const { isP, pCol, eCol, isBoss } = opts;
+    if (isP && window.JjkRenderer && window.JjkRenderer.handles(e)) {
+      window.JjkRenderer.drawDead(ctx, e, opts);
+      return;
+    }
     if (!isP && window.UndeadRenderer && window.UndeadRenderer.handles(e.archetype)) {
       window.UndeadRenderer.drawDead(ctx, e);
       return;
@@ -3595,6 +3599,10 @@
     const arch = !isP ? e.archetype : null;
     const heroId = isP && pHero ? pHero.id : null;
 
+    if (isP && window.JjkRenderer && window.JjkRenderer.handles(e)) {
+      window.JjkRenderer.drawModel(ctx, e, opts);
+      return;
+    }
     if (!isP && window.UndeadRenderer && window.UndeadRenderer.handles(arch)) {
       window.UndeadRenderer.drawModel(ctx, e, opts);
       return;

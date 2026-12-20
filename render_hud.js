@@ -106,6 +106,57 @@ function drawFighter(e) {
     ctx.setLineDash([]);
   }
 
+  // Фоллбэк-ауры JJK-героев (если render_jjk.js ещё не подключён)
+  if (isP && (!window.JjkRenderer || !window.JjkRenderer.handles(e))) {
+    if (e.heroClass === 'gojo' && (e.gojoInfinityTimer || 0) > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(gameTime * 14);
+      ctx.save();
+      ctx.fillStyle = `rgba(76, 201, 255, ${0.12 + pulse * 0.1})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 11, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(140, 232, 255, ${0.7 + pulse * 0.3})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 11 + pulse * 2, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (e.heroClass === 'gojo' && e.state === 'gojo_purple_charge') {
+      const prog = clamp(e.stateTimer / Math.max(0.01, e.stateDuration), 0, 1);
+      const sep = (1 - prog) * 18;
+      ctx.save();
+      ctx.rotate(e.angle);
+      ctx.fillStyle = '#4cc9ff';
+      ctx.beginPath();
+      ctx.arc(e.radius + 14, -sep, 6 + prog * 4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ff2e4c';
+      ctx.beginPath();
+      ctx.arc(e.radius + 14, sep, 6 + prog * 4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (e.heroClass === 'mahoraga') {
+      const flash = clamp((e.mahoWheelFlash || 0) / 0.6, 0, 1);
+      ctx.save();
+      ctx.rotate(e.mahoWheelRot || 0);
+      ctx.strokeStyle = flash > 0.05 ? '#fff3a8' : '#e6b84c';
+      ctx.lineWidth = 2.2 + flash * 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 9, 0, TAU);
+      ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = (k * TAU) / 8;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (e.radius + 5), Math.sin(a) * (e.radius + 5));
+        ctx.lineTo(Math.cos(a) * (e.radius + 13), Math.sin(a) * (e.radius + 13));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // Сияние готовности быстрой контратаки Копейщика
   if (isP && (e.counterReadyTimer || 0) > 0) {
     const pulse = 0.5 + 0.5 * Math.sin(gameTime * 24);
@@ -984,6 +1035,49 @@ const HERO_HUD_ICONS = {
       '<path fill="currentColor" d="M4.2 18.8 C7.4 11.2 12.8 6.4 20.6 3.6 C16.4 8.6 12.4 13.4 8.4 19.4 C6.8 19.6 5.2 19.4 4.2 18.8 Z"/>' +
       '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 15.4 L19.4 6.2"/>' +
       '<path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.72" d="M9.6 18.6 C14.2 17.2 18.2 14.2 20.6 9.8"/>'
+  },
+  gojo: {
+    // Синий (сфера притяжения)
+    lmb:
+      '<circle cx="12" cy="12" r="5.2" fill="currentColor"/>' +
+      '<circle cx="12" cy="12" r="8.6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-dasharray="3 2.5"/>',
+    // Красный (сфера отталкивания с лучами)
+    rmb:
+      '<circle cx="12" cy="12" r="4.8" fill="currentColor"/>' +
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.5 V5.2 M12 18.8 V21.5 M2.5 12 H5.2 M18.8 12 H21.5 M5.3 5.3 L7.2 7.2 M16.8 16.8 L18.7 18.7 M18.7 5.3 L16.8 7.2 M7.2 16.8 L5.3 18.7"/>',
+    // Безграничная Пустота (знак бесконечности / сфера космоса)
+    skill:
+      '<circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="1.6" fill="none" opacity="0.72"/>' +
+      '<path stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none" d="M7.5 12 C7.5 9.8 9.8 9.8 12 12 C14.2 14.2 16.5 14.2 16.5 12 C16.5 9.8 14.2 9.8 12 12 C9.8 14.2 7.5 14.2 7.5 12 Z"/>'
+  },
+  sukuna: {
+    // Перекрестье разрезов (Расщепление)
+    lmb:
+      '<path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3.5 18.5 L20.5 5.5"/>' +
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.82" d="M5.5 4.5 L18.5 19.5"/>' +
+      '<path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.6" d="M2.5 12 H21.5"/>',
+    // Проклятый контрблок
+    rmb:
+      '<path stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none" d="M5.5 6.5 C9.8 3.6 15.2 4.2 18.4 8.2 C20.8 11.4 20.4 16.2 17.2 19.2"/>' +
+      '<path stroke="currentColor" stroke-width="2.1" stroke-linecap="round" d="M4.5 18.5 L16.5 7.5"/>',
+    // Зловещая Святыня (арка святыни)
+    skill:
+      '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" d="M3.2 7.8 C7.5 5.6 16.5 5.6 20.8 7.8 M5.5 11.2 H18.5 M7.2 11.2 V19.5 M16.8 11.2 V19.5 M12 11.2 V19.5"/>' +
+      '<path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.7" d="M4 19.5 H20"/>'
+  },
+  mahoraga: {
+    // Меч Истребления
+    lmb:
+      '<path fill="currentColor" d="M20.4 3.6 L12.2 14.2 L14.4 16.4 L12.8 18 L10.2 15.4 L6.4 19.4 L4.4 17.4 L8.4 13.6 L5.8 11 L7.4 9.4 L9.6 11.6 L19.2 2.6 Z"/>' +
+      '<circle cx="10.4" cy="13.6" r="2.2" fill="#121012"/>',
+    // Пролом Генерала (рывок-таран)
+    rmb:
+      '<path fill="currentColor" d="M21 12 L13.5 6.5 L15.2 12 L13.5 17.5 Z"/>' +
+      '<path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M2.8 12 H15.6 M4.5 7.5 H10.5 M4.5 16.5 H10.5"/>',
+    // Колесо Дхармы (8 спиц)
+    skill:
+      '<circle cx="12" cy="12" r="6.4" stroke="currentColor" stroke-width="2" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.4 V21.6 M2.4 12 H21.6 M5.2 5.2 L18.8 18.8 M18.8 5.2 L5.2 18.8"/>'
   }
 };
 
@@ -1211,21 +1305,28 @@ function syncHud() {
   updateHudHeroIcons(meHero.id);
   const kb = window.GameSettings.get().keybinds;
   ui.slotWeaponName.textContent = meHero.weaponName;
-  ui.slotWeaponMeta.textContent = meHero.weaponMeta;
+  if (meHero.id === 'gojo') {
+    const pCd = me.gojoPurpleCd || 0;
+    const rCd = me.rmbCooldown || 0;
+    ui.slotWeaponMeta.textContent = pCd > 0 ? `Ф: ${pCd.toFixed(1)}с` : rCd <= 0 ? 'Л+П: ФИОЛ.' : meHero.weaponMeta;
+  } else {
+    ui.slotWeaponMeta.textContent = meHero.weaponMeta;
+  }
   ui.slotShieldName.textContent = meHero.offhandName;
   const isMagmaSlot = meHero.offhandKind === 'magma_wall';
   const isVolleySlot = meHero.offhandKind === 'volley';
-  const hasRmbCd = isMagmaSlot || isVolleySlot;
+  const isJjkRmbCdSlot = meHero.offhandKind === 'gojo_red' || meHero.offhandKind === 'maho_dash';
+  const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
   if (hasRmbCd && (me.rmbCooldown || 0) > 0) {
     ui.slotShieldMeta.textContent = `${me.rmbCooldown.toFixed(1)}с`;
     ui.slotShield.classList.add('on-cd');
     ui.slotShield.classList.remove('skill-special-ready', 'skill-ready');
   } else {
-    ui.slotShieldMeta.textContent = isVolleySlot ? 'Готово' : meHero.offhandMeta;
+    ui.slotShieldMeta.textContent = isVolleySlot || isJjkRmbCdSlot ? 'Готово' : meHero.offhandMeta;
     ui.slotShield.classList.remove('on-cd');
     ui.slotShield.classList.toggle('skill-special-ready', isMagmaSlot);
-    ui.slotShield.classList.toggle('skill-ready', isVolleySlot);
+    ui.slotShield.classList.toggle('skill-ready', isVolleySlot || isJjkRmbCdSlot);
   }
   ui.slotWeapon.classList.toggle('active', !me.blocking && me.state !== 'drinking');
   ui.slotShield.classList.toggle('blocking', me.blocking);

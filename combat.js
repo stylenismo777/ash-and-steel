@@ -326,16 +326,20 @@ function checkMeleeHit(attacker, defender) {
     attacker.attackType === 'enemy_spear_pierce' ||
     attacker.attackType === 'samurai_ult';
   const hasPartialPierce = !piercesArmor && (attacker.armorPierceTimer || 0) > 0;
+  const hasMahoPierce = !piercesArmor && !hasPartialPierce && attacker.isPlayer && attacker.heroClass === 'mahoraga';
   if (piercesArmor && defender.armor > 0) {
     tag = 'ПРОБИТИЕ!';
     tagColor = '#f5d982';
   } else if (defender.armor > 0 && defender.state !== 'stagger') {
-    const effArmor = hasPartialPierce ? defender.armor * 0.4 : defender.armor;
+    const effArmor = hasPartialPierce ? defender.armor * 0.4 : hasMahoPierce ? defender.armor * 0.6 : defender.armor;
     dmg = Math.max(1, Math.round(dmg * (1 - effArmor)));
-    armorMitigated = !hasPartialPierce;
+    armorMitigated = !hasPartialPierce && !hasMahoPierce;
     if (hasPartialPierce) {
       tag = 'ПРОБИТИЕ 60%';
       tagColor = '#9ad4ff';
+    } else if (hasMahoPierce) {
+      tag = 'ПРОБИТИЕ 40%';
+      tagColor = '#ffe07d';
     } else if (!tag) {
       tag = 'БРОНЯ';
       tagColor = '#9cb0c4';
@@ -362,6 +366,10 @@ function checkMeleeHit(attacker, defender) {
       isHeavyOrSkill: isHeavyOrSkillHit,
       isShieldHit: isShieldTarget
     });
+  }
+
+  if (typeof applyJjkDamageModifiers === 'function') {
+    dmg = applyJjkDamageModifiers(attacker, defender, dmg, 'melee');
   }
 
   if (defender.archetype === 'miniboss_necro' || defender.archetype === 'miniboss_paladin' || defender.archetype === 'boss_knight') {
@@ -532,10 +540,11 @@ function applyBurn(target, ownerProxy, duration = 2.7) {
   };
 }
 
-function applyBleed(target, ownerProxy, duration = 3.2) {
+function applyBleed(target, ownerProxy, duration = 3.2, dmgPerTick = 4) {
   if (!target || target.state === 'dead') return;
   const wasBleeding = (target.bleedTimer || 0) > 0;
   target.bleedTimer = Math.max(target.bleedTimer || 0, duration);
+  target.bleedDmg = Math.max(target.bleedDmg || 4, dmgPerTick || 4);
   if (!wasBleeding) {
     target.bleedTick = 0.8;
     emitText(target.x, target.y - 48, 'КРОВОТЕЧЕНИЕ!', '#d93842', 0.9);
@@ -597,7 +606,10 @@ function updateStatusEffects(e, dt) {
     if (e.bleedTick <= 0 && e.bleedTimer > 0) {
       e.bleedTick = 0.8;
       if (isBossTransitionInvuln(e)) return;
-      const bleedDmg = 4;
+      let bleedDmg = e.bleedDmg || 4;
+      if (typeof applyJjkDamageModifiers === 'function') {
+        bleedDmg = applyJjkDamageModifiers(e.bleedOwner, e, bleedDmg, 'dot');
+      }
       if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
         damageNecromancer(e, bleedDmg, e.bleedOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Кровотечение' });
         return;
@@ -613,6 +625,10 @@ function updateStatusEffects(e, dt) {
         return;
       }
     }
+  }
+
+  if ((e.bleedTimer || 0) <= 0) {
+    e.bleedDmg = 4;
   }
 
   if ((e.slowTimer || 0) > 0) {
@@ -653,7 +669,10 @@ function updateBurn(e, dt) {
 
   if (e.burnTick <= 0 && e.burnTimer > 0) {
     e.burnTick = 0.9;
-    const burnDmg = mitigateAltarHazardDamage(e, 2);
+    let burnDmg = mitigateAltarHazardDamage(e, 2);
+    if (typeof applyJjkDamageModifiers === 'function') {
+      burnDmg = applyJjkDamageModifiers(e.burnOwner, e, burnDmg, 'dot');
+    }
     if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
       damageNecromancer(e, burnDmg, e.burnOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Пламя' });
       return;

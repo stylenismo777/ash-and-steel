@@ -109,7 +109,8 @@ const PROGRESS_DIFF_META = {
 
 function renderHeroListButtons() {
   const progData = window.ProgressStore ? window.ProgressStore.getData() : null;
-  ui.heroList.innerHTML = window.HeroCatalog.HERO_ORDER.map((hid) => {
+  const visibleHeroes = window.HeroCatalog.getVisibleHeroOrder ? window.HeroCatalog.getVisibleHeroOrder() : window.HeroCatalog.HERO_ORDER;
+  ui.heroList.innerHTML = visibleHeroes.map((hid) => {
     const h = window.HeroCatalog.getHero(hid);
     const active = hid === previewHeroId ? 'active' : '';
     const hp = progData && progData.heroes ? progData.heroes[hid] : null;
@@ -423,18 +424,57 @@ function devSetBossPhase(targetPhase) {
   }
 }
 
+function syncSecretJjkUi() {
+  const unlocked = isJjkUnlocked();
+  if (ui.btnSecretUnlockJjk) {
+    ui.btnSecretUnlockJjk.disabled = unlocked;
+    ui.btnSecretUnlockJjk.textContent = unlocked
+      ? 'Секретные герои открыты!'
+      : 'Открыть секретных героев (Магическая битва)';
+  }
+  if (ui.secretJjkStatus) {
+    ui.secretJjkStatus.classList.toggle('hidden', !unlocked);
+  }
+  if (ui.btnDevUnlockJjk) {
+    ui.btnDevUnlockJjk.disabled = unlocked;
+    ui.btnDevUnlockJjk.textContent = unlocked
+      ? '✓ Секретные герои (Магическая битва) открыты'
+      : 'Открыть секретных героев (Магическая битва)';
+  }
+}
+
+function handleUnlockJjkHeroes() {
+  if (!isJjkUnlocked()) {
+    setJjkUnlocked();
+    sfx.ensureContext();
+    sfx.playByName('parry');
+    addLogLocal('Открыты 3 секретных героя: Сатору Годжо, Рёмен Сукуна и Махорага!', 'gold');
+  }
+  syncSecretJjkUi();
+  if (isHeroSelectOpen()) renderHeroListButtons();
+  if (isProgressModalOpen()) renderProgressModal();
+  if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
+}
+
 function openDevModal() {
   if (!ui.devModal) return;
-  if (devState.unlocked) {
+  syncSecretJjkUi();
+  if (devState.accessLevel === 'full' || devState.unlocked) {
     ui.devLockView.classList.add('hidden');
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
     ui.devControlsView.classList.remove('hidden');
     ui.devGodMode.checked = devState.godMode;
     ui.devInfStamina.checked = devState.infStamina;
     if (ui.devNoDebuffs) ui.devNoDebuffs.checked = devState.noDebuffs;
     if (ui.devInfSkills) ui.devInfSkills.checked = devState.infSkills;
     syncDevWaveBtn();
+  } else if (devState.accessLevel === 'secret' && ui.devSecretView) {
+    ui.devLockView.classList.add('hidden');
+    ui.devControlsView.classList.add('hidden');
+    ui.devSecretView.classList.remove('hidden');
   } else {
     ui.devLockView.classList.remove('hidden');
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
     ui.devControlsView.classList.add('hidden');
     ui.devPassErr.classList.add('hidden');
     ui.devPassInput.value = '';
@@ -449,15 +489,26 @@ function closeDevModal() {
 
 function tryUnlockDevPanel() {
   if (!ui.devPassInput) return;
-  if (ui.devPassInput.value.trim() === '322') {
+  const code = ui.devPassInput.value.trim();
+  if (code === '322') {
+    devState.accessLevel = 'secret';
+    ui.devPassErr.classList.add('hidden');
+    ui.devLockView.classList.add('hidden');
+    ui.devControlsView.classList.add('hidden');
+    if (ui.devSecretView) ui.devSecretView.classList.remove('hidden');
+    syncSecretJjkUi();
+  } else if (code === '223') {
+    devState.accessLevel = 'full';
     devState.unlocked = true;
     ui.devPassErr.classList.add('hidden');
     ui.devLockView.classList.add('hidden');
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
     ui.devControlsView.classList.remove('hidden');
     ui.devGodMode.checked = devState.godMode;
     ui.devInfStamina.checked = devState.infStamina;
     if (ui.devNoDebuffs) ui.devNoDebuffs.checked = devState.noDebuffs;
     if (ui.devInfSkills) ui.devInfSkills.checked = devState.infSkills;
+    syncSecretJjkUi();
     syncDevWaveBtn();
   } else {
     ui.devPassErr.classList.remove('hidden');
@@ -606,7 +657,8 @@ function renderProgressModal() {
   const unlockedCount = achs.filter((a) => a.unlocked).length;
   const pvpWinrate = t.pvpMatches > 0 ? `${Math.round((t.pvpWins / t.pvpMatches) * 100)}%` : '—';
 
-  const heroesHtml = window.HeroCatalog.HERO_ORDER.map((hid) => {
+  const progressHeroesOrder = window.HeroCatalog.getVisibleHeroOrder ? window.HeroCatalog.getVisibleHeroOrder() : window.HeroCatalog.HERO_ORDER;
+  const heroesHtml = progressHeroesOrder.map((hid) => {
     const h = window.HeroCatalog.getHero(hid);
     const hp = (data.heroes && data.heroes[hid]) || { wins: 0, bestDiff: null, bestWave: 0, pvpWins: 0, pvpLosses: 0 };
     const diffMeta = hp.bestDiff ? PROGRESS_DIFF_META[hp.bestDiff] : null;
@@ -835,7 +887,7 @@ canvas.addEventListener('mousedown', (e) => {
     mouse.rightDown = true;
     const me = getMyPlayer();
     const offKind = me ? window.HeroCatalog.getHero(me.heroClass).offhandKind : '';
-    if (offKind === 'volley' || offKind === 'magma_wall') {
+    if (offKind === 'volley' || offKind === 'magma_wall' || offKind === 'gojo_red' || offKind === 'maho_dash') {
       localInput.altSeq++;
     }
     refreshLocalMovementInput();
@@ -1083,6 +1135,20 @@ document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
 
 if (ui.btnDevX) ui.btnDevX.addEventListener('click', closeDevModal);
 if (ui.btnDevClose) ui.btnDevClose.addEventListener('click', closeDevModal);
+if (ui.btnDevSecretClose) ui.btnDevSecretClose.addEventListener('click', closeDevModal);
+if (ui.btnSecretUnlockJjk) ui.btnSecretUnlockJjk.addEventListener('click', handleUnlockJjkHeroes);
+if (ui.btnDevUnlockJjk) ui.btnDevUnlockJjk.addEventListener('click', handleUnlockJjkHeroes);
+if (ui.btnDevSecretRelogin) {
+  ui.btnDevSecretRelogin.addEventListener('click', () => {
+    devState.accessLevel = 'none';
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    ui.devControlsView.classList.add('hidden');
+    ui.devLockView.classList.remove('hidden');
+    ui.devPassErr.classList.add('hidden');
+    ui.devPassInput.value = '';
+    setTimeout(() => ui.devPassInput && ui.devPassInput.focus(), 30);
+  });
+}
 if (ui.btnDevUnlock) ui.btnDevUnlock.addEventListener('click', tryUnlockDevPanel);
 if (ui.btnDevSkipWave) ui.btnDevSkipWave.addEventListener('click', devSkipWave);
 if (ui.btnDevBossP2) ui.btnDevBossP2.addEventListener('click', () => devSetBossPhase(2));

@@ -13,7 +13,10 @@ const TRAINING_HERO_SHORT_NAMES = {
   berserker: 'Берсерк',
   archer: 'Лучник',
   mage: 'Маг',
-  samurai: 'Самурай'
+  samurai: 'Самурай',
+  gojo: 'Годжо',
+  sukuna: 'Сукуна',
+  mahoraga: 'Махорага'
 };
 
 const trainingState = {
@@ -176,6 +179,7 @@ function clearEntityDebuffsForTraining(ent) {
   ent.blackFlashTimer = 0;
   ent.armorPierceTimer = 0;
   ent.woundSlowTimer = 0;
+  ent.voidSlowTimer = 0;
   ent.samuraiStacks = 0;
 }
 
@@ -189,6 +193,13 @@ function resetTrainingCooldownsAndVitals() {
     me.potions = 2;
     me.skillCooldown = 0;
     me.rmbCooldown = 0;
+    me.gojoPurpleCd = 0;
+    me.gojoInfinityCd = 0;
+    me.gojoInfinityTimer = 0;
+    me.sukunaLmbCd = 0;
+    me.mahoAdaptCd = 0;
+    me.mahoAdaptBuffTimer = 0;
+    if (typeof resetMahoragaAdaptation === 'function') resetMahoragaAdaptation(me);
     me.counterReadyTimer = 0;
     me.enraged = false;
     me.samuraiUltActive = false;
@@ -232,6 +243,7 @@ function switchTrainingHero(heroId) {
   archerClones.length = 0;
   magmaWalls.length = 0;
   projectiles.length = 0;
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
 
   const nextPlayer = createPlayer('p1', x, y, angle, null, heroId);
   nextPlayer.lastAtkSeq = localInput.atkSeq;
@@ -397,7 +409,8 @@ function renderTrainingHeroSwitcher() {
   const me = getMyPlayer();
   const activeHero = me ? me.heroClass : playerHeroChoices.p1 || 'knight';
 
-  ui.trainingHeroSwitcher.innerHTML = window.HeroCatalog.HERO_ORDER.map((hid) => {
+  const switcherHeroes = window.HeroCatalog.getVisibleHeroOrder ? window.HeroCatalog.getVisibleHeroOrder() : window.HeroCatalog.HERO_ORDER;
+  ui.trainingHeroSwitcher.innerHTML = switcherHeroes.map((hid) => {
     const label = TRAINING_HERO_SHORT_NAMES[hid] || window.HeroCatalog.getHero(hid).name;
     const isAct = hid === activeHero ? 'active' : '';
     return `<button class="training-hero-btn ${isAct}" data-hero="${hid}" title="Сменить героя: ${label}">${label}</button>`;

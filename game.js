@@ -12,6 +12,7 @@ function spawnWave(wave) {
   magmaWalls = [];
   archerClones = [];
   clearPaladinState();
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
   enemyGlobalSkillCd = 0;
   doorOpen = false;
   const hasRangedPlayer = players.some((p) => window.HeroCatalog.getHero(p.heroClass).isRanged);
@@ -102,6 +103,7 @@ function advanceToNextRoom() {
   golemDrops.length = 0;
   necroCutscene = null;
   clearPaladinState();
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
 
   placePlayersAtEntrance();
 
@@ -134,6 +136,8 @@ function advanceToNextRoom() {
     p.flashBlindTimer = 0;
     p.blackFlashTimer = 0;
     p.armorPierceTimer = 0;
+    p.voidSlowTimer = 0;
+    if (typeof resetMahoragaAdaptation === 'function') resetMahoragaAdaptation(p);
   }
   emitLog(`Закалка боем: все герои получают +${maxHpBonus} к макс. ОЗ!`, 'gold');
 
@@ -220,6 +224,7 @@ function resetGame(overrideMode = null) {
   golemDrops.length = 0;
   necroCutscene = null;
   clearPaladinState();
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
   if (typeof resetAltarState === 'function') resetAltarState();
   ui.combatLog.innerHTML = '';
 
@@ -365,6 +370,9 @@ function handleEntityDeath(victim, killer) {
   }
   victim.state = 'dead';
   victim.blocking = false;
+  if (victim.isPlayer && typeof resetMahoragaAdaptation === 'function') {
+    resetMahoragaAdaptation(victim);
+  }
   emitHitstop(0.11);
   emitShake(10, 0.35);
   emitBlood(victim.x, victim.y, Math.atan2(victim.y - killer.y, victim.x - killer.x), true);
@@ -708,6 +716,7 @@ function refreshLocalMovementInput() {
   const me = getMyPlayer();
   if (me) {
     localInput.aim = Math.atan2(mouse.y - me.y, mouse.x - me.x);
+    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 320);
   }
 }
 
@@ -796,6 +805,7 @@ function tick(now) {
           updateFireZones(simDt);
           updateGroundWaves(simDt);
           updateMagmaWalls(simDt);
+          if (typeof updateJjkWorldEffects === 'function') updateJjkWorldEffects(simDt);
           updateArcherClones(simDt);
           updateNecroEruptions(simDt);
           updateGolemDrops(simDt);

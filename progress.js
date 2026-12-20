@@ -4,6 +4,8 @@
   const STORAGE_KEY = 'ash_steel_progress_v1';
 
   const HERO_IDS = ['knight', 'assassin', 'spearman', 'berserker', 'archer', 'mage', 'samurai'];
+  const SECRET_HERO_IDS = ['gojo', 'sukuna', 'mahoraga'];
+  const ALL_HERO_IDS = [...HERO_IDS, ...SECRET_HERO_IDS];
   const DIFF_IDS = ['easy', 'normal', 'hard'];
   const DIFF_RANK = { easy: 1, normal: 2, hard: 3 };
 
@@ -21,7 +23,7 @@
   }
 
   function isValidHero(id) {
-    return typeof id === 'string' && HERO_IDS.includes(id);
+    return typeof id === 'string' && ALL_HERO_IDS.includes(id);
   }
 
   function isValidDiff(id) {
@@ -40,7 +42,7 @@
 
   function createDefaultData() {
     const heroes = {};
-    for (const hid of HERO_IDS) {
+    for (const hid of ALL_HERO_IDS) {
       heroes[hid] = createEmptyHeroProgress();
     }
     return {
@@ -94,7 +96,7 @@
     }
 
     if (raw.heroes && typeof raw.heroes === 'object') {
-      for (const hid of HERO_IDS) {
+      for (const hid of ALL_HERO_IDS) {
         const src = raw.heroes[hid];
         if (!src || typeof src !== 'object') continue;
         const dst = out.heroes[hid];

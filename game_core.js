@@ -35,7 +35,20 @@ const PVP_BALANCE = {
 
   mageMagmaWallDuration: 2.6,
 
-  assassinLmbDamageMult: 1.12 // 18 -> 20
+  assassinLmbDamageMult: 1.12, // 18 -> 20
+
+  // Баланс PvP для секретных героев «Магической битвы»
+  gojoBlueDamageMult: 0.85, // 20 -> 17
+  gojoRedDamageMult: 0.82, // 30 -> 25
+  gojoPurpleDamageMult: 0.72, // 56 -> 40
+  gojoVoidStunDuration: 0.45, // PvE 0.65
+  gojoVoidSlowMult: 0.65, // -35% (PvE -45% -> 0.55)
+  sukunaSlashDamageMult: 0.85, // 24 -> 20
+  sukunaWorldSlashDamageMult: 0.76, // 44 -> 33
+  sukunaRegenHeal: 5, // PvE 6
+  sukunaShrineTickDmg: 8, // PvE 11
+  mahoragaLmbDamageMult: 0.88, // 29 -> 26
+  mahoragaDashDamageMult: 0.82 // 26 -> 21
 };
 
 const MAP_STORAGE_KEY = 'ashsteel_map_v1';
@@ -73,7 +86,25 @@ function getDifficultyCfg() {
 }
 
 // Скрытое состояние панели разработчика (не сохраняется, доступ по Ctrl+Shift+D и паролю)
+const JJK_UNLOCK_STORAGE_KEY = 'ash_steel_jjk_unlocked';
+let jjkHeroesUnlocked = false;
+try {
+  jjkHeroesUnlocked = window.localStorage.getItem(JJK_UNLOCK_STORAGE_KEY) === '1';
+} catch (_err) {}
+
+function isJjkUnlocked() {
+  return !!jjkHeroesUnlocked;
+}
+
+function setJjkUnlocked() {
+  jjkHeroesUnlocked = true;
+  try {
+    window.localStorage.setItem(JJK_UNLOCK_STORAGE_KEY, '1');
+  } catch (_err) {}
+}
+
 const devState = {
+  accessLevel: 'none', // 'none' | 'secret' | 'full'
   unlocked: false,
   godMode: false,
   infStamina: false,
@@ -259,6 +290,12 @@ const ui = {
   devPassInput: document.getElementById('dev-pass-input'),
   btnDevUnlock: document.getElementById('btn-dev-unlock'),
   devPassErr: document.getElementById('dev-pass-err'),
+  devSecretView: document.getElementById('dev-secret-view'),
+  btnSecretUnlockJjk: document.getElementById('btn-secret-unlock-jjk'),
+  secretJjkStatus: document.getElementById('secret-jjk-status'),
+  btnDevSecretRelogin: document.getElementById('btn-dev-secret-relogin'),
+  btnDevSecretClose: document.getElementById('btn-dev-secret-close'),
+  btnDevUnlockJjk: document.getElementById('btn-dev-unlock-jjk'),
   devControlsView: document.getElementById('dev-controls-view'),
   devGodMode: document.getElementById('dev-god-mode'),
   devInfStamina: document.getElementById('dev-inf-stamina'),
@@ -376,6 +413,10 @@ let colossusBlasters = []; // Гастер-бластеры (черепа с л�
 let cBlsSeqId = 0;
 let colossusDarkBeams = []; // Тёмные лучи сверху от Чёрта-чернокнижника
 let colossusCutscene = null; // Эпичные 10–13с кат-сцены Колосса (stage2 / demon / red_demon)
+let jjkDomains = []; // Расширения территории Годжо ('void') и Сукуны ('shrine')
+let jjkDomSeqId = 0;
+let jjkSlashes = []; // Визуально-боевые разрезы Сукуны
+let jjkSlSeqId = 0;
 let hitCinematicTimer = 0; // Кинематографичное замедление времени и приближение камеры при особых ударах
 let hitCinematicMax = 0.5;
 let hitCinematicFocus = { x: 0, y: 0 };
@@ -410,6 +451,10 @@ if (window.ProgressStore) {
   }
 }
 
+if (window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[savedLocalHero] && window.HeroCatalog.HERO_CLASSES[savedLocalHero].secret && !isJjkUnlocked()) {
+  savedLocalHero = 'knight';
+}
+
 const playerHeroChoices = {
   p1: savedLocalHero,
   p2: 'knight',
@@ -438,7 +483,7 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     targetY: y,
     vx: 0,
     vy: 0,
-    radius: hero.id === 'berserker' ? 19 : hero.id === 'assassin' ? 15 : 17,
+    radius: hero.id === 'berserker' || hero.id === 'mahoraga' ? 19 : hero.id === 'assassin' ? 15 : 17,
     angle,
     targetAngle: angle,
 
@@ -471,6 +516,19 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     samuraiStanceTimer: 0,
     samuraiStacks: 0,
     woundSlowTimer: 0,
+    voidSlowTimer: 0,
+    gojoInfinityTimer: 0,
+    gojoInfinityCd: 0,
+    gojoPurpleCd: 0,
+    gojoComboLock: false,
+    sukunaCharge: 0,
+    sukunaHitCount: 0,
+    sukunaLmbCd: 0,
+    mahoWheelRot: 0,
+    mahoWheelFlash: 0,
+    mahoAdaptBuffTimer: 0,
+    mahoAdaptCd: 0,
+    mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
     comboHitTargetId: '',
     comboHitExpire: 0,
 
@@ -586,6 +644,19 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     samuraiStanceTimer: 0,
     samuraiStacks: 0,
     woundSlowTimer: 0,
+    voidSlowTimer: 0,
+    gojoInfinityTimer: 0,
+    gojoInfinityCd: 0,
+    gojoPurpleCd: 0,
+    gojoComboLock: false,
+    sukunaCharge: 0,
+    sukunaHitCount: 0,
+    sukunaLmbCd: 0,
+    mahoWheelRot: 0,
+    mahoWheelFlash: 0,
+    mahoAdaptBuffTimer: 0,
+    mahoAdaptCd: 0,
+    mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
     comboHitTargetId: '',
     comboHitExpire: 0,
     burstLeft: 0,
@@ -653,6 +724,19 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     impBeamCd: 1.5 + Math.random() * 0.8,
     samuraiStacks: 0,
     woundSlowTimer: 0,
+    voidSlowTimer: 0,
+    gojoInfinityTimer: 0,
+    gojoInfinityCd: 0,
+    gojoPurpleCd: 0,
+    gojoComboLock: false,
+    sukunaCharge: 0,
+    sukunaHitCount: 0,
+    sukunaLmbCd: 0,
+    mahoWheelRot: 0,
+    mahoWheelFlash: 0,
+    mahoAdaptBuffTimer: 0,
+    mahoAdaptCd: 0,
+    mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
 
     potions: !cfg.isBoss && !cfg.isSummon && !cfg.isGolem ? 0 : cfg.potions || 0,
     potionApplied: false,
@@ -774,6 +858,8 @@ const localInput = {
   ix: 0,
   iy: 0,
   aim: 0,
+  aimDist: 160,
+  atkHold: false,
   block: false,
   atkSeq: 0,
   altSeq: 0,
@@ -788,6 +874,7 @@ function makeEmptyInput(defaultAim = PI) {
     ix: 0,
     iy: 0,
     aim: defaultAim,
+    aimDist: 160,
     block: false,
     atkHold: false,
     atkSeq: 0,

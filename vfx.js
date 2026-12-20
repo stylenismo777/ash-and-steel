@@ -108,7 +108,39 @@
       ctx.translate(pr.x, pr.y);
       ctx.rotate(pr.angle);
 
-      if (pr.kind === 'skull') {
+      if (window.JjkRenderer && window.JjkRenderer.drawProjectile && window.JjkRenderer.drawProjectile(ctx, pr, gameTime)) {
+        ctx.restore();
+        continue;
+      }
+
+      if (pr.kind === 'jjk_blue' || pr.kind === 'jjk_red' || pr.kind === 'jjk_purple') {
+        const colMain = pr.kind === 'jjk_purple' ? '#a855f7' : pr.kind === 'jjk_red' ? '#ff2e4c' : '#4cc9ff';
+        const colCore = pr.kind === 'jjk_purple' ? '#f3d9ff' : pr.kind === 'jjk_red' ? '#ffd6de' : '#d6f7ff';
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, pr.radius * 1.9);
+        g.addColorStop(0, colCore);
+        g.addColorStop(0.5, colMain);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.radius * 1.9, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = colCore;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.radius * 0.55, 0, TAU);
+        ctx.fill();
+      } else if (pr.kind === 'jjk_dismantle') {
+        ctx.strokeStyle = '#ff2442';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-10, 0, pr.radius * 1.15, -1.05, 1.05);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(-10, 0, pr.radius * 1.15, -0.85, 0.85);
+        ctx.stroke();
+      } else if (pr.kind === 'skull') {
         // Дымчатый фиолетовый хвост проклятого черепа
         const tailG = ctx.createLinearGradient(-38, 0, 4, 0);
         tailG.addColorStop(0, 'rgba(92, 18, 168, 0)');

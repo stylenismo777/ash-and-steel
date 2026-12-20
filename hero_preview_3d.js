@@ -20,7 +20,10 @@
       berserker: { bg: 'rgba(154, 34, 28, 0.30)', glow: 'rgba(220, 58, 42, 0.52)', spark: '238, 72, 54' },
       archer: { bg: 'rgba(30, 62, 46, 0.30)', glow: 'rgba(104, 188, 134, 0.42)', spark: '124, 206, 148' },
       mage: { bg: 'rgba(158, 42, 27, 0.36)', glow: 'rgba(217, 83, 30, 0.62)', spark: '229, 168, 35' },
-      samurai: { bg: 'rgba(30, 107, 123, 0.32)', glow: 'rgba(72, 218, 224, 0.52)', spark: '88, 228, 232' }
+      samurai: { bg: 'rgba(30, 107, 123, 0.32)', glow: 'rgba(72, 218, 224, 0.52)', spark: '88, 228, 232' },
+      gojo: { bg: 'rgba(26, 78, 138, 0.34)', glow: 'rgba(90, 200, 255, 0.58)', spark: '122, 230, 255' },
+      sukuna: { bg: 'rgba(138, 16, 36, 0.34)', glow: 'rgba(255, 42, 74, 0.58)', spark: '255, 74, 98' },
+      mahoraga: { bg: 'rgba(128, 98, 28, 0.32)', glow: 'rgba(238, 192, 68, 0.56)', spark: '255, 224, 118' }
     };
     const aura = auraMap[hero.id] || auraMap.knight;
 
@@ -59,7 +62,20 @@
     const isSamuraiHero = hero.id === 'samurai';
     const sinY = Math.sin(yaw);
     const cosY = Math.cos(yaw);
-    const scale = isBerserkerHero ? 1.09 : isAssassinHero ? 0.94 : isArcherHero ? 0.97 : 1.0;
+    const scale =
+      hero.id === 'mahoraga'
+        ? 1.1
+        : hero.id === 'sukuna'
+          ? 1.03
+          : hero.id === 'gojo'
+            ? 1.02
+            : isBerserkerHero
+              ? 1.09
+              : isAssassinHero
+                ? 0.94
+                : isArcherHero
+                  ? 0.97
+                  : 1.0;
     const breath = isAssassinHero
       ? Math.sin(time * 3.1) * 3.0
       : isMageHero
@@ -197,6 +213,12 @@
       ctx.beginPath();
       ctx.arc(px, py, sz, 0, TAU);
       ctx.fill();
+    }
+
+    // 360°-модели 3 секретных героев «Магической битвы» (Годжо, Сукуна, Махорага)
+    if (hero.id === 'gojo' || hero.id === 'sukuna' || hero.id === 'mahoraga') {
+      drawJjkHeroFullBody(ctx, hero.id, cx, baseY, scale, yaw, sinY, cosY, time, proj);
+      return;
     }
 
     // Ключевые точки скелета
@@ -4633,6 +4655,698 @@
 
     for (const item of renderItems) {
       item.fn();
+    }
+  }
+
+  // ============================================================================
+  // 360° СТОЯЧИЕ МОДЕЛЬКИ 3 СЕКРЕТНЫХ ГЕРОЕВ JJK (БЕЗ ctx.shadowBlur)
+  // ============================================================================
+  function drawJjkHeroFullBody(ctx, heroId, cx, baseY, scale, yaw, sinY, cosY, time, proj) {
+    const _PI = Math.PI;
+    const _TAU = _PI * 2;
+    const INK = '#0d0c12';
+
+    const drawGlow = (x, y, r, inner, mid, outer) => {
+      if (r <= 0.5) return;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, inner);
+      g.addColorStop(0.5, mid);
+      g.addColorStop(1, outer);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, _TAU);
+      ctx.fill();
+    };
+
+    const drawSeg = (a, b, w, fill, inkExtra = 3.2) => {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = (w + inkExtra) * scale;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = w * scale;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const isGojo = heroId === 'gojo';
+    const isSukuna = heroId === 'sukuna';
+    const isMaho = heroId === 'mahoraga';
+
+    const breath = Math.sin(time * (isMaho ? 1.9 : 2.3)) * (isMaho ? 2.6 : 2.1);
+    const sway = Math.sin(time * 1.45) * 1.9;
+    const hipY = (isMaho ? -68 : -66) + breath * 0.25;
+    const chestY = (isMaho ? -128 : -125) + breath;
+    const headY = (isMaho ? -168 : -164) + breath * 1.1;
+
+    // 1. Ноги
+    const drawJjkLeg = (side) => {
+      const hip = proj(side * (isMaho ? 14 : 11), hipY, 0);
+      const knee = proj(side * (isMaho ? 16 : 12), -34, 4);
+      const foot = proj(side * (isMaho ? 17 : 13), -4, 6);
+      const toe = proj(side * (isMaho ? 17 : 13), -2, 16);
+
+      if (isGojo) {
+        drawSeg(hip, knee, 12, '#151c2e', 3.4);
+        drawSeg(knee, foot, 10.5, '#111626', 3.2);
+        drawSeg(foot, toe, 8.5, '#0b0e16', 2.8);
+      } else if (isSukuna) {
+        // Широкие тёмные хакама
+        drawSeg(hip, knee, 15.5, '#19141d', 3.4);
+        drawSeg(knee, foot, 13.0, '#141018', 3.2);
+        drawSeg(foot, toe, 7.5, '#2b242c', 2.6);
+      } else {
+        // Массивные костяно-белые ноги Махораги с тёмно-золотыми обмотками на голенях
+        drawSeg(hip, knee, 16.5, '#e2dcd0', 3.6);
+        drawSeg(knee, foot, 13.8, '#d4cdc0', 3.4);
+        const wrapA = proj(side * 16.5, -22, 5);
+        const wrapB = proj(side * 17, -7, 6);
+        drawSeg(wrapA, wrapB, 14.2, '#1b1820', 2.6);
+        ctx.strokeStyle = '#d9ae3c';
+        ctx.lineWidth = 2.0 * scale;
+        ctx.beginPath();
+        ctx.moveTo(wrapA.x - 6 * scale, wrapA.y);
+        ctx.lineTo(wrapA.x + 6 * scale, wrapA.y);
+        ctx.stroke();
+        drawSeg(foot, toe, 10.5, '#cfc7b8', 2.8);
+      }
+    };
+
+    // 2. Торс и одежда
+    const drawJjkTorso = () => {
+      ctx.save();
+      const sL = proj(-20 * (isMaho ? 1.24 : 1.0) + sway * 0.3, chestY, 0);
+      const sR = proj(20 * (isMaho ? 1.24 : 1.0) + sway * 0.3, chestY, 0);
+      const wL = proj(-14 * (isMaho ? 1.15 : 1.0) + sway * 0.2, hipY, 0);
+      const wR = proj(14 * (isMaho ? 1.15 : 1.0) + sway * 0.2, hipY, 0);
+      const neck = proj(sway * 0.35, chestY - 12, 0);
+
+      if (isGojo) {
+        // Тёмно-синий китель с высоким воротником и фалдами
+        const g = ctx.createLinearGradient(cx - 24 * scale, baseY + chestY * scale, cx + 24 * scale, baseY + hipY * scale);
+        g.addColorStop(0, '#232f4d');
+        g.addColorStop(0.55, '#141b2e');
+        g.addColorStop(1, '#0b0e18');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sL.x, sL.y);
+        ctx.lineTo(sR.x, sR.y);
+        ctx.lineTo(wR.x + 3 * scale, wR.y + 10 * scale);
+        ctx.lineTo(wL.x - 3 * scale, wL.y + 10 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Высокий воротник-стойка
+        ctx.fillStyle = '#101524';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.ellipse(neck.x, neck.y + 2 * scale, 12.5 * scale, 7.5 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Золотая пуговица и застёжка на груди (при виде спереди)
+        if (cosY > -0.15) {
+          const btn = proj(3, chestY + 2, 12);
+          const seamBot = proj(2, hipY + 4, 11);
+          ctx.strokeStyle = 'rgba(130, 165, 220, 0.35)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(btn.x, btn.y);
+          ctx.lineTo(seamBot.x, seamBot.y);
+          ctx.stroke();
+
+          ctx.fillStyle = '#d9b86c';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.arc(btn.x, btn.y, 2.3 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (isSukuna) {
+        // Белое кимоно с багровой подкладкой и чёрным поясом-оби
+        const hemL = proj(-21 + sway * 0.4, hipY + 34, -4);
+        const hemR = proj(21 + sway * 0.4, hipY + 34, -4);
+        const kg = ctx.createLinearGradient(cx - 26 * scale, baseY + chestY * scale, cx + 26 * scale, baseY + (hipY + 34) * scale);
+        kg.addColorStop(0, '#faf5ea');
+        kg.addColorStop(0.6, '#e2d8c5');
+        kg.addColorStop(1, '#b8ab95');
+        ctx.fillStyle = kg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sL.x, sL.y);
+        ctx.lineTo(sR.x, sR.y);
+        ctx.lineTo(wR.x, wR.y);
+        ctx.lineTo(hemR.x, hemR.y);
+        ctx.lineTo(hemL.x, hemL.y);
+        ctx.lineTo(wL.x, wL.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Багровая подкладка по нижнему краю кимоно
+        ctx.strokeStyle = '#9e162a';
+        ctx.lineWidth = 3.2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hemL.x + 2, hemL.y);
+        ctx.lineTo(hemR.x - 2, hemR.y);
+        ctx.stroke();
+
+        // Багровый V-воротник и запах кимоно спереди
+        if (cosY > -0.2) {
+          const vTopL = proj(-9, chestY - 6, 11);
+          const vTopR = proj(9, chestY - 6, 11);
+          const vMid = proj(0, chestY + 20, 12);
+          ctx.strokeStyle = '#9e162a';
+          ctx.lineWidth = 4.2 * scale;
+          ctx.beginPath();
+          ctx.moveTo(vTopL.x, vTopL.y);
+          ctx.lineTo(vMid.x, vMid.y);
+          ctx.lineTo(vTopR.x, vTopR.y);
+          ctx.stroke();
+        }
+
+        // Чёрный пояс-оби на талии
+        const obiL = proj(-16, hipY + 2, 0);
+        const obiR = proj(16, hipY + 2, 0);
+        ctx.strokeStyle = '#120e16';
+        ctx.lineWidth = 11.5 * scale;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(obiL.x, obiL.y);
+        ctx.lineTo(obiR.x, obiR.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#9e162a';
+        ctx.lineWidth = 2.0 * scale;
+        ctx.beginPath();
+        ctx.moveTo(obiL.x, obiL.y);
+        ctx.lineTo(obiR.x, obiR.y);
+        ctx.stroke();
+      } else {
+        // Массивный бело-костяной мускулистый торс Махораги + чёрно-золотая боевая юбка-повязка
+        const mg = ctx.createLinearGradient(cx - 28 * scale, baseY + chestY * scale, cx + 28 * scale, baseY + hipY * scale);
+        mg.addColorStop(0, '#f5f2ea');
+        mg.addColorStop(0.55, '#ddd6c8');
+        mg.addColorStop(1, '#a49b8a');
+        ctx.fillStyle = mg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sL.x, sL.y);
+        ctx.lineTo(sR.x, sR.y);
+        ctx.lineTo(wR.x, wR.y);
+        ctx.lineTo(wL.x, wL.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Рельеф грудных мышц и пресса спереди
+        if (cosY > -0.15) {
+          const pL = proj(-10, chestY + 14, 13);
+          const pM = proj(0, chestY + 16, 14);
+          const pR = proj(10, chestY + 14, 13);
+          const abB = proj(0, hipY - 4, 12);
+          ctx.strokeStyle = 'rgba(42, 36, 32, 0.5)';
+          ctx.lineWidth = 1.6 * scale;
+          ctx.beginPath();
+          ctx.moveTo(pL.x, pL.y);
+          ctx.quadraticCurveTo(pM.x, pM.y + 4 * scale, pR.x, pR.y);
+          ctx.moveTo(pM.x, pM.y);
+          ctx.lineTo(abB.x, abB.y);
+          ctx.stroke();
+        }
+
+        // Чёрно-золотая боевая повязка на поясе
+        const clothL = proj(-18 + sway * 0.35, hipY + 38, 2);
+        const clothR = proj(18 + sway * 0.35, hipY + 38, 2);
+        const clothM = proj(sway * 0.4, hipY + 46, 4);
+        ctx.fillStyle = '#18151d';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(wL.x - 2 * scale, wL.y - 4 * scale);
+        ctx.lineTo(wR.x + 2 * scale, wR.y - 4 * scale);
+        ctx.lineTo(clothR.x, clothR.y);
+        ctx.lineTo(clothM.x, clothM.y);
+        ctx.lineTo(clothL.x, clothL.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Золотой пояс и кайма
+        ctx.strokeStyle = '#d9ae3c';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(wL.x - 2 * scale, wL.y - 2 * scale);
+        ctx.lineTo(wR.x + 2 * scale, wR.y - 2 * scale);
+        ctx.moveTo(clothL.x + 2, clothL.y - 1);
+        ctx.lineTo(clothM.x, clothM.y - 2);
+        ctx.lineTo(clothR.x - 2, clothR.y - 1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // 3. Руки + оружие / парящие сферы
+    const drawJjkArm = (isRight) => {
+      const side = isRight ? 1 : -1;
+      const bob = Math.sin(time * 2.4 + (isRight ? 0 : _PI)) * 3.0;
+      const sh = proj(side * (isMaho ? 26 : 21) + sway * 0.3, chestY + 4, 0);
+      const elb = proj(side * (isMaho ? 31 : 25) + sway * 0.25, chestY + 28 + bob * 0.5, isGojo ? 8 : 6);
+      const hand = proj(
+        side * (isMaho ? 30 : isGojo ? 28 : 24) + sway * 0.2,
+        isGojo ? chestY + 14 + bob : chestY + 46 + bob,
+        isGojo ? 22 : isSukuna ? 16 : 18
+      );
+
+      if (isGojo) {
+        drawSeg(sh, elb, 9.6, '#182138', 3.0);
+        drawSeg(elb, hand, 8.6, '#141b2e', 2.8);
+        ctx.fillStyle = '#f2ded4';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 4.8 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Парящий Синий (над левой ладонью) и Красный (над правой ладонью)!
+        const orbY = hand.y - 17 * scale + Math.sin(time * 3.8 + (isRight ? 1.8 : 0)) * 3.2;
+        const orbX = hand.x + side * 2 * scale;
+        if (!isRight) {
+          drawGlow(orbX, orbY, 22 * scale, 'rgba(215, 250, 255, 0.92)', 'rgba(60, 195, 255, 0.56)', 'rgba(20, 90, 220, 0)');
+          ctx.save();
+          ctx.translate(orbX, orbY);
+          ctx.rotate(time * 4.5);
+          ctx.strokeStyle = 'rgba(180, 244, 255, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.5 * scale, 0, 2.2);
+          ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = '#e8fcff';
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, 5.2 * scale, 0, _TAU);
+          ctx.fill();
+        } else {
+          drawGlow(orbX, orbY, 22 * scale, 'rgba(255, 228, 234, 0.92)', 'rgba(255, 42, 74, 0.56)', 'rgba(160, 12, 34, 0)');
+          ctx.strokeStyle = 'rgba(255, 160, 180, 0.8)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, (8.5 + Math.sin(time * 7) * 1.2) * scale, 0, _TAU);
+          ctx.stroke();
+          ctx.fillStyle = '#fff0f3';
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, 5.2 * scale, 0, _TAU);
+          ctx.fill();
+        }
+      } else if (isSukuna) {
+        // Широкий белый рукав кимоно + обнажённое предплечье с чёрными тату-полосами
+        drawSeg(sh, elb, 13.5, '#ede6d8', 3.2);
+        drawSeg(elb, hand, 7.6, '#ebd0c2', 2.6);
+
+        // Две чёрные проклятые тату-полосы на предплечье
+        const ang = Math.atan2(hand.y - elb.y, hand.x - elb.x);
+        const nx = -Math.sin(ang);
+        const ny = Math.cos(ang);
+        ctx.strokeStyle = '#120d14';
+        ctx.lineWidth = 2.4 * scale;
+        for (const f of [0.36, 0.68]) {
+          const tx = elb.x + (hand.x - elb.x) * f;
+          const ty = elb.y + (hand.y - elb.y) * f;
+          ctx.beginPath();
+          ctx.moveTo(tx - nx * 4.0 * scale, ty - ny * 4.0 * scale);
+          ctx.lineTo(tx + nx * 4.0 * scale, ty + ny * 4.0 * scale);
+          ctx.stroke();
+        }
+
+        // Кисть + багровые проклятые искры
+        ctx.fillStyle = '#ebd0c2';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 4.6 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        drawGlow(hand.x, hand.y, 16 * scale, 'rgba(255, 58, 86, 0.45)', 'rgba(180, 14, 38, 0.18)', 'rgba(60, 4, 14, 0)');
+      } else {
+        // Массивные костяно-белые руки Махораги; на правой — Меч Истребления!
+        drawSeg(sh, elb, 13.8, '#e6e0d4', 3.4);
+        drawSeg(elb, hand, 11.8, '#dbd4c6', 3.2);
+
+        if (isRight) {
+          // Сросшийся с правым предплечьем золотой Меч Истребления
+          const bladeTip = proj(35 + sway * 0.2, chestY + 96 + bob, 42);
+          const ang = Math.atan2(bladeTip.y - hand.y, bladeTip.x - hand.x);
+          const bLen = Math.max(38 * scale, Math.hypot(bladeTip.x - hand.x, bladeTip.y - hand.y));
+
+          ctx.save();
+          ctx.translate(hand.x, hand.y);
+          ctx.rotate(ang);
+
+          drawGlow(bLen * 0.5, 0, 24 * scale, 'rgba(134, 239, 172, 0.34)', 'rgba(230, 184, 58, 0.18)', 'rgba(180, 120, 20, 0)');
+
+          // Наруч-крепление
+          ctx.fillStyle = '#1a171f';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(-8 * scale, -6 * scale, 13 * scale, 12 * scale, 3 * scale);
+          ctx.fill();
+          ctx.stroke();
+
+          // Золотой клинок
+          const bg = ctx.createLinearGradient(0, -7 * scale, bLen, 7 * scale);
+          bg.addColorStop(0, '#a67b1c');
+          bg.addColorStop(0.4, '#f2cc59');
+          bg.addColorStop(0.75, '#fff0ad');
+          bg.addColorStop(1, '#c9982a');
+          ctx.fillStyle = bg;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(3 * scale, -5.5 * scale);
+          ctx.lineTo(14 * scale, -7.8 * scale);
+          ctx.lineTo(bLen * 0.78, -5.2 * scale);
+          ctx.lineTo(bLen, 0);
+          ctx.lineTo(bLen * 0.78, 5.2 * scale);
+          ctx.lineTo(14 * scale, 7.8 * scale);
+          ctx.lineTo(3 * scale, 5.5 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Изумрудно-золотой рунный дол
+          ctx.strokeStyle = '#6ee7b7';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(8 * scale, 0);
+          ctx.lineTo(bLen * 0.82, 0);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#e8e2d6';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(hand.x, hand.y, 6.4 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    };
+
+    // 4. Голова, волосы, повязка / 4 глаза / 4 крыла
+    const drawJjkHead = () => {
+      const hc = proj(sway * 0.35, headY, 2);
+      const hr = (isMaho ? 15.5 : 14.5) * scale;
+
+      ctx.save();
+      if (isGojo) {
+        // Лицо
+        ctx.fillStyle = '#f4e2d8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Чёрная повязка на глазах (оборачивается вокруг головы в 360°)
+        ctx.fillStyle = '#090b10';
+        ctx.strokeStyle = '#252c40';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(hc.x - hr * 1.03, hc.y - hr * 0.42, hr * 2.06, hr * 0.62, 3 * scale);
+        ctx.fill();
+        ctx.stroke();
+
+        // Лёгкий голубой отблеск Шести Глаз спереди
+        if (cosY > 0.15) {
+          const faceX = proj(sway * 0.35, headY - 2, 14).x;
+          const eyeSpread = 5.2 * cosY * scale;
+          for (const sgn of [-1, 1]) {
+            drawGlow(faceX + sgn * eyeSpread, hc.y - 1.5 * scale, 6.5 * scale, 'rgba(180, 245, 255, 0.7)', 'rgba(76, 201, 255, 0.25)', 'rgba(76, 201, 255, 0)');
+          }
+        }
+
+        // Растрёпанные светло-белые/ледяные волосы Годжо
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.9, 2, hc.x, hc.y - hr * 0.4, hr * 1.7);
+        hg.addColorStop(0, '#ffffff');
+        hg.addColorStop(0.55, '#eef6ff');
+        hg.addColorStop(1, '#9ab8d8');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.05, hc.y - hr * 0.25);
+        ctx.lineTo(hc.x - hr * 1.38, hc.y - hr * 0.85);
+        ctx.lineTo(hc.x - hr * 0.82, hc.y - hr * 0.92);
+        ctx.lineTo(hc.x - hr * 0.92, hc.y - hr * 1.55);
+        ctx.lineTo(hc.x - hr * 0.32, hc.y - hr * 1.22);
+        ctx.lineTo(hc.x + hr * 0.05, hc.y - hr * 1.72);
+        ctx.lineTo(hc.x + hr * 0.42, hc.y - hr * 1.22);
+        ctx.lineTo(hc.x + hr * 0.98, hc.y - hr * 1.52);
+        ctx.lineTo(hc.x + hr * 0.85, hc.y - hr * 0.88);
+        ctx.lineTo(hc.x + hr * 1.36, hc.y - hr * 0.78);
+        ctx.lineTo(hc.x + hr * 1.04, hc.y - hr * 0.25);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.55, hc.x - hr * 1.05, hc.y - hr * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (isSukuna) {
+        // Лицо Сукуны
+        ctx.fillStyle = '#f2dcd0';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // 4 алых глаза и чёрные татуировки на лице (видны спереди)
+        if (cosY > -0.05) {
+          const fx = proj(sway * 0.35, headY, 14).x;
+          const es = Math.max(0.25, cosY);
+          // Чёрные тату-полосы на лбу и переносице
+          ctx.strokeStyle = '#120d14';
+          ctx.lineWidth = 1.8 * scale;
+          ctx.beginPath();
+          ctx.moveTo(fx - 7 * es * scale, hc.y - 6.5 * scale);
+          ctx.lineTo(fx - 3 * es * scale, hc.y - 5.2 * scale);
+          ctx.moveTo(fx + 7 * es * scale, hc.y - 6.5 * scale);
+          ctx.lineTo(fx + 3 * es * scale, hc.y - 5.2 * scale);
+          ctx.moveTo(fx - 2.6 * es * scale, hc.y + 0.8 * scale);
+          ctx.lineTo(fx + 2.6 * es * scale, hc.y + 0.8 * scale);
+          ctx.stroke();
+
+          // 4 горящих алых глаза
+          for (const sgn of [-1, 1]) {
+            const ex1 = fx + sgn * 4.8 * es * scale;
+            const ey1 = hc.y - 1.8 * scale;
+            drawGlow(ex1, ey1, 5.2 * scale, 'rgba(255, 58, 86, 0.72)', 'rgba(200, 14, 40, 0.22)', 'rgba(120, 8, 24, 0)');
+            ctx.fillStyle = '#ff2442';
+            ctx.fillRect(ex1 - 1.8 * scale, ey1 - 1.1 * scale, 3.6 * scale, 2.1 * scale);
+
+            const ex2 = fx + sgn * 6.4 * es * scale;
+            const ey2 = hc.y + 2.4 * scale;
+            ctx.fillStyle = '#ff3856';
+            ctx.fillRect(ex2 - 1.3 * scale, ey2 - 0.9 * scale, 2.6 * scale, 1.6 * scale);
+          }
+        }
+
+        // Розово-малиновые шипастые волосы Сукуны
+        const sg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.7, 2, hc.x, hc.y - hr * 0.3, hr * 1.65);
+        sg.addColorStop(0, '#f499aa');
+        sg.addColorStop(0.55, '#e87d92');
+        sg.addColorStop(1, '#983148');
+        ctx.fillStyle = sg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.02, hc.y - hr * 0.18);
+        ctx.lineTo(hc.x - hr * 1.32, hc.y - hr * 0.95);
+        ctx.lineTo(hc.x - hr * 0.65, hc.y - hr * 0.98);
+        ctx.lineTo(hc.x - hr * 0.58, hc.y - hr * 1.62);
+        ctx.lineTo(hc.x, hc.y - hr * 1.18);
+        ctx.lineTo(hc.x + hr * 0.58, hc.y - hr * 1.62);
+        ctx.lineTo(hc.x + hr * 0.65, hc.y - hr * 0.98);
+        ctx.lineTo(hc.x + hr * 1.32, hc.y - hr * 0.95);
+        ctx.lineTo(hc.x + hr * 1.02, hc.y - hr * 0.18);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.65, hc.x - hr * 1.02, hc.y - hr * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Вытянутая бело-костяная голова Махораги с 4 белыми крыльями по бокам!
+        const crest = proj(sway * 0.35, headY - 12, -24);
+        const chin = proj(sway * 0.35, headY + 12, 10);
+
+        // 4 крыла (2 верхних крупных + 2 нижних) в честных 3D-координатах
+        for (const side of [-1, 1]) {
+          const wBase = proj(side * 11 + sway * 0.35, headY - 2, 2);
+          const wTipTop = proj(side * 34 + sway * 0.35, headY - 18, -10);
+          const wMidTop = proj(side * 24 + sway * 0.35, headY - 2, -6);
+          ctx.fillStyle = '#f2efe6';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(wBase.x, wBase.y - 3 * scale);
+          ctx.quadraticCurveTo(wMidTop.x, wTipTop.y - 4 * scale, wTipTop.x, wTipTop.y);
+          ctx.quadraticCurveTo(wMidTop.x, wMidTop.y + 2 * scale, wBase.x, wBase.y + 4 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          const wTipLow = proj(side * 29 + sway * 0.35, headY + 4, -14);
+          ctx.fillStyle = '#ded8ca';
+          ctx.beginPath();
+          ctx.moveTo(wBase.x, wBase.y + 1 * scale);
+          ctx.quadraticCurveTo(wMidTop.x, wTipLow.y - 2 * scale, wTipLow.x, wTipLow.y);
+          ctx.quadraticCurveTo(wMidTop.x - side * 4 * scale, wTipLow.y + 6 * scale, wBase.x, wBase.y + 6 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Вытянутый череп и затылочный гребень
+        const skullG = ctx.createRadialGradient(hc.x, hc.y - 4 * scale, 2, hc.x, hc.y, hr * 1.4);
+        skullG.addColorStop(0, '#faf8f2');
+        skullG.addColorStop(0.65, '#dfd9cb');
+        skullG.addColorStop(1, '#9c9384');
+        ctx.fillStyle = skullG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(crest.x, crest.y);
+        ctx.quadraticCurveTo(hc.x - hr * 0.95, hc.y - hr * 0.65, chin.x - hr * 0.45, chin.y);
+        ctx.quadraticCurveTo(chin.x, chin.y + 5 * scale, chin.x + hr * 0.45, chin.y);
+        ctx.quadraticCurveTo(hc.x + hr * 0.95, hc.y - hr * 0.65, crest.x, crest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // 5. Парящее золотое Колесо Дхармы за спиной/над головой Махораги (360° + вращение!)
+    const drawMahoWheel3d = () => {
+      if (!isMaho) return;
+      const wc = proj(sway * 0.35, headY - 26 + Math.sin(time * 2.2) * 2.5, -22);
+      const R = 28 * scale;
+      const rot = time * 0.72;
+      const flatX = Math.max(0.26, Math.abs(cosY));
+
+      ctx.save();
+      ctx.translate(wc.x, wc.y);
+
+      drawGlow(0, 0, R * 1.55, 'rgba(255, 240, 155, 0.38)', 'rgba(225, 175, 45, 0.16)', 'rgba(180, 120, 20, 0)');
+
+      ctx.scale(flatX, 1);
+
+      // 8 спиц с золотыми шарами
+      for (let i = 0; i < 8; i++) {
+        const a = rot + (_TAU / 8) * i;
+        const cA = Math.cos(a);
+        const sA = Math.sin(a);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 5.0 * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cA * R * 0.24, sA * R * 0.24);
+        ctx.lineTo(cA * R * 1.24, sA * R * 1.24);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e5bd4c';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cA * R * 0.24, sA * R * 0.24);
+        ctx.lineTo(cA * R * 1.22, sA * R * 1.22);
+        ctx.stroke();
+
+        const ox = cA * R * 1.28;
+        const oy = sA * R * 1.28;
+        ctx.fillStyle = '#f5d469';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 3.6 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Внешний обод колеса
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 6.2 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, _TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e5bd4c';
+      ctx.lineWidth = 3.5 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, _TAU);
+      ctx.stroke();
+
+      // Ступица
+      ctx.fillStyle = '#f2cc59';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.26, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    };
+
+    // Z-сортировка всех элементов модели в 3D
+    const items = [
+      { z: proj(-12, hipY, 0).z, fn: () => drawJjkLeg(-1) },
+      { z: proj(12, hipY, 0).z, fn: () => drawJjkLeg(1) },
+      { z: proj(-24, chestY + 20, 12).z, fn: () => drawJjkArm(false) },
+      { z: proj(24, chestY + 20, 12).z, fn: () => drawJjkArm(true) },
+      { z: proj(0, chestY, 0).z, fn: drawJjkTorso },
+      { z: proj(0, headY, 2).z + 0.5, fn: drawJjkHead }
+    ];
+    if (isMaho) {
+      items.push({ z: proj(0, headY - 26, -22).z, fn: drawMahoWheel3d });
+    }
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.fn();
+
+    // Тонкий визуальный штрих Бесконечности у Годжо (мягкое голубое кольцо искажения)
+    if (isGojo) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120, 224, 255, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 7]);
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY - 108 * scale, 52 * scale, 82 * scale, Math.sin(time * 0.9) * 0.06, 0, _TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
   }
 

@@ -3506,6 +3506,11 @@ function render() {
   drawBraziers();
   drawFireZones();
   drawMagmaWalls();
+  if (window.JjkRenderer && window.JjkRenderer.drawWorldEffects) {
+    window.JjkRenderer.drawWorldEffects(ctx, jjkDomains, jjkSlashes, gameTime);
+  } else if (typeof drawJjkWorldFallback === 'function') {
+    drawJjkWorldFallback(ctx);
+  }
   drawGroundWaves();
   drawNecroCutscene();
   drawNecroEruptions();
@@ -3556,6 +3561,11 @@ function render() {
   }
 
   drawProjectiles();
+  if (window.JjkRenderer && window.JjkRenderer.drawOverlayEffects) {
+    window.JjkRenderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime);
+  } else if (typeof drawJjkOverlayFallback === 'function') {
+    drawJjkOverlayFallback(ctx);
+  }
   drawFireRings();
 
   window.VfxRenderer.drawParticles(ctx, particles);
