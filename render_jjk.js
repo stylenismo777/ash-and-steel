@@ -295,24 +295,107 @@
     ctx.fill();
     ctx.stroke();
 
-    // Чёрная повязка на глазах спереди
+    // Чёрная повязка на глазах спереди (тонкая контрастная полоса по переднему краю лица)
     ctx.fillStyle = '#090b10';
     ctx.strokeStyle = '#252c3e';
     ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.arc(headX, 0, headR + 0.35 * s, -1.18, 1.18);
-    ctx.quadraticCurveTo(headX + 4.0 * s, 0, headX + Math.cos(-1.18) * (headR + 0.35 * s), Math.sin(-1.18) * (headR + 0.35 * s));
+    ctx.arc(headX, 0, headR + 0.45 * s, -1.16, 1.16);
+    ctx.quadraticCurveTo(
+      headX + 4.4 * s,
+      0,
+      headX + Math.cos(-1.16) * (headR + 0.45 * s),
+      Math.sin(-1.16) * (headR + 0.45 * s)
+    );
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Проглядывающее сияние Шести Глаз при Фиолетовом, Бесконечности или атаке
+    // Густая, цельная, пышная белая шевелюра Годжо (полностью закрывает макушку и затылок)
+    const hairG = ctx.createRadialGradient(headX - 1.2 * s, -1.8 * s, 1.2 * s, headX - 0.8 * s, 0, headR * 1.55);
+    hairG.addColorStop(0, '#ffffff');
+    hairG.addColorStop(0.55, '#eef6ff');
+    hairG.addColorStop(0.85, '#c6ddf2');
+    hairG.addColorStop(1, '#92b2d4');
+    ctx.fillStyle = hairG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.35;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+
+    // Монотонная последовательность углов от правого виска (+0.92) через затылок (PI) до левого виска (TAU - 0.92)
+    // без перехода через ±PI — гарантирует сплошной цельный силуэт без разрывов на макушке
+    const hairSpikes = [
+      { a: 0.92, r: 1.16 },
+      { a: 1.28, r: 1.34 },
+      { a: 1.66, r: 1.44 },
+      { a: 2.04, r: 1.48 },
+      { a: 2.44, r: 1.54 },
+      { a: 2.82, r: 1.46 },
+      { a: 3.16, r: 1.56 },
+      { a: 3.50, r: 1.46 },
+      { a: 3.88, r: 1.54 },
+      { a: 4.26, r: 1.46 },
+      { a: 4.64, r: 1.42 },
+      { a: 5.02, r: 1.32 },
+      { a: 5.36, r: 1.16 }
+    ];
+    for (let i = 0; i < hairSpikes.length; i++) {
+      const sp = hairSpikes[i];
+      const tipX = headX + Math.cos(sp.a) * headR * sp.r;
+      const tipY = Math.sin(sp.a) * headR * sp.r;
+      if (i === 0) ctx.moveTo(tipX, tipY);
+      else ctx.lineTo(tipX, tipY);
+
+      if (i < hairSpikes.length - 1) {
+        const nx = hairSpikes[i + 1];
+        const midA = (sp.a + nx.a) * 0.5;
+        const valR = headR * 1.02;
+        ctx.lineTo(headX + Math.cos(midA) * valR, Math.sin(midA) * valR);
+      }
+    }
+    // Передняя линия чёлки поверх верхнего края повязки (оставляет спереди тонкую чёрную полосу на глазах)
+    ctx.lineTo(headX + 5.8 * s, -4.4 * s);
+    ctx.lineTo(headX + 6.9 * s, -2.5 * s);
+    ctx.lineTo(headX + 5.6 * s, -1.1 * s);
+    ctx.lineTo(headX + 7.1 * s, 0.3 * s);
+    ctx.lineTo(headX + 5.6 * s, 1.8 * s);
+    ctx.lineTo(headX + 6.7 * s, 3.1 * s);
+    ctx.lineTo(headX + 5.5 * s, 4.6 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Верхний слой объёмных светлых прядей и мягких ледяных штрихов на макушке
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(headX - 3.8 * s, -1.2 * s);
+    ctx.quadraticCurveTo(headX + 0.5 * s, -4.2 * s, headX + 4.4 * s, -3.2 * s);
+    ctx.quadraticCurveTo(headX + 0.4 * s, -1.4 * s, headX - 3.8 * s, -1.2 * s);
+    ctx.moveTo(headX - 3.2 * s, 1.4 * s);
+    ctx.quadraticCurveTo(headX + 0.8 * s, 4.0 * s, headX + 4.5 * s, 2.8 * s);
+    ctx.quadraticCurveTo(headX + 0.6 * s, 1.2 * s, headX - 3.2 * s, 1.4 * s);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(130, 175, 220, 0.58)';
+    ctx.lineWidth = 1.05;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(headX - 6.2 * s, -2.6 * s);
+    ctx.quadraticCurveTo(headX - 1.2 * s, -3.4 * s, headX + 4.0 * s, -4.4 * s);
+    ctx.moveTo(headX - 6.8 * s, 0.2 * s);
+    ctx.quadraticCurveTo(headX - 1.6 * s, -0.4 * s, headX + 4.6 * s, 0.2 * s);
+    ctx.moveTo(headX - 6.0 * s, 2.8 * s);
+    ctx.quadraticCurveTo(headX - 1.0 * s, 3.4 * s, headX + 4.0 * s, 4.4 * s);
+    ctx.stroke();
+
+    // Проглядывающее сияние Шести Глаз поверх повязки при Фиолетовом, Бесконечности или атаке
     const sixEyesActive = isPurpleCharge || hasInfinity || state === 'active';
     if (sixEyesActive) {
       const eyeGlow = isPurpleCharge ? 1.0 : 0.72 + 0.25 * Math.sin(time * 9);
       for (const side of [-1, 1]) {
-        const ex = headX + 6.4 * s;
-        const ey = side * 2.8 * s;
+        const ex = headX + 7.1 * s;
+        const ey = side * 2.7 * s;
         drawSoftGlow(
           ctx,
           ex,
@@ -324,62 +407,10 @@
         );
         ctx.fillStyle = '#e0fbff';
         ctx.beginPath();
-        ctx.ellipse(ex, ey, 1.35 * s, 1.05 * s, 0, 0, TAU);
+        ctx.ellipse(ex, ey, 1.3 * s, 1.0 * s, 0, 0, TAU);
         ctx.fill();
       }
     }
-
-    // Контрастные светло-белые/ледяные растрёпанные волосы Годжо
-    const hairG = ctx.createRadialGradient(headX - 1.5 * s, -2 * s, 1, headX - 1 * s, 0, headR * 1.45);
-    hairG.addColorStop(0, '#ffffff');
-    hairG.addColorStop(0.55, '#eef6ff');
-    hairG.addColorStop(1, '#9ab8d8');
-    ctx.fillStyle = hairG;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.35;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    // 9 динамичных заострённых прядей вокруг макушки и затылка
-    const spikes = [
-      { a: -2.95, r: 1.42 },
-      { a: -2.45, r: 1.52 },
-      { a: -1.95, r: 1.38 },
-      { a: -1.42, r: 1.30 },
-      { a: -0.95, r: 1.08 },
-      { a: 0.95, r: 1.08 },
-      { a: 1.42, r: 1.32 },
-      { a: 1.98, r: 1.44 },
-      { a: 2.52, r: 1.50 }
-    ];
-    for (let i = 0; i < spikes.length; i++) {
-      const sp = spikes[i];
-      const nx = spikes[(i + 1) % spikes.length];
-      const midA = i === 4 ? 0 : (sp.a + nx.a) * 0.5;
-      const tipX = headX + Math.cos(sp.a) * headR * sp.r;
-      const tipY = Math.sin(sp.a) * headR * sp.r;
-      if (i === 0) ctx.moveTo(tipX, tipY);
-      else ctx.lineTo(tipX, tipY);
-      if (i === 4) {
-        // Вырез спереди открывает чёрную повязку
-        ctx.quadraticCurveTo(headX + 3.2 * s, 0, headX + Math.cos(nx.a) * headR * nx.r, Math.sin(nx.a) * headR * nx.r);
-      } else {
-        const valR = headR * 0.86;
-        ctx.lineTo(headX + Math.cos(midA) * valR, Math.sin(midA) * valR);
-      }
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Лёгкие пряди-блики на макушке
-    ctx.strokeStyle = 'rgba(130, 175, 220, 0.55)';
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(headX - 6 * s, -3 * s);
-    ctx.quadraticCurveTo(headX - 1 * s, -4 * s, headX + 3.5 * s, -5.5 * s);
-    ctx.moveTo(headX - 6.5 * s, 2.5 * s);
-    ctx.quadraticCurveTo(headX - 1.5 * s, 3.5 * s, headX + 3.5 * s, 5.2 * s);
-    ctx.stroke();
 
     // Магические сгустки в руках: Синий, Красный или схождение Пустотного Фиолетового!
     if (isPurpleCharge) {

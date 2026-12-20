@@ -4701,6 +4701,623 @@
     const isSukuna = heroId === 'sukuna';
     const isMaho = heroId === 'mahoraga';
 
+    // Выделенная монолитная 360°-сборка Божественного Генерала Махораги (0 shadowBlur, без разрывов)
+    if (isMaho) {
+      const mBreath = Math.sin(time * 1.9) * 2.3;
+      const mSway = Math.sin(time * 1.4) * 1.6;
+      const mHipY = -68 + mBreath * 0.22;
+      const mWaistY = -83 + mBreath * 0.45;
+      const mChestY = -126 + mBreath * 0.9;
+      const mHeadY = -158 + mBreath * 1.05;
+
+      // Объёмная видимая полуширина эллиптического сечения в 360° (не схлопывается в профиль)
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      // 1. Мощные мускулистые ноги (уходят глубоко внутрь таза, чтобы стык всегда перекрывался повязкой)
+      const drawMahoLeg = (side) => {
+        const hip = proj(side * 12.5 + mSway * 0.1, mHipY - 6, 0);
+        const knee = proj(side * 15.2 + mSway * 0.05, -34, 4);
+        const ankle = proj(side * 15.8, -7, 4.5);
+        const foot = proj(side * 15.8, -3.5, 5.5);
+        const toe = proj(side * 16.5, -2, 17);
+
+        drawSeg(hip, knee, 18.2, '#e5dfd3', 3.6);
+        drawSeg(knee, ankle, 14.8, '#d6cfc2', 3.4);
+
+        // Тёмные боевые поножи-обмотки на голенях с золотыми ободками
+        const wrapTop = proj(side * 15.5, -23, 4.2);
+        drawSeg(wrapTop, ankle, 15.6, '#18151d', 2.8);
+        ctx.save();
+        ctx.strokeStyle = '#e0b646';
+        ctx.lineWidth = 2.1 * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(wrapTop.x - 6.8 * scale, wrapTop.y);
+        ctx.lineTo(wrapTop.x + 6.8 * scale, wrapTop.y);
+        ctx.moveTo(ankle.x - 6.2 * scale, ankle.y - 1.5 * scale);
+        ctx.lineTo(ankle.x + 6.2 * scale, ankle.y - 1.5 * scale);
+        ctx.stroke();
+        ctx.restore();
+
+        // Мощная стопа
+        drawSeg(foot, toe, 11.4, '#cfc7b8', 3.0);
+      };
+
+      // 2. Монолитный торс, шея/трапеции, таз и плотная чёрно-золотая набедренная повязка
+      const drawMahoTorsoAndBelt = () => {
+        ctx.save();
+        const cNeckT = proj(mSway * 0.34, mHeadY + 7, 1);
+        const cTrap = proj(mSway * 0.30, mChestY - 6, 0);
+        const cChest = proj(mSway * 0.28, mChestY + 6, 0);
+        const cWaist = proj(mSway * 0.20, mWaistY, 0);
+        const cHip = proj(mSway * 0.14, mHipY, 0);
+        const cPelvis = proj(mSway * 0.12, mHipY + 12, 0);
+
+        const wNeckT = halfW(9.5, 8.5);
+        const wTrap = halfW(21.5, 13.5);
+        const wChest = halfW(30.5, 17.5);
+        const wWaist = halfW(18.5, 13.0);
+        const wHip = halfW(23.5, 15.5);
+        const wPelvis = halfW(22.0, 15.0);
+
+        // Единый рельефный бело-костяной торс от шеи до таза без единого разрыва
+        const bodyG = ctx.createLinearGradient(
+          cChest.x - wChest,
+          cNeckT.y,
+          cChest.x + wChest,
+          cPelvis.y
+        );
+        bodyG.addColorStop(0, '#faf7f0');
+        bodyG.addColorStop(0.5, '#e2dccf');
+        bodyG.addColorStop(1, '#a39a89');
+        ctx.fillStyle = bodyG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeckT.x - wNeckT, cNeckT.y);
+        ctx.lineTo(cNeckT.x + wNeckT, cNeckT.y);
+        ctx.lineTo(cTrap.x + wTrap, cTrap.y);
+        ctx.quadraticCurveTo(cChest.x + wChest * 1.06, cChest.y - 2 * scale, cChest.x + wChest, cChest.y + 7 * scale);
+        ctx.quadraticCurveTo(cWaist.x + wWaist * 1.05, cWaist.y - 6 * scale, cWaist.x + wWaist, cWaist.y + 3 * scale);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cPelvis.x + wPelvis, cPelvis.y);
+        ctx.lineTo(cPelvis.x - wPelvis, cPelvis.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y + 3 * scale);
+        ctx.quadraticCurveTo(cWaist.x - wWaist * 1.05, cWaist.y - 6 * scale, cChest.x - wChest, cChest.y + 7 * scale);
+        ctx.quadraticCurveTo(cChest.x - wChest * 1.06, cChest.y - 2 * scale, cTrap.x - wTrap, cTrap.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Рельеф мускулатуры груди и пресса спереди
+        if (cosY > -0.2) {
+          const vis = Math.min(1, (cosY + 0.2) * 1.4);
+          const pL = proj(-13 + mSway * 0.26, mChestY + 13, 14);
+          const pM = proj(mSway * 0.26, mChestY + 15, 15.5);
+          const pR = proj(13 + mSway * 0.26, mChestY + 13, 14);
+          const clavL = proj(-14 + mSway * 0.28, mChestY - 1, 12);
+          const clavR = proj(14 + mSway * 0.28, mChestY - 1, 12);
+          const abBot = proj(mSway * 0.18, mHipY - 6, 13.5);
+
+          ctx.strokeStyle = `rgba(42, 36, 30, ${(0.52 * vis).toFixed(3)})`;
+          ctx.lineWidth = 1.65 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          // Ключицы и грудные мышцы
+          ctx.moveTo(clavL.x, clavL.y);
+          ctx.quadraticCurveTo(pM.x, clavL.y + 4 * scale, clavR.x, clavR.y);
+          ctx.moveTo(pL.x, pL.y);
+          ctx.quadraticCurveTo((pL.x + pM.x) * 0.5, pM.y + 5 * scale, pM.x, pM.y + 1.5 * scale);
+          ctx.quadraticCurveTo((pR.x + pM.x) * 0.5, pM.y + 5 * scale, pR.x, pR.y);
+          // Центральная линия пресса
+          ctx.moveTo(pM.x, pM.y + 1.5 * scale);
+          ctx.lineTo(abBot.x, abBot.y);
+          ctx.stroke();
+
+          // Поперечные рельефы пресса
+          ctx.lineWidth = 1.3 * scale;
+          for (const ay of [mChestY + 26, mChestY + 35, mChestY + 44]) {
+            const aL = proj(-7.5 + mSway * 0.22, ay, 14);
+            const aR = proj(7.5 + mSway * 0.22, ay, 14);
+            ctx.beginPath();
+            ctx.moveTo(aL.x, aL.y);
+            ctx.lineTo(aR.x, aR.y);
+            ctx.stroke();
+          }
+        }
+
+        // Рельеф лопаток и позвоночника при виде со спины
+        if (cosY < 0.2) {
+          const visB = Math.min(1, (0.2 - cosY) * 1.4);
+          const spTop = proj(mSway * 0.28, mChestY - 2, -13.5);
+          const spBot = proj(mSway * 0.16, mHipY - 6, -12.5);
+          const scL = proj(-12 + mSway * 0.26, mChestY + 14, -13);
+          const scR = proj(12 + mSway * 0.26, mChestY + 14, -13);
+          ctx.strokeStyle = `rgba(42, 36, 30, ${(0.48 * visB).toFixed(3)})`;
+          ctx.lineWidth = 1.6 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(spTop.x, spTop.y);
+          ctx.lineTo(spBot.x, spBot.y);
+          ctx.moveTo(scL.x, scL.y - 6 * scale);
+          ctx.quadraticCurveTo(scL.x - 2 * scale, scL.y + 5 * scale, spTop.x - 4 * scale, scL.y + 9 * scale);
+          ctx.moveTo(scR.x, scR.y - 6 * scale);
+          ctx.quadraticCurveTo(scR.x + 2 * scale, scR.y + 5 * scale, spTop.x + 4 * scale, scR.y + 9 * scale);
+          ctx.stroke();
+        }
+
+        // ПЛОТНАЯ ЧЁРНО-ЗОЛОТАЯ БОЕВАЯ НАБЕДРЕННАЯ ПОВЯЗКА (полностью перекрывает таз и верх бёдер в 360°)
+        const cSkirtTop = proj(mSway * 0.16, mHipY - 7, 0);
+        const cSkirtBot = proj(mSway * 0.14, mHipY + 32, 0);
+        const wSkirtTop = halfW(24.5, 16.2);
+        const wSkirtBot = halfW(27.0, 18.2);
+
+        const skirtG = ctx.createLinearGradient(
+          cSkirtTop.x - wSkirtBot,
+          cSkirtTop.y,
+          cSkirtTop.x + wSkirtBot,
+          cSkirtBot.y
+        );
+        skirtG.addColorStop(0, '#26212e');
+        skirtG.addColorStop(0.55, '#17141d');
+        skirtG.addColorStop(1, '#0d0b11');
+        ctx.fillStyle = skirtG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cSkirtTop.x - wSkirtTop, cSkirtTop.y);
+        ctx.lineTo(cSkirtTop.x + wSkirtTop, cSkirtTop.y);
+        ctx.quadraticCurveTo(
+          cSkirtBot.x + wSkirtBot * 1.04,
+          (cSkirtTop.y + cSkirtBot.y) * 0.5,
+          cSkirtBot.x + wSkirtBot,
+          cSkirtBot.y
+        );
+        ctx.quadraticCurveTo(cSkirtBot.x, cSkirtBot.y + 7 * scale, cSkirtBot.x - wSkirtBot, cSkirtBot.y);
+        ctx.quadraticCurveTo(
+          cSkirtBot.x - wSkirtBot * 1.04,
+          (cSkirtTop.y + cSkirtBot.y) * 0.5,
+          cSkirtTop.x - wSkirtTop,
+          cSkirtTop.y
+        );
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Складки ткани и золотая кайма по низу боевой повязки
+        ctx.strokeStyle = 'rgba(255, 220, 130, 0.16)';
+        ctx.lineWidth = 1.2 * scale;
+        for (const f of [-0.52, -0.18, 0.18, 0.52]) {
+          ctx.beginPath();
+          ctx.moveTo(cSkirtTop.x + wSkirtTop * f, cSkirtTop.y + 6 * scale);
+          ctx.lineTo(cSkirtBot.x + wSkirtBot * f, cSkirtBot.y - 2 * scale);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#dfb542';
+        ctx.lineWidth = 2.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cSkirtBot.x - wSkirtBot + 1.5 * scale, cSkirtBot.y - 1.5 * scale);
+        ctx.quadraticCurveTo(
+          cSkirtBot.x,
+          cSkirtBot.y + 5.5 * scale,
+          cSkirtBot.x + wSkirtBot - 1.5 * scale,
+          cSkirtBot.y - 1.5 * scale
+        );
+        ctx.stroke();
+
+        // Центральный длинный боевой фартук-клин (спереди и сзади в зависимости от угла)
+        const drawTabard = (zDir) => {
+          const tTopL = proj(-10 + mSway * 0.16, mHipY - 1, zDir * 14);
+          const tTopR = proj(10 + mSway * 0.16, mHipY - 1, zDir * 14);
+          const tBotL = proj(-12.5 + mSway * 0.18, mHipY + 36, zDir * 16);
+          const tBotR = proj(12.5 + mSway * 0.18, mHipY + 36, zDir * 16);
+          const tTip = proj(mSway * 0.2, mHipY + 46, zDir * 17);
+
+          ctx.fillStyle = '#1b1722';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.moveTo(tTopL.x, tTopL.y);
+          ctx.lineTo(tTopR.x, tTopR.y);
+          ctx.lineTo(tBotR.x, tBotR.y);
+          ctx.lineTo(tTip.x, tTip.y);
+          ctx.lineTo(tBotL.x, tBotL.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Золотой контур клина и центральный ромб
+          ctx.strokeStyle = '#e6be50';
+          ctx.lineWidth = 2.0 * scale;
+          ctx.beginPath();
+          ctx.moveTo(tBotL.x + 1, tBotL.y - 1);
+          ctx.lineTo(tTip.x, tTip.y - 2 * scale);
+          ctx.lineTo(tBotR.x - 1, tBotR.y - 1);
+          ctx.stroke();
+
+          const dMid = proj(mSway * 0.18, mHipY + 21, zDir * 16.5);
+          ctx.fillStyle = '#e6be50';
+          ctx.beginPath();
+          ctx.moveTo(dMid.x, dMid.y - 5.5 * scale);
+          ctx.lineTo(dMid.x + 3.8 * scale * Math.max(0.35, Math.abs(cosY)), dMid.y);
+          ctx.lineTo(dMid.x, dMid.y + 5.5 * scale);
+          ctx.lineTo(dMid.x - 3.8 * scale * Math.max(0.35, Math.abs(cosY)), dMid.y);
+          ctx.closePath();
+          ctx.fill();
+        };
+        if (cosY > -0.3) drawTabard(1);
+        if (cosY < 0.3) drawTabard(-1);
+
+        // Массивный золотой боевой пояс-обруч поверх верхнего края повязки
+        const beltTopY = cSkirtTop.y - 1.5 * scale;
+        const beltH = 10.5 * scale;
+        const wBelt = wSkirtTop + 2.2 * scale;
+        const beltG = ctx.createLinearGradient(cSkirtTop.x - wBelt, beltTopY, cSkirtTop.x + wBelt, beltTopY + beltH);
+        beltG.addColorStop(0, '#a87d22');
+        beltG.addColorStop(0.35, '#f2cc59');
+        beltG.addColorStop(0.65, '#ffe896');
+        beltG.addColorStop(1, '#9c731c');
+        ctx.fillStyle = '#1b1722';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.roundRect(cSkirtTop.x - wBelt, beltTopY, wBelt * 2, beltH, 4 * scale);
+        ctx.fill();
+        ctx.stroke();
+
+        // Верхняя и нижняя золотые ленты пояса
+        ctx.strokeStyle = beltG;
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cSkirtTop.x - wBelt + 2 * scale, beltTopY + 2.2 * scale);
+        ctx.lineTo(cSkirtTop.x + wBelt - 2 * scale, beltTopY + 2.2 * scale);
+        ctx.moveTo(cSkirtTop.x - wBelt + 2 * scale, beltTopY + beltH - 2.2 * scale);
+        ctx.lineTo(cSkirtTop.x + wBelt - 2 * scale, beltTopY + beltH - 2.2 * scale);
+        ctx.stroke();
+
+        // Центральная золотая пряжка-медальон спереди
+        if (cosY > -0.15) {
+          const buckle = proj(mSway * 0.16, mHipY - 3, 16);
+          ctx.fillStyle = '#f2cc59';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(buckle.x, buckle.y, 6.2 * Math.max(0.4, cosY) * scale, 6.2 * scale, 0, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#1a1620';
+          ctx.beginPath();
+          ctx.arc(buckle.x, buckle.y, 2.2 * scale, 0, _TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      // 3. Мощные мускулистые руки; на правой — аккуратно сросшийся золотой Меч Истребления
+      const drawMahoArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.1 + (isRight ? 0 : _PI)) * 2.6;
+        const sh = proj(side * 27.5 + mSway * 0.25, mChestY + 6, 0);
+        const elb = proj(side * 34 + mSway * 0.2, mChestY + 34 + bob * 0.45, 5);
+        const hand = proj(side * 30.5 + mSway * 0.18, mChestY + 57 + bob * 0.85, 17);
+
+        // Объёмный дельтовидный шар плеча (монолитно сращивает руку с грудью)
+        ctx.save();
+        const delG = ctx.createRadialGradient(sh.x - 2 * scale, sh.y - 3 * scale, 2, sh.x, sh.y, 12 * scale);
+        delG.addColorStop(0, '#f7f4ec');
+        delG.addColorStop(0.65, '#dfd8ca');
+        delG.addColorStop(1, '#a69d8c');
+        ctx.fillStyle = delG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(sh.x, sh.y, 11.2 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Бицепс и предплечье
+        drawSeg(sh, elb, 15.2, '#e6e0d4', 3.4);
+        drawSeg(elb, hand, 13.0, '#dad3c5', 3.2);
+
+        if (isRight) {
+          // Золотой Меч Истребления, органично сросшийся с правым предплечьем
+          const bladeTip = proj(34 + mSway * 0.18, mChestY + 104 + bob, 40);
+          const braceX = elb.x + (hand.x - elb.x) * 0.58;
+          const braceY = elb.y + (hand.y - elb.y) * 0.58;
+          const ang = Math.atan2(bladeTip.y - braceY, bladeTip.x - braceX);
+          const bLen = Math.max(46 * scale, Math.hypot(bladeTip.x - hand.x, bladeTip.y - hand.y));
+
+          ctx.save();
+          ctx.translate(hand.x, hand.y);
+          ctx.rotate(ang);
+
+          drawGlow(bLen * 0.45, 0, 26 * scale, 'rgba(134, 239, 172, 0.34)', 'rgba(230, 184, 58, 0.18)', 'rgba(180, 120, 20, 0)');
+
+          // Плотный чёрно-золотой наруч-оковка, обхватывающий правое предплечье
+          ctx.fillStyle = '#19161f';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(-17 * scale, -7.2 * scale, 22 * scale, 14.4 * scale, 4.5 * scale);
+          ctx.fill();
+          ctx.stroke();
+
+          // Золотые стяжки наруча
+          ctx.strokeStyle = '#e5bd4c';
+          ctx.lineWidth = 2.1 * scale;
+          ctx.beginPath();
+          ctx.moveTo(-12 * scale, -6.5 * scale);
+          ctx.lineTo(-12 * scale, 6.5 * scale);
+          ctx.moveTo(-4 * scale, -6.8 * scale);
+          ctx.lineTo(-4 * scale, 6.8 * scale);
+          ctx.stroke();
+
+          // Золотая гарда-переход в клинок
+          ctx.fillStyle = '#e8c14f';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(2 * scale, -8.8 * scale);
+          ctx.lineTo(10 * scale, -10.2 * scale);
+          ctx.lineTo(12 * scale, 0);
+          ctx.lineTo(10 * scale, 10.2 * scale);
+          ctx.lineTo(2 * scale, 8.8 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Широкий золотой клинок Меча Истребления
+          const bg = ctx.createLinearGradient(6 * scale, -8 * scale, bLen, 8 * scale);
+          bg.addColorStop(0, '#a67b1c');
+          bg.addColorStop(0.38, '#f2cc59');
+          bg.addColorStop(0.75, '#fff0ad');
+          bg.addColorStop(1, '#c9982a');
+          ctx.fillStyle = bg;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.moveTo(6 * scale, -6.4 * scale);
+          ctx.lineTo(18 * scale, -8.5 * scale);
+          ctx.lineTo(bLen * 0.78, -5.6 * scale);
+          ctx.lineTo(bLen, 0);
+          ctx.lineTo(bLen * 0.78, 5.6 * scale);
+          ctx.lineTo(18 * scale, 8.5 * scale);
+          ctx.lineTo(6 * scale, 6.4 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Изумрудно-золотой рунный дол
+          ctx.strokeStyle = '#6ee7b7';
+          ctx.lineWidth = 2.5 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(11 * scale, 0);
+          ctx.lineTo(bLen * 0.82, 0);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          // Тёмно-золотой браслет на левом запястье и массивный кулак
+          const wristX = elb.x + (hand.x - elb.x) * 0.8;
+          const wristY = elb.y + (hand.y - elb.y) * 0.8;
+          ctx.save();
+          ctx.strokeStyle = '#19161f';
+          ctx.lineWidth = 13.6 * scale;
+          ctx.lineCap = 'butt';
+          ctx.beginPath();
+          ctx.moveTo(wristX, wristY);
+          ctx.lineTo(hand.x, hand.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#e5bd4c';
+          ctx.lineWidth = 2.2 * scale;
+          ctx.beginPath();
+          ctx.moveTo(wristX - 5 * scale, wristY);
+          ctx.lineTo(wristX + 5 * scale, wristY);
+          ctx.stroke();
+
+          ctx.fillStyle = '#e8e2d6';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(hand.x, hand.y, 7.2 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      };
+
+      // 4. Выразительная голова Божественного Генерала с 4 белыми крыльями и затылочным гребнем
+      const drawMahoHead = () => {
+        const hc = proj(mSway * 0.34, mHeadY, 2);
+        const hr = 15.8 * scale;
+        const crest = proj(mSway * 0.34, mHeadY - 12, -28);
+        const chin = proj(mSway * 0.34, mHeadY + 13, 12);
+
+        const drawWingPair = (side) => {
+          const wBase = proj(side * 11 + mSway * 0.34, mHeadY - 2, 2);
+          const wTipTop = proj(side * 39 + mSway * 0.34, mHeadY - 21, -12);
+          const wMidTop = proj(side * 26 + mSway * 0.34, mHeadY - 5, -6);
+
+          // Верхнее крупное крыло
+          const wg1 = ctx.createLinearGradient(wBase.x, wBase.y, wTipTop.x, wTipTop.y);
+          wg1.addColorStop(0, '#e8e3d6');
+          wg1.addColorStop(0.55, '#faf8f2');
+          wg1.addColorStop(1, '#ffffff');
+          ctx.fillStyle = wg1;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.7;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(wBase.x, wBase.y - 4 * scale);
+          ctx.quadraticCurveTo(wMidTop.x, wTipTop.y - 6 * scale, wTipTop.x, wTipTop.y);
+          ctx.quadraticCurveTo(wMidTop.x, wMidTop.y + 4 * scale, wBase.x, wBase.y + 4 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Линия перьев на верхнем крыле
+          ctx.strokeStyle = 'rgba(70, 62, 54, 0.35)';
+          ctx.lineWidth = 1.1 * scale;
+          ctx.beginPath();
+          ctx.moveTo(wBase.x, wBase.y);
+          ctx.quadraticCurveTo(wMidTop.x, wTipTop.y + 3 * scale, wTipTop.x * 0.85 + wBase.x * 0.15, wTipTop.y * 0.85 + wBase.y * 0.15);
+          ctx.stroke();
+
+          // Нижнее крыло
+          const wTipLow = proj(side * 33 + mSway * 0.34, mHeadY + 5, -16);
+          const wMidLow = proj(side * 22 + mSway * 0.34, mHeadY + 4, -8);
+          ctx.fillStyle = '#e2dcd0';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(wBase.x, wBase.y + 1 * scale);
+          ctx.quadraticCurveTo(wMidLow.x, wTipLow.y - 4 * scale, wTipLow.x, wTipLow.y);
+          ctx.quadraticCurveTo(wMidLow.x - side * 3 * scale, wTipLow.y + 7 * scale, wBase.x, wBase.y + 7 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        };
+
+        ctx.save();
+        const farSide = proj(-14, mHeadY, 0).z < proj(14, mHeadY, 0).z ? -1 : 1;
+        const nearSide = -farSide;
+
+        // Сначала дальняя пара крыльев
+        drawWingPair(farSide);
+
+        // Вытянутый бело-костяной череп и затылочный гребень
+        const skullG = ctx.createRadialGradient(hc.x, hc.y - 4 * scale, 2, hc.x, hc.y, hr * 1.45);
+        skullG.addColorStop(0, '#fcfaf5');
+        skullG.addColorStop(0.62, '#e2dcd0');
+        skullG.addColorStop(1, '#9d9484');
+        ctx.fillStyle = skullG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.0;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(crest.x, crest.y);
+        ctx.quadraticCurveTo(hc.x - hr * 0.92, hc.y - hr * 0.72, chin.x - hr * 0.46, chin.y);
+        ctx.quadraticCurveTo(chin.x, chin.y + 5.5 * scale, chin.x + hr * 0.46, chin.y);
+        ctx.quadraticCurveTo(hc.x + hr * 0.92, hc.y - hr * 0.72, crest.x, crest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Характерная оскаленная челюсть Махораги спереди (без глаз)
+        if (cosY > 0.05) {
+          const jawC = proj(mSway * 0.34, mHeadY + 7, 13);
+          const jw = 6.2 * cosY * scale;
+          ctx.fillStyle = '#18141c';
+          ctx.beginPath();
+          ctx.ellipse(jawC.x, jawC.y, jw, 2.4 * scale, 0, 0, _TAU);
+          ctx.fill();
+          ctx.strokeStyle = '#f5f2ea';
+          ctx.lineWidth = 1.1 * scale;
+          for (let ti = -2; ti <= 2; ti++) {
+            const tx = jawC.x + ti * (jw * 0.34);
+            ctx.beginPath();
+            ctx.moveTo(tx, jawC.y - 1.9 * scale);
+            ctx.lineTo(tx, jawC.y + 1.9 * scale);
+            ctx.stroke();
+          }
+        }
+
+        // Затем ближняя пара крыльев
+        drawWingPair(nearSide);
+        ctx.restore();
+      };
+
+      // 5. Парящее золотое 8-спицевое Колесо Дхармы за спиной/над головой (0 shadowBlur)
+      const drawMahoWheel = () => {
+        const wc = proj(mSway * 0.32, mHeadY - 28 + Math.sin(time * 2.2) * 2.4, -24);
+        const R = 29 * scale;
+        const rot = time * 0.72;
+        const flatX = Math.max(0.28, Math.abs(cosY));
+
+        ctx.save();
+        ctx.translate(wc.x, wc.y);
+
+        drawGlow(0, 0, R * 1.55, 'rgba(255, 240, 155, 0.38)', 'rgba(225, 175, 45, 0.16)', 'rgba(180, 120, 20, 0)');
+
+        ctx.scale(flatX, 1);
+
+        // 8 спиц с золотыми шарами
+        for (let i = 0; i < 8; i++) {
+          const a = rot + (_TAU / 8) * i;
+          const cA = Math.cos(a);
+          const sA = Math.sin(a);
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 5.2 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cA * R * 0.24, sA * R * 0.24);
+          ctx.lineTo(cA * R * 1.24, sA * R * 1.24);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#e5bd4c';
+          ctx.lineWidth = 2.7 * scale;
+          ctx.beginPath();
+          ctx.moveTo(cA * R * 0.24, sA * R * 0.24);
+          ctx.lineTo(cA * R * 1.22, sA * R * 1.22);
+          ctx.stroke();
+
+          const ox = cA * R * 1.28;
+          const oy = sA * R * 1.28;
+          ctx.fillStyle = '#f5d469';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(ox, oy, 3.7 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Внешний обод колеса
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6.4 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, R, 0, _TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e5bd4c';
+        ctx.lineWidth = 3.6 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, R, 0, _TAU);
+        ctx.stroke();
+
+        // Ступица
+        ctx.fillStyle = '#f2cc59';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 0.26, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // Строгая 360° Z-сборка: торс и пояс ВСЕГДА перекрывают стык таза и бёдер без единого зазора
+      const wheelZ = proj(0, mHeadY - 28, -24).z;
+      const legLZ = proj(-12.5, mHipY, 0).z;
+      const legRZ = proj(12.5, mHipY, 0).z;
+      const armLZ = proj(-28, mChestY + 24, 10).z;
+      const armRZ = proj(28, mChestY + 24, 10).z;
+
+      if (wheelZ < 0) drawMahoWheel();
+      drawMahoArm(armLZ > armRZ); // дальняя рука
+      drawMahoLeg(legLZ < legRZ ? -1 : 1); // дальняя нога
+      drawMahoLeg(legLZ < legRZ ? 1 : -1); // ближняя нога
+      drawMahoTorsoAndBelt();
+      drawMahoHead();
+      drawMahoArm(armLZ <= armRZ); // ближняя рука
+      if (wheelZ >= 0) drawMahoWheel();
+      return;
+    }
+
     const breath = Math.sin(time * (isMaho ? 1.9 : 2.3)) * (isMaho ? 2.6 : 2.1);
     const sway = Math.sin(time * 1.45) * 1.9;
     const hipY = (isMaho ? -68 : -66) + breath * 0.25;
