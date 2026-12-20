@@ -1,0 +1,1056 @@
+'use strict';
+// СЕТЕВАЯ РАССЫЛКА СОБЫТИЙ И СИНХРОНИЗАЦИЯ СНАПШОТОВ (ХОСТ <-> ГОСТИ)
+
+function triggerHitCinematicLocal(x, y, dur = 0.5) {
+  if (window.GameSettings.get().enableHitCinematics === false) return;
+  hitCinematicFocus = { x, y };
+  hitCinematicMax = dur;
+  hitCinematicTimer = Math.max(hitCinematicTimer, dur);
+}
+
+function emitHitCinematic(x, y, dur = 0.5) {
+  triggerHitCinematicLocal(x, y, dur);
+  sendNetEvent({ k: 'hitCin', x: Math.round(x), y: Math.round(y), dur });
+}
+
+function clearColossusState() {
+  colossusTotems.length = 0;
+  colossusTotemBlasts.length = 0;
+  colossusSpikes.length = 0;
+  colossusFireRings.length = 0;
+  colossusBlasters.length = 0;
+  colossusDarkBeams.length = 0;
+  colossusCutscene = null;
+}
+
+function clearPaladinState() {
+  paladinBeams.length = 0;
+  paladinSkySpears.length = 0;
+  paladinSpearObstacles.length = 0;
+  paladinDroppedShield = null;
+  paladinRunes.length = 0;
+  paladinThrownSpear = null;
+  paladinCutscene = null;
+  clearColossusState();
+}
+
+function spawnParticlesLocal(x, y, color, count, speedMin, speedMax, lifeMin, lifeMax, size = 3) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * TAU;
+    const spd = speedMin + Math.random() * (speedMax - speedMin);
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: lifeMin + Math.random() * (lifeMax - lifeMin),
+      maxLife: lifeMax,
+      color,
+      size: size * (0.65 + Math.random() * 0.7)
+    });
+  }
+}
+
+function spawnSparksLocal(x, y, angle, color, count, speed = 240) {
+  for (let i = 0; i < count; i++) {
+    const a = angle + (Math.random() - 0.5) * 1.3;
+    const spd = speed * (0.45 + Math.random() * 0.9);
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: 0.16 + Math.random() * 0.22,
+      maxLife: 0.38,
+      color,
+      size: 2.2 + Math.random() * 2.2
+    });
+  }
+}
+
+// Объёмные каменные осколки с подскоком, вращением и контактной тенью
+function spawnDebrisLocal(x, y, count = 10, color = '#6e645b', speedMin = 85, speedMax = 260, size = 4.5) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * TAU;
+    const spd = speedMin + Math.random() * (speedMax - speedMin);
+    const maxLife = 0.45 + Math.random() * 0.42;
+    particles.push({
+      isDebris: true,
+      x: x + (Math.random() - 0.5) * 10,
+      y: y + (Math.random() - 0.5) * 10,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      z: 3 + Math.random() * 8,
+      vz: 95 + Math.random() * 145,
+      rot: Math.random() * TAU,
+      vrot: (Math.random() - 0.5) * 16,
+      life: maxLife,
+      maxLife,
+      color,
+      size: size * (0.65 + Math.random() * 0.75)
+    });
+  }
+}
+
+function addFloatingTextLocal(x, y, text, color = '#e4d8c8', scale = 1) {
+  floatingTexts.push({
+    x,
+    y,
+    text,
+    color,
+    scale,
+    life: 0.95,
+    maxLife: 0.95,
+    vy: -36
+  });
+}
+
+function addLogLocal(text, tone = '') {
+  const el = document.createElement('div');
+  el.className = `log-entry ${tone}`;
+  el.textContent = text;
+  ui.combatLog.prepend(el);
+  while (ui.combatLog.children.length > 5) {
+    ui.combatLog.lastElementChild.remove();
+  }
+}
+
+function sendNetEvent(ev) {
+  if (net.isHost()) {
+    net.send({ t: 'ev', ev });
+  }
+}
+
+function emitSfx(name) {
+  sfx.playByName(name);
+  sendNetEvent({ k: 'sfx', name });
+}
+
+function emitShake(intensity, duration) {
+  shakeIntensity = Math.max(shakeIntensity, intensity);
+  shakeTime = Math.max(shakeTime, duration);
+  sendNetEvent({ k: 'shake', intensity, duration });
+}
+
+function emitHitstop(dur) {
+  hitstopTimer = Math.max(hitstopTimer, dur);
+  sendNetEvent({ k: 'hitstop', dur });
+}
+
+function emitSlash(x, y, angle, arc, dir, reach, color, life) {
+  slashTrails.push({ x, y, angle, arc, dir, reach, color, life, maxLife: life });
+  sendNetEvent({ k: 'slash', x, y, angle, arc, dir, reach, color, life });
+}
+
+function emitFireRing(x, y, maxRadius, life = 0.28, theme = 'flame') {
+  fireRings.push({ x, y, maxRadius, life, maxLife: life, theme });
+  sendNetEvent({ k: 'fireRing', x, y, maxRadius, life, theme });
+}
+
+function emitSparks(x, y, angle, color, count, speed) {
+  spawnSparksLocal(x, y, angle, color, count, speed);
+  sendNetEvent({ k: 'sparks', x, y, angle, color, count, speed });
+}
+
+function emitParticles(x, y, color, count, speedMin, speedMax, lifeMin, lifeMax, size) {
+  spawnParticlesLocal(x, y, color, count, speedMin, speedMax, lifeMin, lifeMax, size);
+  sendNetEvent({ k: 'particles', x, y, color, count, speedMin, speedMax, lifeMin, lifeMax, size });
+}
+
+function emitBlood(x, y, angle, heavy) {
+  stampBloodDecal(x, y, angle, heavy);
+  sendNetEvent({ k: 'blood', x, y, angle, heavy });
+}
+
+function emitGroundCrack(x1, y1, x2, y2, width, seed = 0) {
+  stampGroundCrack(x1, y1, x2, y2, width, seed);
+  sendNetEvent({ k: 'groundCrack', x1, y1, x2, y2, width, seed });
+}
+
+function emitWallCrack(x, y, angle) {
+  stampWallCrack(x, y, angle);
+  sendNetEvent({ k: 'wallCrack', x, y, angle });
+}
+
+function emitCraterCircle(x, y, radius) {
+  stampCraterCircle(x, y, radius);
+  sendNetEvent({ k: 'craterCircle', x, y, radius });
+}
+
+function emitImpactCrater(x, y, radius = 56, style = 'stone', seed = 0) {
+  const finalSeed = seed || Math.floor(Math.random() * 900000) + 1;
+  stampImpactCrater(x, y, radius, style, finalSeed);
+  sendNetEvent({ k: 'impactCrater', x: Math.round(x), y: Math.round(y), radius: Math.round(radius), style, seed: finalSeed });
+}
+
+function emitDebris(x, y, count = 10, color = '#6e645b', speedMin = 85, speedMax = 260, size = 4.5) {
+  spawnDebrisLocal(x, y, count, color, speedMin, speedMax, size);
+  sendNetEvent({ k: 'debris', x: Math.round(x), y: Math.round(y), count, color, speedMin, speedMax, size });
+}
+
+function emitDestroyPillar(rect) {
+  if (!destroyObstaclePillarLocal(rect.x, rect.y, rect.w, rect.h)) return;
+  sendNetEvent({ k: 'destroyPillar', x: rect.x, y: rect.y, w: rect.w, h: rect.h });
+  const cx = rect.x + rect.w * 0.5;
+  const cy = rect.y + rect.h * 0.5;
+  // Мощный разлёт каменных кирпичей, осколков, пыли и искр при обрушении колонны
+  emitDebris(cx, cy, 18, '#6e645b', 110, 340, 5.4);
+  emitParticles(cx, cy, '#4d453f', 10, 140, 440, 0.3, 0.74, 4.0);
+  emitParticles(cx, cy, '#8c8176', 8, 120, 360, 0.32, 0.72, 3.6);
+  emitParticles(cx, cy, '#7c7268', 8, 45, 165, 0.45, 0.86, 6.4);
+  emitParticles(cx, cy, '#ff8438', 9, 85, 260, 0.22, 0.48, 3.2);
+  emitShake(8.5, 0.26);
+  emitSfx('guardBreak');
+  emitText(cx, cy - 18, 'ПРЕГРАДА РАЗРУШЕНА!', '#ffb469', 1.05);
+  emitLog('Железный Колосс сокрушил каменную преграду на арене!', 'blood');
+}
+
+function isBossTransitionInvuln(entity) {
+  return !!(entity && entity.archetype === 'boss_knight' && entity.state === 'windup' && entity.attackType === 'boss_phase2');
+}
+
+function emitText(x, y, text, color, scale = 1) {
+  addFloatingTextLocal(x, y, text, color, scale);
+  sendNetEvent({ k: 'text', x, y, text, color, scale });
+}
+
+function emitLog(text, tone = '') {
+  addLogLocal(text, tone);
+  sendNetEvent({ k: 'log', text, tone });
+}
+
+
+// ============================================================================
+// СЕТЕВАЯ СИНХРОНИЗАЦИЯ (ХОСТ -> ГОСТИ, ГОСТИ -> ХОСТ)
+// ============================================================================
+function serializeEntity(e) {
+  return {
+    id: e.id,
+    p: e.isPlayer ? 1 : 0,
+    n: e.name,
+    pal: e.palette || e.archetype || 'guard',
+    arch: e.archetype || '',
+    hc: e.heroClass || '',
+    wk: e.weaponKind || '',
+    boss: e.isBoss ? 1 : 0,
+    bp: e.bossPhase || 1,
+    cb: e.crossbowLoaded ? 1 : 0,
+    np: e.necroPhase || 1,
+    shHp: Math.round((e.necroShieldHp || 0) * 10) / 10,
+    shMax: e.necroShieldMax || 0,
+    shT: Math.round((e.necroShieldTimer || 0) * 10) / 10,
+    shInv: e.necroShieldInvuln ? 1 : 0,
+    nh: e.necroHitsLeft || 0,
+    ga: e.golemAirborne ? 1 : 0,
+    nau: Math.round((e.nauseaTimer || 0) * 100) / 100,
+    inv: Math.round((e.invertTimer || 0) * 100) / 100,
+    dis: Math.round((e.disorientTimer || 0) * 100) / 100,
+    fls: Math.round((e.flashBlindTimer || 0) * 100) / 100,
+    bfl: Math.round((e.blackFlashTimer || 0) * 100) / 100,
+    ap: (e.armorPierceTimer || 0) > 0 ? 1 : 0,
+    cSt: e.colossusStage || 1,
+    cSh: Math.round((e.colossusShieldTimer || 0) * 100) / 100,
+    cDd: e.colossusDodgeDir || 1,
+    cDs: e.colossusDualSwords ? 1 : 0,
+    cIn: e.colossusIntangible ? 1 : 0,
+    cbL: e.crossbowLeftLoaded ? 1 : 0,
+    cbR: e.crossbowRightLoaded ? 1 : 0,
+    chg: Math.round((e.chargeTimer || 0) * 100) / 100,
+    sUlt: e.samuraiUltActive ? 1 : 0,
+    sStT: Math.round((e.samuraiStanceTimer || 0) * 10) / 10,
+    sSt: e.samuraiStacks || 0,
+    wSlw: (e.woundSlowTimer || 0) > 0 ? 1 : 0,
+    pPh: e.paladinPhase || 1,
+    pSh: Math.round((e.paladinShieldHp || 0) * 10) / 10,
+    pShM: e.paladinShieldMax || 0,
+    pHs: e.paladinHasShield ? 1 : 0,
+    pGi: e.paladinGiantActive ? 1 : 0,
+    arm: e.armor || 0,
+    enr: e.enraged ? 1 : 0,
+    cr: (e.counterReadyTimer || 0) > 0 ? 1 : 0,
+    brn: (e.burnTimer || 0) > 0 ? 1 : 0,
+    bld: (e.bleedTimer || 0) > 0 ? 1 : 0,
+    slw: (e.slowTimer || 0) > 0 ? 1 : 0,
+    x: Math.round(e.x * 10) / 10,
+    y: Math.round(e.y * 10) / 10,
+    vx: Math.round(e.vx),
+    vy: Math.round(e.vy),
+    a: Math.round(e.angle * 1000) / 1000,
+    r: e.radius,
+    hp: Math.round(e.hp * 10) / 10,
+    mhp: e.maxHp,
+    st: Math.round(e.stamina * 10) / 10,
+    mst: e.maxStamina,
+    ex: Math.round(e.exhaustedTimer * 100) / 100,
+    s: e.state,
+    stT: Math.round(e.stateTimer * 1000) / 1000,
+    stD: Math.round(e.stateDuration * 1000) / 1000,
+    blk: e.blocking ? 1 : 0,
+    bst: Math.round((e.blockStartTime || 0) * 100) / 100,
+    sd: e.swingDir,
+    at: e.attackType || 'slash',
+    ar: e.attackReach,
+    aa: e.attackArc,
+    ao: Math.round(e.attackOriginAngle * 1000) / 1000,
+    pot: e.potions || 0,
+    skCd: Math.round((e.skillCooldown || 0) * 10) / 10,
+    rCd: Math.round((e.rmbCooldown || 0) * 10) / 10,
+    hf: Math.round(e.hurtFlash * 100) / 100,
+    sp: Math.round(e.stepPhase * 100) / 100,
+    aiM: e.aiMode || '',
+    aiL: e.aiLabel || '',
+    aiT: e.aiLabelTone || '',
+    dd: e.desiredDist || 128,
+    g: e.isPlayer ? e.gold || 0 : undefined,
+    upg: e.isPlayer && e.upgrades ? e.upgrades : undefined,
+    ms: e.isPlayer && e.matchStats ? e.matchStats : undefined,
+    bls: e.isPlayer && Array.isArray(e.blessings) ? e.blessings : undefined,
+    mpot: e.isPlayer ? e.maxPotions || 5 : undefined,
+    swu: e.isPlayer && e.secondWindUsedThisRoom ? 1 : 0,
+    pst: e.isPlayer && (e.predatorStepTimer || 0) > 0 ? 1 : 0
+  };
+}
+
+function serializeProjectile(pr) {
+  return {
+    id: pr.id,
+    k: pr.kind,
+    x: Math.round(pr.x * 10) / 10,
+    y: Math.round(pr.y * 10) / 10,
+    vx: Math.round(pr.vx),
+    vy: Math.round(pr.vy),
+    a: Math.round(pr.angle * 1000) / 1000,
+    r: pr.radius
+  };
+}
+
+function sendSnapshot() {
+  if (!net.isHost()) return;
+  net.send({
+    t: 'snap',
+    m: gameMode,
+    map: currentMapId,
+    door: doorOpen ? 1 : 0,
+    diff: selectedDifficulty,
+    gt: Math.round(gameTime * 100) / 100,
+    w: waveNumber,
+    sc: pvpScore,
+    go: gameOver ? 1 : 0,
+    pl: players.map(serializeEntity),
+    en: enemies.map(serializeEntity),
+    pr: projectiles.map(serializeProjectile),
+    fz: fireZones.map((z) => ({
+      id: z.id,
+      x: Math.round(z.x),
+      y: Math.round(z.y),
+      r: z.radius,
+      l: Math.round(z.life * 100) / 100,
+      ml: z.maxLife
+    })),
+    gw: groundWaves.map((w) => ({
+      id: w.id,
+      x: Math.round(w.x),
+      y: Math.round(w.y),
+      sx: Math.round(w.startX),
+      sy: Math.round(w.startY),
+      a: Math.round(w.angle * 1000) / 1000,
+      w: w.width,
+      th: w.theme || 'flame',
+      sd: w.seed || 0
+    })),
+    mw: magmaWalls.map((m) => ({
+      id: m.id,
+      x: Math.round(m.x),
+      y: Math.round(m.y),
+      a: Math.round(m.angle * 1000) / 1000,
+      r: m.radius,
+      ha: m.halfArc,
+      t: m.thickness,
+      l: Math.round(m.life * 100) / 100,
+      ml: m.maxLife
+    })),
+    cl: archerClones.map((c) => ({
+      id: c.id,
+      o: c.ownerId,
+      x: Math.round(c.x),
+      y: Math.round(c.y),
+      a: Math.round(c.angle * 1000) / 1000,
+      r: c.radius,
+      l: Math.round(c.life * 100) / 100,
+      ml: c.maxLife
+    })),
+    er: necroEruptions.map((er) => ({
+      x: Math.round(er.x),
+      y: Math.round(er.y),
+      r: er.radius,
+      t: Math.round(er.timer * 100) / 100,
+      d: er.delay || 0.85
+    })),
+    gd: golemDrops.map((gd) => ({
+      x: Math.round(gd.x),
+      y: Math.round(gd.y),
+      r: gd.radius,
+      t: Math.round(gd.timer * 100) / 100,
+      d: gd.airTime || 1.4
+    })),
+    cs: necroCutscene
+      ? {
+          x: Math.round(necroCutscene.x),
+          y: Math.round(necroCutscene.y),
+          t: Math.round(necroCutscene.timer * 100) / 100,
+          d: necroCutscene.duration,
+          s: necroCutscene.sacSkeletons.map((sk) => ({
+            x: Math.round(sk.x),
+            y: Math.round(sk.y),
+            ang: Math.round((sk.angle || 0) * 100) / 100,
+            ap: sk.appeared ? 1 : 0,
+            a: sk.alive ? 1 : 0
+          }))
+        }
+      : null,
+    pBm: paladinBeams.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), r: b.radius, t: Math.round(b.timer * 100) / 100, d: b.delay })),
+    pSp: paladinSkySpears.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), r: s.radius, or: s.outerRadius || 178, t: Math.round(s.timer * 100) / 100, d: s.delay })),
+    pOb: paladinSpearObstacles.map((o) => ({ x: Math.round(o.x), y: Math.round(o.y), w: o.w, h: o.h, td: o.tiltDir })),
+    pDs: paladinDroppedShield ? { x: Math.round(paladinDroppedShield.x), y: Math.round(paladinDroppedShield.y), a: Math.round(paladinDroppedShield.angle * 100) / 100 } : null,
+    pRn: paladinRunes.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), r: r.radius, v: r.variant, at: Math.round((r.armTimer || 0) * 100) / 100 })),
+    pTs: paladinThrownSpear ? { o: paladinThrownSpear.ownerId, x: Math.round(paladinThrownSpear.x), y: Math.round(paladinThrownSpear.y), a: Math.round(paladinThrownSpear.angle * 100) / 100, ph: paladinThrownSpear.phase } : null,
+    pCs: paladinCutscene
+      ? {
+          x: Math.round(paladinCutscene.x),
+          y: Math.round(paladinCutscene.y),
+          t: Math.round(paladinCutscene.timer * 100) / 100,
+          d: paladinCutscene.duration,
+          b: paladinCutscene.bishops.map((bi) => ({ x: Math.round(bi.x), y: Math.round(bi.y), a: Math.round(bi.angle * 100) / 100, v: bi.visible ? 1 : 0, c: bi.chanting ? 1 : 0 }))
+        }
+      : null,
+    cTot: colossusTotems.map((t) => ({ id: t.id, x: Math.round(t.x), y: Math.round(t.y), hp: t.hp, mhp: t.maxHp })),
+    cTb: colossusTotemBlasts.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), r: b.radius, t: Math.round(b.timer * 100) / 100, d: b.delay })),
+    cSp: colossusSpikes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), r: s.radius, t: Math.round(s.timer * 100) / 100, d: s.delay })),
+    cFr: colossusFireRings.map((f) => ({ x: Math.round(f.x), y: Math.round(f.y), r: f.radius, l: Math.round(f.life * 100) / 100, ml: f.maxLife, th: f.theme || 'flame' })),
+    cBl: colossusBlasters.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), a: Math.round(b.angle * 1000) / 1000, t: Math.round(b.timer * 100) / 100, ct: b.chargeTime, ft: b.fireTime, w: b.width })),
+    cDb: colossusDarkBeams.map((d) => ({ x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, d: d.delay })),
+    cCs: colossusCutscene ? { k: colossusCutscene.kind, x: Math.round(colossusCutscene.x), y: Math.round(colossusCutscene.y), t: Math.round(colossusCutscene.timer * 100) / 100, d: colossusCutscene.duration, ix: Math.round(colossusCutscene.impX), iy: Math.round(colossusCutscene.impY), iv: colossusCutscene.impVisible ? 1 : 0 } : null,
+    shop: shopState && shopState.open ? shopState : null,
+    altar:
+      typeof altarState !== 'undefined' && altarState && altarState.open
+        ? {
+            open: true,
+            w: altarState.wave,
+            t: Math.ceil(altarState.timeLeft || 0),
+            mt: altarState.maxTime || 30,
+            off: altarState.offersByPlayer,
+            ch: altarState.chosenByPlayer
+          }
+        : null
+  });
+}
+
+function applySnapshot(msg) {
+  gameMode = msg.m;
+  if (msg.map && msg.map !== currentMapId) {
+    applyArenaMap(msg.map);
+    renderStaticArena();
+    roomTransitionAlpha = 0.8;
+  }
+  doorOpen = !!msg.door;
+  if (msg.diff && window.EnemyCatalog.DIFFICULTIES[msg.diff]) {
+    selectedDifficulty = msg.diff;
+  }
+  gameTime = msg.gt;
+  waveNumber = msg.w || 1;
+  if (
+    gameMode === 'coop' &&
+    !devTaintedRun &&
+    window.ProgressStore &&
+    waveNumber > lastRecordedWaveInRun
+  ) {
+    window.ProgressStore.recordWaveReached(getLocalHeroIdForProgress(), waveNumber);
+    lastRecordedWaveInRun = waveNumber;
+  }
+  if (msg.sc) pvpScore = msg.sc;
+  gameOver = !!msg.go;
+  shopState = msg.shop || { open: false, wave: 0, offers: [] };
+
+  players = reconcileList(players, msg.pl, true);
+  enemies = reconcileList(enemies, msg.en, false);
+
+  if (typeof altarState !== 'undefined') {
+    if (msg.altar && msg.altar.open) {
+      altarState = {
+        open: true,
+        wave: msg.altar.w || waveNumber,
+        timeLeft: typeof msg.altar.t === 'number' ? msg.altar.t : 30,
+        maxTime: msg.altar.mt || 30,
+        offersByPlayer: msg.altar.off || {},
+        chosenByPlayer: msg.altar.ch || {}
+      };
+      if (typeof syncAltarModalUi === 'function') syncAltarModalUi();
+    } else if (altarState.open) {
+      if (typeof resetAltarState === 'function') resetAltarState();
+    }
+  }
+
+  const incomingPr = Array.isArray(msg.pr) ? msg.pr : [];
+  const prById = new Map(projectiles.map((p) => [p.id, p]));
+  projectiles = incomingPr.map((s) => {
+    let pr = prById.get(s.id);
+    if (!pr) {
+      pr = {
+        id: s.id,
+        kind: s.k,
+        x: s.x,
+        y: s.y,
+        targetX: s.x,
+        targetY: s.y,
+        vx: s.vx,
+        vy: s.vy,
+        angle: s.a,
+        radius: s.r
+      };
+    } else {
+      pr.targetX = s.x;
+      pr.targetY = s.y;
+      pr.vx = s.vx;
+      pr.vy = s.vy;
+      pr.angle = s.a;
+      pr.radius = s.r;
+    }
+    return pr;
+  });
+
+  const incomingFz = Array.isArray(msg.fz) ? msg.fz : [];
+  fireZones = incomingFz.map((z) => ({
+    id: z.id,
+    x: z.x,
+    y: z.y,
+    radius: z.r,
+    life: z.l,
+    maxLife: z.ml
+  }));
+
+  const incomingGw = Array.isArray(msg.gw) ? msg.gw : [];
+  groundWaves = incomingGw.map((w) => ({
+    id: w.id,
+    x: w.x,
+    y: w.y,
+    startX: w.sx,
+    startY: w.sy,
+    angle: w.a,
+    width: w.w,
+    theme: w.th || 'flame',
+    seed: w.sd || 0
+  }));
+
+  const incomingMw = Array.isArray(msg.mw) ? msg.mw : [];
+  magmaWalls = incomingMw.map((m) => ({
+    id: m.id,
+    x: m.x,
+    y: m.y,
+    angle: m.a,
+    radius: m.r,
+    halfArc: m.ha,
+    thickness: m.t,
+    life: m.l,
+    maxLife: m.ml
+  }));
+
+  const incomingCl = Array.isArray(msg.cl) ? msg.cl : [];
+  archerClones = incomingCl.map((c) => ({
+    id: c.id,
+    ownerId: c.o,
+    x: c.x,
+    y: c.y,
+    angle: c.a,
+    radius: c.r,
+    life: c.l,
+    maxLife: c.ml,
+    hp: 45
+  }));
+
+  const incomingEr = Array.isArray(msg.er) ? msg.er : [];
+  necroEruptions = incomingEr.map((er) => ({
+    x: er.x,
+    y: er.y,
+    radius: er.r,
+    timer: er.t,
+    delay: er.d || 0.85
+  }));
+
+  const incomingGd = Array.isArray(msg.gd) ? msg.gd : [];
+  golemDrops = incomingGd.map((gd) => ({
+    x: gd.x,
+    y: gd.y,
+    radius: gd.r,
+    timer: gd.t,
+    airTime: gd.d || 1.4
+  }));
+
+  necroCutscene = msg.cs
+    ? {
+        x: msg.cs.x,
+        y: msg.cs.y,
+        timer: msg.cs.t,
+        duration: msg.cs.d,
+        sacSkeletons: (msg.cs.s || []).map((sk) => ({
+          x: sk.x,
+          y: sk.y,
+          angle: sk.ang || 0,
+          appeared: sk.ap !== undefined ? !!sk.ap : true,
+          alive: !!sk.a
+        }))
+      }
+    : null;
+
+  paladinBeams = (Array.isArray(msg.pBm) ? msg.pBm : []).map((b) => ({ x: b.x, y: b.y, radius: b.r, timer: b.t, delay: b.d || 0.92 }));
+  paladinSkySpears = (Array.isArray(msg.pSp) ? msg.pSp : []).map((s) => ({ x: s.x, y: s.y, radius: s.r, outerRadius: s.or || 178, timer: s.t, delay: s.d || 3.15 }));
+  paladinSpearObstacles = (Array.isArray(msg.pOb) ? msg.pOb : []).map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, tiltDir: o.td || 1 }));
+  paladinDroppedShield = msg.pDs ? { x: msg.pDs.x, y: msg.pDs.y, angle: msg.pDs.a } : null;
+  paladinRunes = (Array.isArray(msg.pRn) ? msg.pRn : []).map((r) => ({ x: r.x, y: r.y, radius: r.r, variant: r.v || 0, armTimer: r.at || 0 }));
+  paladinThrownSpear = msg.pTs ? { ownerId: msg.pTs.o, x: msg.pTs.x, y: msg.pTs.y, angle: msg.pTs.a, phase: msg.pTs.ph } : null;
+  paladinCutscene = msg.pCs
+    ? {
+        x: msg.pCs.x,
+        y: msg.pCs.y,
+        timer: msg.pCs.t,
+        duration: msg.pCs.d,
+        bishops: (msg.pCs.b || []).map((bi) => ({ x: bi.x, y: bi.y, angle: bi.a, visible: !!bi.v, chanting: !!bi.c }))
+      }
+    : null;
+
+  colossusTotems = (Array.isArray(msg.cTot) ? msg.cTot : []).map((t) => ({ id: t.id, x: t.x, y: t.y, hp: t.hp, maxHp: t.mhp, radius: 19, hurtFlash: 0 }));
+  colossusTotemBlasts = (Array.isArray(msg.cTb) ? msg.cTb : []).map((b) => ({ x: b.x, y: b.y, radius: b.r, timer: b.t, delay: b.d || 0.38 }));
+  colossusSpikes = (Array.isArray(msg.cSp) ? msg.cSp : []).map((s) => ({ x: s.x, y: s.y, radius: s.r, timer: s.t, delay: s.d || 0.95 }));
+  colossusFireRings = (Array.isArray(msg.cFr) ? msg.cFr : []).map((f) => ({ x: f.x, y: f.y, radius: f.r, life: f.l, maxLife: f.ml || 3.0, theme: f.th || 'flame' }));
+  colossusBlasters = (Array.isArray(msg.cBl) ? msg.cBl : []).map((b) => ({ x: b.x, y: b.y, angle: b.a, timer: b.t, chargeTime: b.ct || 0.9, fireTime: b.ft || 0.46, width: b.w || 46 }));
+  colossusDarkBeams = (Array.isArray(msg.cDb) ? msg.cDb : []).map((d) => ({ x: d.x, y: d.y, radius: d.r, timer: d.t, delay: d.d || 0.88 }));
+  colossusCutscene = msg.cCs ? { kind: msg.cCs.k, x: msg.cCs.x, y: msg.cCs.y, timer: msg.cCs.t, duration: msg.cCs.d, impX: msg.cCs.ix, impY: msg.cCs.iy, impVisible: !!msg.cCs.iv } : null;
+}
+
+function reconcileList(currentList, incoming, isPlayerList) {
+  const byId = new Map(currentList.map((e) => [e.id, e]));
+  return incoming.map((s) => {
+    let e = byId.get(s.id);
+    if (!e) {
+      e = isPlayerList
+        ? createPlayer(s.id, s.x, s.y, s.a, s.pal, s.hc || 'knight')
+        : createEnemy(s.id, s.x, s.y, s.arch || s.pal, 1.0);
+    }
+    e.name = s.n;
+    e.palette = s.pal;
+    e.enraged = !!s.enr;
+    e.burnTimer = s.brn ? 0.5 : 0;
+    e.bleedTimer = s.bld ? 0.5 : 0;
+    e.slowTimer = s.slw ? 0.5 : 0;
+    e.armorPierceTimer = s.ap ? 0.5 : 0;
+    e.chargeTimer = s.chg || 0;
+    e.samuraiUltActive = !!s.sUlt;
+    e.samuraiStanceTimer = s.sStT || 0;
+    e.samuraiStacks = s.sSt || 0;
+    e.woundSlowTimer = s.wSlw ? 0.5 : 0;
+    if (isPlayerList) {
+      e.heroClass = s.hc || e.heroClass || 'knight';
+      e.weaponKind = s.wk || window.HeroCatalog.getHero(e.heroClass).weaponKind;
+      e.counterReadyTimer = s.cr ? 0.5 : 0;
+      e.nauseaTimer = s.nau || 0;
+      e.invertTimer = s.inv || 0;
+      e.disorientTimer = s.dis || 0;
+      e.flashBlindTimer = s.fls || 0;
+      e.blackFlashTimer = s.bfl || 0;
+    } else {
+      e.archetype = s.arch || s.pal || 'guard';
+      e.weaponKind = s.wk || window.EnemyCatalog.getArchetype(e.archetype).weaponKind;
+      e.isBoss = !!s.boss;
+      e.bossPhase = s.bp || 1;
+      e.crossbowLoaded = !!s.cb;
+      e.colossusStage = s.cSt || 1;
+      e.colossusShieldTimer = s.cSh || 0;
+      e.colossusDodgeDir = s.cDd || 1;
+      e.colossusDualSwords = !!s.cDs;
+      e.colossusIntangible = !!s.cIn;
+      e.crossbowLeftLoaded = !!s.cbL;
+      e.crossbowRightLoaded = !!s.cbR;
+      e.necroPhase = s.np || 1;
+      e.necroShieldHp = s.shHp || 0;
+      e.necroShieldMax = s.shMax || 0;
+      e.necroShieldTimer = s.shT || 0;
+      e.necroShieldInvuln = !!s.shInv;
+      e.necroHitsLeft = s.nh || 0;
+      e.golemAirborne = !!s.ga;
+      e.paladinPhase = s.pPh || 1;
+      e.paladinShieldHp = s.pSh || 0;
+      e.paladinShieldMax = s.pShM || 0;
+      e.paladinHasShield = !!s.pHs;
+      e.paladinGiantActive = !!s.pGi;
+      e.armor = s.arm || 0;
+    }
+    e.targetX = s.x;
+    e.targetY = s.y;
+    e.targetAngle = s.a;
+    if (dist(e.x, e.y, s.x, s.y) > 160) {
+      e.x = s.x;
+      e.y = s.y;
+      e.angle = s.a;
+    }
+    e.vx = s.vx;
+    e.vy = s.vy;
+    e.radius = s.r;
+    e.hp = s.hp;
+    e.maxHp = s.mhp;
+    e.stamina = s.st;
+    e.maxStamina = s.mst;
+    e.exhaustedTimer = s.ex;
+    e.state = s.s;
+    e.stateTimer = s.stT;
+    e.stateDuration = s.stD;
+    e.blocking = !!s.blk;
+    e.blockStartTime = s.bst;
+    e.swingDir = s.sd;
+    e.attackType = s.at;
+    e.attackReach = s.ar;
+    e.attackArc = s.aa;
+    e.attackOriginAngle = s.ao;
+    e.potions = s.pot;
+    e.skillCooldown = s.skCd || 0;
+    e.rmbCooldown = s.rCd || 0;
+    e.hurtFlash = s.hf;
+    e.stepPhase = s.sp;
+    e.aiMode = s.aiM;
+    e.aiLabel = s.aiL;
+    e.aiLabelTone = s.aiT;
+    e.desiredDist = s.dd;
+    if (isPlayerList) {
+      if (typeof s.g === 'number') e.gold = s.g;
+      if (s.upg) e.upgrades = s.upg;
+      if (s.ms) e.matchStats = s.ms;
+      if (Array.isArray(s.bls)) e.blessings = s.bls.slice();
+      if (typeof s.mpot === 'number') e.maxPotions = s.mpot;
+      e.secondWindUsedThisRoom = !!s.swu;
+      e.predatorStepTimer = s.pst ? 0.5 : 0;
+    }
+    return e;
+  });
+}
+
+function interpolateGuestEntities(dt) {
+  const posRate = clamp(dt * 20, 0, 1);
+  const angRate = clamp(dt * 22, 0, 1);
+  const myId = getMyPlayerId();
+
+  for (const e of [...players, ...enemies]) {
+    e.x = lerp(e.x, e.targetX, posRate);
+    e.y = lerp(e.y, e.targetY, posRate);
+    if (e.id === myId && (e.state === 'idle' || e.state === 'drinking')) {
+      e.angle = lerpAngle(e.angle, localInput.aim, clamp(dt * 28, 0, 1));
+    } else {
+      e.angle = lerpAngle(e.angle, e.targetAngle, angRate);
+    }
+    if (e.state === 'dodge' && Math.random() < 0.45) {
+      ghosts.push({
+        x: e.x,
+        y: e.y,
+        angle: e.angle,
+        life: 0.14,
+        maxLife: 0.14,
+        color:
+          e.palette === 'crimson'
+            ? 'rgba(205, 130, 120, 0.26)'
+            : e.palette === 'emerald'
+              ? 'rgba(120, 205, 155, 0.26)'
+              : 'rgba(170, 182, 196, 0.26)'
+      });
+    }
+  }
+
+  for (const pr of projectiles) {
+    pr.x = lerp(pr.x + pr.vx * dt, pr.targetX, clamp(dt * 18, 0, 1));
+    pr.y = lerp(pr.y + pr.vy * dt, pr.targetY, clamp(dt * 18, 0, 1));
+    if (pr.kind === 'fireball' && Math.random() < 0.5) {
+      particles.push({
+        x: pr.x,
+        y: pr.y,
+        vx: (Math.random() - 0.5) * 30,
+        vy: (Math.random() - 0.5) * 30,
+        life: 0.2,
+        maxLife: 0.2,
+        color: Math.random() < 0.5 ? '#ff5924' : '#ffba49',
+        size: 3
+      });
+    }
+  }
+}
+
+function handleNetworkEvent(ev) {
+  switch (ev.k) {
+    case 'sfx':
+      sfx.playByName(ev.name);
+      break;
+    case 'shake':
+      shakeIntensity = Math.max(shakeIntensity, ev.intensity);
+      shakeTime = Math.max(shakeTime, ev.duration);
+      break;
+    case 'hitstop':
+      hitstopTimer = Math.max(hitstopTimer, ev.dur);
+      break;
+    case 'slash':
+      slashTrails.push({
+        x: ev.x,
+        y: ev.y,
+        angle: ev.angle,
+        arc: ev.arc,
+        dir: ev.dir,
+        reach: ev.reach,
+        color: ev.color,
+        life: ev.life,
+        maxLife: ev.life
+      });
+      break;
+    case 'fireRing':
+      fireRings.push({
+        x: ev.x,
+        y: ev.y,
+        maxRadius: ev.maxRadius,
+        life: ev.life,
+        maxLife: ev.life,
+        theme: ev.theme || 'flame'
+      });
+      break;
+    case 'sparks':
+      spawnSparksLocal(ev.x, ev.y, ev.angle, ev.color, ev.count, ev.speed);
+      break;
+    case 'particles':
+      spawnParticlesLocal(ev.x, ev.y, ev.color, ev.count, ev.speedMin, ev.speedMax, ev.lifeMin, ev.lifeMax, ev.size);
+      break;
+    case 'blood':
+      stampBloodDecal(ev.x, ev.y, ev.angle, ev.heavy);
+      break;
+    case 'groundCrack':
+      stampGroundCrack(ev.x1, ev.y1, ev.x2, ev.y2, ev.width, ev.seed || 0);
+      break;
+    case 'wallCrack':
+      stampWallCrack(ev.x, ev.y, ev.angle);
+      break;
+    case 'craterCircle':
+      stampCraterCircle(ev.x, ev.y, ev.radius);
+      break;
+    case 'impactCrater':
+      stampImpactCrater(ev.x, ev.y, ev.radius, ev.style || 'stone', ev.seed || 0);
+      break;
+    case 'debris':
+      spawnDebrisLocal(ev.x, ev.y, ev.count || 10, ev.color || '#6e645b', ev.speedMin || 85, ev.speedMax || 260, ev.size || 4.5);
+      break;
+    case 'hitCin':
+      triggerHitCinematicLocal(ev.x, ev.y, ev.dur || 0.5);
+      break;
+    case 'destroyPillar':
+      destroyObstaclePillarLocal(ev.x, ev.y, ev.w, ev.h);
+      break;
+    case 'text':
+      addFloatingTextLocal(ev.x, ev.y, ev.text, ev.color, ev.scale);
+      break;
+    case 'log':
+      addLogLocal(ev.text, ev.tone);
+      break;
+    case 'reset':
+      if (endOverlayTimer) {
+        clearTimeout(endOverlayTimer);
+        endOverlayTimer = null;
+      }
+      gameMode = ev.mode;
+      if (ev.mapId) applyArenaMap(ev.mapId);
+      if (ev.diff && window.EnemyCatalog.DIFFICULTIES[ev.diff]) selectedDifficulty = ev.diff;
+      if (ev.pvpScore) pvpScore = ev.pvpScore;
+      runRecorded = false;
+      chapterVictoryRecorded = false;
+      lastRecordedWaveInRun = 0;
+      devTaintedRun = !!ev.tainted;
+      if (ev.mode === 'coop' && !devTaintedRun && window.ProgressStore) {
+        const heroId = getLocalHeroIdForProgress();
+        window.ProgressStore.recordRunStart(heroId, selectedDifficulty);
+        window.ProgressStore.recordWaveReached(heroId, 1);
+        lastRecordedWaveInRun = 1;
+      }
+      renderStaticArena();
+      particles.length = 0;
+      floatingTexts.length = 0;
+      ghosts.length = 0;
+      slashTrails.length = 0;
+      fireRings.length = 0;
+      projectiles.length = 0;
+      fireZones.length = 0;
+      groundWaves.length = 0;
+      magmaWalls.length = 0;
+      archerClones.length = 0;
+      necroEruptions.length = 0;
+      golemDrops.length = 0;
+      necroCutscene = null;
+      clearPaladinState();
+      if (typeof resetAltarState === 'function') resetAltarState();
+      ui.combatLog.innerHTML = '';
+      ui.overlay.classList.add('hidden');
+      ui.overlayTitle.classList.remove('victory');
+      closeNetModal(true);
+      syncLobbyUi();
+      break;
+    case 'dev_taint':
+      devTaintedRun = true;
+      break;
+    case 'kill':
+      if (gameMode === 'coop' && !devTaintedRun && !ev.tainted && window.ProgressStore) {
+        window.ProgressStore.recordKill(ev.arch);
+      }
+      break;
+    case 'pve_victory':
+      if (gameMode === 'coop' && !chapterVictoryRecorded) {
+        chapterVictoryRecorded = true;
+        if (!devTaintedRun && !ev.tainted && window.ProgressStore) {
+          window.ProgressStore.recordPveVictory(
+            getLocalHeroIdForProgress(),
+            ev.difficulty || selectedDifficulty,
+            ev.durationSec
+          );
+        }
+      }
+      break;
+    case 'end':
+      scheduleEndOverlay(ev.payload);
+      break;
+    default:
+      break;
+  }
+}
+
+function sendGuestInput(force = false) {
+  if (!net.isGuest()) return;
+  if (!force && inputSendAccum < 0.025) return;
+  inputSendAccum = 0;
+  net.send({
+    t: 'in',
+    ix: localInput.ix,
+    iy: localInput.iy,
+    aim: Math.round(localInput.aim * 1000) / 1000,
+    blk: localInput.block ? 1 : 0,
+    atk: localInput.atkSeq,
+    alt: localInput.altSeq,
+    sk: localInput.skillSeq,
+    ddg: localInput.dodgeSeq,
+    pot: localInput.potSeq
+  });
+}
+
+// Привязка обработчиков NetManager
+net.onStatus = (text, tone) => {
+  ui.netStatusBar.textContent = text;
+  ui.netStatusBar.className = `net-status ${tone || 'info'}`;
+  syncLobbyUi();
+};
+
+net.onPing = (rtt) => {
+  ui.connectedPing.textContent = rtt == null ? 'PING: —' : `PING: ${rtt} мс`;
+  syncLobbyUi();
+};
+
+net.onConnected = (role) => {
+  pvpScore = { p1: 0, p2: 0, p3: 0 };
+  hasStartedGame = true;
+  closeMainMenu();
+  syncLobbyUi();
+  if (role === 'host') {
+    const startMode = selectedLobbyMode === 'solo' ? 'pvp' : selectedLobbyMode;
+    selectedLobbyMode = startMode;
+    closeNetModal(true);
+    resetGame(startMode);
+    emitLog(`Друг подключился! Режим: ${startMode === 'pvp' ? 'PvP Арена' : 'Кооператив'}.`, 'gold');
+  } else {
+    closeNetModal(true);
+    net.send({ t: 'hero', hid: playerHeroChoices.p1 });
+    addLogLocal('Подключено к хосту! Ожидаем старт боя...', 'gold');
+  }
+};
+
+net.onGuestJoined = (guestId) => {
+  syncLobbyUi();
+  if (!net.isHost()) return;
+  // Если второй друг зашёл (p3), добавляем его на арену или перезапускаем раунд
+  if (players.some((p) => p.id === guestId)) return;
+
+  remoteInputs[guestId] = makeEmptyInput(PI);
+  const spawnPos =
+    gameMode === 'coop'
+      ? { x: TILE * 4.6, y: CANVAS_H * 0.72, a: 0 }
+      : { x: CANVAS_W * 0.5, y: TILE * 3.0, a: PI * 0.5 };
+  const newPlayer = createPlayer(guestId, spawnPos.x, spawnPos.y, spawnPos.a);
+  players.push(newPlayer);
+
+  // В кооперативе усиливаем живых врагов при входе третьего союзника
+  if (gameMode === 'coop') {
+    for (const e of enemies) {
+      if (e.state !== 'dead') {
+        e.maxHp = Math.round(e.maxHp * 1.3);
+        e.hp = Math.round(e.hp * 1.3);
+      }
+    }
+  }
+
+  emitLog(`${newPlayer.name} вступил на арену! Игроков: ${players.length}/3`, 'gold');
+  sendSnapshot();
+};
+
+net.onGuestLeft = (guestId) => {
+  syncLobbyUi();
+  if (!net.isHost()) return;
+  const idx = players.findIndex((p) => p.id === guestId);
+  if (idx !== -1) {
+    const leftName = players[idx].name;
+    players.splice(idx, 1);
+    emitLog(`${leftName} покинул арену.`, 'blood');
+    if (typeof altarState !== 'undefined' && altarState.open) {
+      delete altarState.offersByPlayer[guestId];
+      delete altarState.chosenByPlayer[guestId];
+      if (typeof checkAltarCompletionOnHost === 'function') checkAltarCompletionOnHost();
+    }
+    sendSnapshot();
+  }
+};
+
+net.onDisconnected = (reason) => {
+  syncLobbyUi();
+  addLogLocal(reason || 'Сетевая сессия завершена. Возврат в одиночный режим.', 'blood');
+  resetGame('solo');
+};
+
+net.onMessage = (msg, fromPlayerId) => {
+  if (msg.t === 'in' && net.isHost()) {
+    const pid = fromPlayerId || 'p2';
+    if (!remoteInputs[pid]) remoteInputs[pid] = makeEmptyInput(PI);
+    remoteInputs[pid] = {
+      ix: clamp(Number(msg.ix) || 0, -1, 1),
+      iy: clamp(Number(msg.iy) || 0, -1, 1),
+      aim: Number(msg.aim) || 0,
+      block: !!msg.blk,
+      atkSeq: Number(msg.atk) || 0,
+      altSeq: Number(msg.alt) || 0,
+      skillSeq: Number(msg.sk) || 0,
+      dodgeSeq: Number(msg.ddg) || 0,
+      potSeq: Number(msg.pot) || 0
+    };
+  } else if (msg.t === 'hero' && net.isHost()) {
+    const pid = fromPlayerId || 'p2';
+    if (msg.hid && window.HeroCatalog.HERO_CLASSES[msg.hid]) {
+      playerHeroChoices[pid] = msg.hid;
+    }
+  } else if (msg.t === 'snap' && net.isGuest()) {
+    applySnapshot(msg);
+  } else if (msg.t === 'ev' && net.isGuest()) {
+    handleNetworkEvent(msg.ev);
+  } else if (msg.t === 'rematch' && net.isHost()) {
+    emitLog('Гость запустил реванш!', 'gold');
+    resetGame(gameMode);
+  } else if (msg.t === 'altar_pick' && net.isHost()) {
+    const pid = fromPlayerId || 'p2';
+    if (typeof handleAltarPickOnHost === 'function') {
+      handleAltarPickOnHost(pid, msg.bid);
+    }
+  }
+};
+
+

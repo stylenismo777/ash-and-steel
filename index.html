@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ПЕПЕЛ И СТАЛЬ — Тактическая RPG (PvP / Кооп до 3 игроков)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="arena-canvas" width="1152" height="720"></canvas>
+
+    <!-- Верхний HUD: враг/соперники, статус сети и утилиты -->
+    <header id="top-hud">
+      <div id="enemy-panel">
+        <div class="enemy-header">
+          <span id="enemy-name">ОПАЛЬНЫЙ СТРАЖ</span>
+          <div class="header-badges">
+            <span id="match-badge" class="intent-badge hidden">СЧЁТ 0 : 0</span>
+            <span id="enemy-intent" class="intent-badge">ВЫЖИДАЕТ</span>
+          </div>
+        </div>
+        <div class="bar-track enemy-hp-track">
+          <div id="enemy-hp-trail" class="bar-trail"></div>
+          <div id="enemy-hp-fill" class="bar-fill enemy-hp-fill"></div>
+        </div>
+        <div id="enemy-shield-wrap" class="enemy-shield-wrap hidden">
+          <div class="bar-track enemy-shield-track">
+            <div id="enemy-shield-fill" class="bar-fill enemy-shield-fill"></div>
+          </div>
+          <span id="enemy-shield-text" class="enemy-shield-text">ЩИТ: 50 / 50</span>
+        </div>
+        <div class="bar-track enemy-stamina-track">
+          <div id="enemy-stamina-fill" class="bar-fill enemy-stamina-fill"></div>
+        </div>
+
+        <!-- Список мини-полосок союзников / дополнительных соперников -->
+        <div id="allies-list" class="allies-list hidden"></div>
+      </div>
+
+      <div id="top-controls">
+        <button id="btn-menu" class="icon-btn" title="Меню (Esc)">
+          <span id="net-dot" class="status-dot offline hidden"></span>
+          <span>Меню</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Боевой лог -->
+    <div id="combat-log" aria-live="polite"></div>
+
+    <!-- Компактная панель Тренировочной арены (Полигон) -->
+    <aside id="training-panel" class="training-panel hidden" aria-label="Панель тренировочной арены">
+      <div class="training-head">
+        <span class="training-title">ПОЛИГОН</span>
+        <button id="btn-training-menu" class="training-mini-btn" title="Выйти в главное меню">В меню</button>
+      </div>
+
+      <div class="training-stats">
+        <div class="training-stat-box">
+          <span>Последний</span>
+          <strong id="training-last-hit">0</strong>
+        </div>
+        <div class="training-stat-box">
+          <span>Серия</span>
+          <strong id="training-combo-dmg">0</strong>
+        </div>
+        <div class="training-stat-box">
+          <span>ДПС</span>
+          <strong id="training-dps">0</strong>
+        </div>
+      </div>
+
+      <div class="training-mode-row">
+        <button id="btn-training-passive" class="training-mode-btn active" title="Пассивный манекен в центре арены">Манекен</button>
+        <button id="btn-training-sparring" class="training-mode-btn" title="Активный страж для тренировки парирования и уворотов">Спарринг</button>
+      </div>
+
+      <button id="btn-training-reset" class="training-reset-btn" title="Восстановить ОЗ, выносливость, фляги и обнулить КД">Сброс КД и ОЗ</button>
+
+      <div class="training-heroes-label">Смена героя на лету</div>
+      <div id="training-hero-switcher" class="training-hero-switcher"></div>
+    </aside>
+
+    <!-- Нижний HUD: здоровье, выносливость, инвентарь на 3 слота -->
+    <footer id="bottom-hud">
+      <section id="vitals-panel">
+        <div id="blessings-bar" class="blessings-bar hidden" aria-label="Активные благословения"></div>
+        <div class="vital-row">
+          <div class="vital-label">
+            <span>ЗДОРОВЬЕ <em id="player-role-tag" class="role-tag"></em></span>
+            <span id="hp-text">100 / 100</span>
+          </div>
+          <div class="bar-track hp-track">
+            <div id="hp-trail" class="bar-trail"></div>
+            <div id="hp-fill" class="bar-fill hp-fill"></div>
+          </div>
+        </div>
+
+        <div class="vital-row">
+          <div class="vital-label">
+            <span>ВЫНОСЛИВОСТЬ <em id="exhausted-tag" class="hidden">ИСТОЩЁН</em></span>
+            <span id="stamina-text">100 / 100</span>
+          </div>
+          <div class="bar-track stamina-track">
+            <div id="stamina-trail" class="bar-trail"></div>
+            <div id="stamina-fill" class="bar-fill stamina-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="inventory-panel" aria-label="Инвентарь">
+        <button class="inv-slot active" id="slot-weapon" data-slot="1" title="Основная атака (ЛКМ)">
+          <span class="slot-key">1</span>
+          <svg class="slot-icon" id="slot-weapon-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M19.5 3.5 L20.5 4.5 L11.8 14.2 L14.2 16.6 L12.8 18 L10.2 15.4 L6.4 19.2 L7.2 20 L5.8 21.4 L2.6 18.2 L4 16.8 L4.8 17.6 L8.6 13.8 L6 11.2 L7.4 9.8 L9.8 12.2 L18.5 3.5 Z" />
+          </svg>
+          <span class="slot-name" id="slot-weapon-name">Меч</span>
+          <span class="slot-meta" id="slot-weapon-meta">28 ур.</span>
+        </button>
+
+        <button class="inv-slot" id="slot-shield" data-slot="2" title="Защита / Особый приём (ПКМ)">
+          <span class="slot-key">2</span>
+          <svg class="slot-icon" id="slot-shield-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M12 2.5 L19.5 5.6 V11.8 C19.5 16.6 16.3 20.1 12 21.8 C7.7 20.1 4.5 16.6 4.5 11.8 V5.6 Z M12 5.2 L7 7.3 V11.8 C7 15.2 9.2 17.8 12 19.1 C14.8 17.8 17 15.2 17 11.8 V7.3 Z" />
+          </svg>
+          <span class="slot-name" id="slot-shield-name">Щит</span>
+          <span class="slot-meta" id="slot-shield-meta">Блок</span>
+        </button>
+
+        <button class="inv-slot" id="slot-skill" data-slot="4" title="Особое умение героя (E)">
+          <span class="slot-key" id="slot-skill-key">E</span>
+          <svg class="slot-icon" id="slot-skill-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M14.5 3.5 L20.5 6.2 V11.6 C20.5 15.6 17.9 18.7 14.5 20.2 C11.1 18.7 8.5 15.6 8.5 11.6 V6.2 Z" />
+          </svg>
+          <span class="slot-name" id="slot-skill-name">Таран</span>
+          <span class="slot-meta" id="slot-skill-meta">Готово</span>
+        </button>
+
+        <button class="inv-slot" id="slot-potion" data-slot="3" title="Фляга крови: [3] или [Q] — восстанавливает 55 ОЗ (уязвимость во время глотка)">
+          <span class="slot-key">3</span>
+          <svg class="slot-icon potion-icon" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M13 4 H19 V7 H18 V11 L24 19 C25.5 21 24.5 27 19.5 27 H12.5 C7.5 27 6.5 21 8 19 L14 11 V7 H13 Z" />
+          </svg>
+          <span class="slot-name">Зелье</span>
+          <span class="slot-meta" id="potion-count">×2</span>
+        </button>
+      </section>
+
+      <aside id="controls-hint">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> шаг</div>
+        <div><kbd>ЛКМ</kbd> удар <span class="muted">(24 вын.)</span></div>
+        <div><kbd>ПКМ</kbd> блок / парирование</div>
+        <div><kbd>Пробел</kbd> уворот <span class="muted">(30 вын.)</span></div>
+        <div><kbd>3</kbd>/<kbd>Q</kbd> зелье • <kbd>N</kbd> сеть</div>
+      </aside>
+    </footer>
+
+    <!-- Оверлей смерти / победы -->
+    <div id="overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div id="overlay-subtitle" class="overlay-subtitle">ПОЕДИНОК ОКОНЧЕН</div>
+        <h1 id="overlay-title">ВЫ ПАЛИ</h1>
+        <p id="overlay-desc">Холодная сталь не прощает пустых замахов.</p>
+        <div id="overlay-stats" class="overlay-stats"></div>
+        <div class="overlay-actions">
+          <button id="overlay-btn" class="primary-btn">НОВЫЙ ЗАБЕГ</button>
+          <button id="overlay-change-hero-btn" class="secondary-btn">ВЫБРАТЬ ДРУГОГО ГЕРОЯ</button>
+          <button id="overlay-menu-btn" class="secondary-btn">ГЛАВНОЕ МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Главное меню -->
+    <div id="main-menu" class="overlay menu-overlay">
+      <div class="menu-card">
+        <div class="overlay-subtitle">ТАКТИЧЕСКАЯ ACTION-RPG • АРЕНА ВЫЖИВАНИЯ</div>
+        <h1 class="menu-title">ПЕПЕЛ И СТАЛЬ</h1>
+        <p class="menu-tagline">Холодный расчёт, стальной щит и цена каждой ошибки.</p>
+
+        <div class="menu-buttons">
+          <button id="btn-menu-play" class="primary-btn menu-btn-lg">ИГРАТЬ</button>
+          <button id="btn-menu-restart" class="secondary-btn menu-btn-lg hidden">НАЧАТЬ ЗАНОВО</button>
+          <button id="btn-menu-training" class="secondary-btn menu-btn-lg">ТРЕНИРОВКА</button>
+          <button id="btn-menu-coop" class="secondary-btn menu-btn-lg">КООПЕРАТИВ</button>
+          <button id="btn-menu-progress" class="secondary-btn menu-btn-lg">ПРОГРЕСС</button>
+          <button id="btn-menu-settings" class="secondary-btn menu-btn-lg">НАСТРОЙКИ</button>
+        </div>
+
+        <div class="menu-footer">
+          <span>Соло и кооператив до 3 игроков • 10 залов, Мини-Босс и Колосс</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модальное окно выбора героя -->
+    <div id="hero-select-modal" class="overlay hidden">
+      <div class="hero-card">
+        <div class="net-header">
+          <div>
+            <div class="overlay-subtitle">7 КЛАССОВ • ОСМОТРИТЕ ГЕРОЯ ПЕРЕД БОЕМ</div>
+            <h2>ВЫБОР ГЕРОЯ</h2>
+          </div>
+          <button id="btn-hero-back-x" class="icon-btn" title="Назад в меню (Esc)">✕</button>
+        </div>
+
+        <div class="hero-layout">
+          <!-- Список классов -->
+          <div id="hero-list" class="hero-list"></div>
+
+          <!-- Превью стоячей модельки с вращением на 360° -->
+          <div class="hero-preview-col">
+            <div class="hero-canvas-wrap">
+              <canvas id="hero-preview-canvas" width="280" height="300"></canvas>
+              <div class="preview-hint">Зажмите ЛКМ и тяните, чтобы крутить</div>
+            </div>
+            <div class="rotate-controls">
+              <button id="btn-rot-left" class="icon-btn" title="Повернуть влево">◀ Повернуть</button>
+              <button id="btn-rot-auto" class="icon-btn active" title="Автовращение">Авто: ВКЛ</button>
+              <button id="btn-rot-right" class="icon-btn" title="Повернуть вправо">Повернуть ▶</button>
+            </div>
+          </div>
+
+          <!-- Характеристики выбранного героя -->
+          <div class="hero-info-col">
+            <div id="hero-info-role" class="overlay-subtitle">МЕЧ И ЩИТ</div>
+            <h3 id="hero-info-name">РЫЦАРЬ ПЕПЛА</h3>
+            <p id="hero-info-desc" class="hero-desc"></p>
+
+            <div class="hero-bars">
+              <div class="hero-stat-row">
+                <span>Здоровье</span>
+                <div class="hero-stat-track"><div id="hs-hp" class="hero-stat-fill hp"></div></div>
+                <strong id="hs-hp-num">100</strong>
+              </div>
+              <div class="hero-stat-row">
+                <span>Выносл.</span>
+                <div class="hero-stat-track"><div id="hs-stam" class="hero-stat-fill stam"></div></div>
+                <strong id="hs-stam-num">100</strong>
+              </div>
+              <div class="hero-stat-row">
+                <span>Скорость</span>
+                <div class="hero-stat-track"><div id="hs-spd" class="hero-stat-fill spd"></div></div>
+                <strong id="hs-spd-num">186</strong>
+              </div>
+              <div class="hero-stat-row">
+                <span>Урон</span>
+                <div class="hero-stat-track"><div id="hs-dmg" class="hero-stat-fill dmg"></div></div>
+                <strong id="hs-dmg-num">28</strong>
+              </div>
+            </div>
+
+            <div class="hero-skills">
+              <div><kbd>ЛКМ</kbd> <span id="hero-lmb-desc"></span></div>
+              <div><kbd>ПКМ</kbd> <span id="hero-rmb-desc"></span></div>
+              <div><kbd>E</kbd> <span id="hero-skill-desc"></span></div>
+              <div><kbd>ПАС</kbd> <span id="hero-passive-desc"></span></div>
+            </div>
+            <button id="btn-hero-details" class="hero-details-trigger">
+              Подробнее о герое и умениях
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-footer hero-footer-3">
+          <button id="btn-hero-back" class="secondary-btn">НАЗАД В МЕНЮ</button>
+          <button id="btn-hero-training" class="secondary-btn hero-training-btn">ПОПРОБОВАТЬ НА ПОЛИГОНЕ</button>
+          <button id="btn-hero-confirm" class="primary-btn">ДАЛЕЕ: СЛОЖНОСТЬ ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Шаг 2: Выбор сложности (Этап I — Цитадель Пепла) -->
+    <div id="match-setup-modal" class="overlay hidden">
+      <div class="match-setup-card">
+        <div class="net-header">
+          <div>
+            <div class="overlay-subtitle">ЭТАП I: ЦИТАДЕЛЬ ПЕПЛА • <span id="setup-hero-badge">РЫЦАРЬ ПЕПЛА</span></div>
+            <h2>ВЫБОР СЛОЖНОСТИ</h2>
+          </div>
+          <button id="btn-setup-x" class="icon-btn" title="К выбору героя (Esc)">✕</button>
+        </div>
+
+        <div class="diff-select-bar">
+          <div class="section-title">СЛОЖНОСТЬ (НАВЕДИТЕ ДЛЯ ОПИСАНИЯ)</div>
+          <div class="diff-layout">
+            <div id="diff-select-list" class="diff-select-list"></div>
+            <div id="diff-info-box" class="diff-info-box"></div>
+          </div>
+        </div>
+
+        <div class="hero-footer">
+          <button id="btn-setup-back" class="secondary-btn">◀ К ВЫБОРУ ГЕРОЯ</button>
+          <button id="btn-setup-start" class="primary-btn">ВСТУПИТЬ В БОЙ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Развёрнутое досье героя и умений -->
+    <div id="hero-details-modal" class="overlay hidden">
+      <div class="hero-details-card">
+        <div class="net-header">
+          <div>
+            <div id="hd-role" class="overlay-subtitle">МЕЧ И ЩИТ</div>
+            <h2 id="hd-name">РЫЦАРЬ ПЕПЛА</h2>
+          </div>
+          <button id="btn-hero-details-x" class="icon-btn" title="Закрыть (Esc)">✕</button>
+        </div>
+
+        <p id="hd-desc" class="hd-desc"></p>
+
+        <div id="hd-stats-grid" class="hd-stats-grid"></div>
+
+        <div class="section-title">УМЕНИЯ И ПАССИВНЫЕ ЭФФЕКТЫ</div>
+        <div id="hd-abilities-grid" class="hd-abilities-grid"></div>
+
+        <div class="settings-footer">
+          <button id="btn-hero-details-close" class="primary-btn">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Скрытая панель разработчика (вызов по горячей клавише) -->
+    <div id="dev-modal" class="overlay hidden">
+      <div class="dev-card">
+        <div class="net-header">
+          <div>
+            <div class="overlay-subtitle">СЛУЖЕБНЫЙ РЕЖИМ</div>
+            <h2>ПАНЕЛЬ РАЗРАБОТЧИКА</h2>
+          </div>
+          <button id="btn-dev-x" class="icon-btn" title="Закрыть (Esc)">✕</button>
+        </div>
+
+        <div id="dev-lock-view" class="dev-lock-view">
+          <label class="dev-label" for="dev-pass-input">Введите пароль доступа:</label>
+          <div class="dev-pass-row">
+            <input type="password" id="dev-pass-input" class="dev-input" placeholder="Пароль..." autocomplete="off" />
+            <button id="btn-dev-unlock" class="primary-btn">ВОЙТИ</button>
+          </div>
+          <div id="dev-pass-err" class="dev-err hidden">Неверный пароль</div>
+        </div>
+
+        <div id="dev-controls-view" class="dev-controls-view hidden">
+          <div class="setting-row">
+            <label class="toggle-label" for="dev-god-mode">
+              <input type="checkbox" id="dev-god-mode" />
+              <span>Неуязвимость (бессмертие)</span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <label class="toggle-label" for="dev-inf-stamina">
+              <input type="checkbox" id="dev-inf-stamina" />
+              <span>Бесконечная выносливость</span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <label class="toggle-label" for="dev-no-debuffs">
+              <input type="checkbox" id="dev-no-debuffs" />
+              <span>Иммунитет к негативным эффектам</span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <label class="toggle-label" for="dev-inf-skills">
+              <input type="checkbox" id="dev-inf-skills" />
+              <span>Бесконечное использование способностей (0 КД)</span>
+            </label>
+          </div>
+          <div class="setting-row-actions">
+            <button id="btn-dev-skip-wave" class="secondary-btn">ПРОПУСТИТЬ ВОЛНУ ▶</button>
+          </div>
+          <div class="setting-row-actions" style="display: flex; gap: 8px; margin-top: 8px;">
+            <button id="btn-dev-boss-p2" class="secondary-btn" style="flex: 1;">БОСС → ФАЗА II</button>
+            <button id="btn-dev-boss-p3" class="secondary-btn" style="flex: 1;">БОСС → ФАЗА III</button>
+          </div>
+          <div class="setting-row" style="margin-top: 10px; gap: 8px;">
+            <label for="dev-miniboss-select" style="font-size: 12px; color: #c7bdb0;">5-й зал:</label>
+            <select id="dev-miniboss-select" class="icon-btn" style="flex: 1; padding: 6px 8px;">
+              <option value="auto">Случайно (50 / 50)</option>
+              <option value="paladin">Паладин (Часовня)</option>
+              <option value="necro">Некромант (Темница)</option>
+            </select>
+            <button id="btn-dev-goto-miniboss" class="secondary-btn" style="padding: 6px 10px;">5-Й ЗАЛ ▶</button>
+          </div>
+          <div class="setting-row" style="margin-top: 8px; gap: 8px;">
+            <label for="dev-room-select" style="font-size: 12px; color: #c7bdb0;">Комната:</label>
+            <select id="dev-room-select" class="icon-btn" style="flex: 1; padding: 6px 8px;">
+              <option value="castle_r1">Зал колонн (r1)</option>
+              <option value="castle_r2">Библиотека (r2)</option>
+              <option value="castle_r3">Бастион стражи (r3)</option>
+              <option value="castle_r4">Каменные переходы (r4)</option>
+              <option value="castle_r5">Оружейная галерея (r5)</option>
+              <option value="castle_r6">Тюрьма узников (r6)</option>
+              <option value="castle_r7">Зал казней (r7)</option>
+              <option value="castle_r8">Плавильня пепла (r8)</option>
+            </select>
+            <button id="btn-dev-goto-room" class="secondary-btn" style="padding: 6px 10px;">ЗАЛ ▶</button>
+          </div>
+          <div class="setting-row-actions" style="display: flex; gap: 6px; margin-top: 8px;">
+            <button id="btn-dev-goto-boss" class="secondary-btn" style="flex: 1;">10-Й ЗАЛ (КОЛОСС) ▶</button>
+            <button id="btn-dev-colossus-s4" class="secondary-btn" style="flex: 1;">ДЕМОН 30%</button>
+            <button id="btn-dev-colossus-s5" class="secondary-btn" style="flex: 1;">ФИНАЛ 10%</button>
+          </div>
+          <div class="settings-footer">
+            <button id="btn-dev-close" class="primary-btn">ЗАКРЫТЬ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модальное окно настроек -->
+    <div id="settings-modal" class="overlay hidden">
+      <div class="settings-card">
+        <div class="net-header">
+          <div>
+            <div class="overlay-subtitle">ЗВУК И ИНТЕРФЕЙС</div>
+            <h2>НАСТРОЙКИ</h2>
+          </div>
+          <button id="btn-settings-x" class="icon-btn" title="Закрыть (Esc)">✕</button>
+        </div>
+
+        <div class="settings-group">
+          <div class="section-title">АУДИО</div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-music-enabled">
+              <input type="checkbox" id="set-music-enabled" checked />
+              <span>Музыка (эмбиент арены)</span>
+            </label>
+            <div class="slider-wrap">
+              <input type="range" id="set-music-vol" min="0" max="100" value="45" />
+              <span id="set-music-vol-val" class="slider-val">45%</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-sfx-enabled">
+              <input type="checkbox" id="set-sfx-enabled" checked />
+              <span>Звуки боя (SFX)</span>
+            </label>
+            <div class="slider-wrap">
+              <input type="range" id="set-sfx-vol" min="0" max="100" value="85" />
+              <span id="set-sfx-vol-val" class="slider-val">85%</span>
+            </div>
+          </div>
+
+          <div class="setting-row-actions">
+            <button id="btn-mute-all" class="icon-btn">Отключить всю музыку и звуки</button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="section-title">ПОДСКАЗКИ И ВИЗУАЛ</div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-controls-hint">
+              <input type="checkbox" id="set-controls-hint" checked />
+              <span>Подсказки по клавишам внизу справа</span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-combat-log">
+              <input type="checkbox" id="set-combat-log" checked />
+              <span>Боевой лог событий в левом верхнем углу</span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-telegraphs">
+              <input type="checkbox" id="set-telegraphs" checked />
+              <span>Подсказки прицеливания, каста заклинаний и атак</span>
+            </label>
+            <span class="setting-note">Полоски здоровья и выносливости всегда остаются видимыми.</span>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-aim-trajectory">
+              <input type="checkbox" id="set-aim-trajectory" checked />
+              <span>Показывать траекторию выстрела (Лучник / Маг)</span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-hide-opp-trajectory">
+              <input type="checkbox" id="set-hide-opp-trajectory" checked />
+              <span>Скрывать траекторию выстрела у соперников в PvP</span>
+            </label>
+            <span class="setting-note">Траекторию видит только сам игрок за Лучника или Мага.</span>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-flash-intensity">
+              <span>Яркость ослепляющей вспышки (флешки)</span>
+            </label>
+            <div class="slider-wrap">
+              <input type="range" id="set-flash-intensity" min="0" max="100" value="60" />
+              <span id="set-flash-intensity-val" class="slider-val">60%</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label class="toggle-label" for="set-hit-cinematics">
+              <input type="checkbox" id="set-hit-cinematics" checked />
+              <span>Кинематографичные удары (приближение камеры и замедление времени)</span>
+            </label>
+          </div>
+          <div class="setting-row-actions">
+            <button id="btn-settings-fullscreen" class="icon-btn">Переключить полный экран</button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="section-title">УПРАВЛЕНИЕ (НАЖМИТЕ НА КЛАВИШУ, ЧТОБЫ ИЗМЕНИТЬ)</div>
+          <div id="keybinds-list" class="keybinds-list"></div>
+          <span class="setting-note">Мышь: ЛКМ — атака, ПКМ — блок / особый приём • Esc — меню.</span>
+        </div>
+
+        <div class="settings-footer">
+          <button id="btn-settings-reset" class="icon-btn">Сбросить</button>
+          <button id="btn-settings-close" class="primary-btn">ГОТОВО</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модальное окно «Прогресс / Зал Славы» -->
+    <div id="progress-modal" class="overlay hidden">
+      <div class="progress-card">
+        <div class="net-header">
+          <div>
+            <div class="overlay-subtitle">ЛЕТОПИСЬ ЗАБЕГОВ И ДОСТИЖЕНИЙ</div>
+            <h2>ЗАЛ СЛАВЫ</h2>
+          </div>
+          <button id="btn-progress-x" class="icon-btn" title="Закрыть (Esc)">✕</button>
+        </div>
+
+        <div id="progress-content" class="progress-content"></div>
+
+        <div class="progress-footer">
+          <button id="btn-progress-reset" class="danger-btn">Сбросить прогресс</button>
+          <button id="btn-progress-close" class="primary-btn">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модальное окно сетевой игры (WebRTC P2P + TURN, до 3 игроков) -->
+    <div id="net-modal" class="overlay hidden">
+      <div class="net-card">
+        <div class="net-header">
+          <div>
+            <div class="overlay-subtitle">WEBRTC P2P + TURN • ДО 3 ИГРОКОВ БЕЗ VPN</div>
+            <h2>СЕТЕВАЯ АРЕНА</h2>
+          </div>
+          <button id="btn-net-close" class="icon-btn" title="Закрыть (N / Esc)">✕</button>
+        </div>
+
+        <!-- Выбор режима боя -->
+        <div class="net-section">
+          <div class="section-title">РЕЖИМ ИГРЫ <span id="mode-lock-hint" class="muted"></span></div>
+          <div class="mode-grid">
+            <button class="mode-btn active" data-mode="pvp" id="mode-pvp">
+              <strong>PvP Арена</strong>
+              <span>1 на 1 или 1×1×1</span>
+            </button>
+            <button class="mode-btn" data-mode="coop" id="mode-coop">
+              <strong>Кооператив</strong>
+              <span>2–3 игрока против волн ИИ</span>
+            </button>
+            <button class="mode-btn" data-mode="solo" id="mode-solo">
+              <strong>Одиночная</strong>
+              <span>Оффлайн против ИИ</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Выбор арены (только для режима PvP) -->
+        <div id="pvp-map-bar" class="map-select-bar">
+          <div class="section-title">АРЕНА ДЛЯ PVP</div>
+          <div id="map-select-list" class="map-select-list"></div>
+        </div>
+
+        <!-- Статус подключения -->
+        <div id="net-status-bar" class="net-status info">
+          Оффлайн. Создайте комнату (до 3 игроков) или подключитесь по коду друга.
+        </div>
+
+        <!-- Панель активного подключения / лобби -->
+        <div id="net-connected-box" class="connected-box hidden">
+          <div class="connected-info">
+            <span id="connected-summary">Подключено</span>
+            <span id="connected-ping" class="ping-pill">PING: —</span>
+          </div>
+          <div id="lobby-players-list" class="lobby-players-list"></div>
+          <div class="connected-actions">
+            <button id="btn-start-match" class="primary-btn">НАЧАТЬ / ПЕРЕЗАПУСТИТЬ БОЙ</button>
+            <button id="btn-disconnect" class="danger-btn">ОТКЛЮЧИТЬСЯ</button>
+          </div>
+        </div>
+
+        <!-- Панель подключения -->
+        <div id="net-connect-panels">
+          <div class="tab-bar">
+            <button class="tab-btn active" id="tab-quick" data-tab="quick">По коду комнаты (до 3 игроков)</button>
+            <button class="tab-btn" id="tab-manual" data-tab="manual">Ручной P2P (1 на 1 без серверов)</button>
+          </div>
+
+          <!-- Вкладка 1: Быстрый код комнаты (PeerJS + TURN) -->
+          <div id="panel-quick" class="tab-panel">
+            <div class="two-col">
+              <div class="sub-card">
+                <div class="sub-title">СОЗДАТЬ КОМНАТУ (ХОСТ)</div>
+                <p class="sub-desc">Сгенерируйте код и отправьте 1 или 2 друзьям. Второй друг может зайти даже во время боя.</p>
+                <button id="btn-create-room" class="primary-btn">СОЗДАТЬ КОМНАТУ</button>
+                <div id="room-code-box" class="code-box hidden">
+                  <span id="room-code-value">ASH-0000</span>
+                  <button id="btn-copy-room" class="icon-btn">Копировать</button>
+                </div>
+              </div>
+
+              <div class="sub-card">
+                <div class="sub-title">ВОЙТИ В КОМНАТУ (ГОСТЬ)</div>
+                <p class="sub-desc">Введите код от хоста (например, <code>ASH-7K2M</code> или просто <code>7K2M</code>).</p>
+                <input id="input-room-code" class="net-input" type="text" placeholder="ASH-XXXX" maxlength="10" autocomplete="off" />
+                <button id="btn-join-room" class="primary-btn">ПОДКЛЮЧИТЬСЯ</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Вкладка 2: Ручной обмен SDP (1 на 1 без внешних серверов) -->
+          <div id="panel-manual" class="tab-panel hidden">
+            <div class="two-col">
+              <div class="sub-card">
+                <div class="sub-title">ХОСТ: ПРИГЛАШЕНИЕ</div>
+                <button id="btn-manual-offer" class="primary-btn small-btn">1. Создать код приглашения</button>
+                <textarea id="manual-offer-out" class="net-textarea" readonly placeholder="Здесь появится код приглашения — отправьте его другу..."></textarea>
+                <button id="btn-copy-offer" class="icon-btn full-btn">Копировать приглашение</button>
+                <textarea id="manual-answer-in" class="net-textarea" placeholder="2. Вставьте сюда код ответа от друга..."></textarea>
+                <button id="btn-manual-finish" class="primary-btn small-btn">3. Установить связь</button>
+              </div>
+
+              <div class="sub-card">
+                <div class="sub-title">ГОСТЬ: ОТВЕТ</div>
+                <textarea id="manual-offer-in" class="net-textarea" placeholder="1. Вставьте код приглашения от хоста..."></textarea>
+                <button id="btn-manual-accept" class="primary-btn small-btn">2. Сгенерировать код ответа</button>
+                <textarea id="manual-answer-out" class="net-textarea" readonly placeholder="Отправьте этот ответ хосту — игра запустится автоматически..."></textarea>
+                <button id="btn-copy-answer" class="icon-btn full-btn">Копировать ответ</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модальное окно Алтаря усилений (после 4-го и 8-го залов) -->
+    <div id="altar-modal" class="overlay hidden">
+      <div class="altar-card-shell">
+        <div class="altar-header">
+          <div class="overlay-subtitle">ПОБЕДА НАД МИНИ-БОССОМ • ДАР ДРЕВНЕГО АЛТАРЯ</div>
+          <h2>АЛТАРЬ УСИЛЕНИЙ</h2>
+          <div class="altar-divider" aria-hidden="true"><span>✦</span></div>
+          <p class="altar-subtitle">Выберите 1 из 3 благословений перед переходом в следующий зал. Выбор: клик или клавиши <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>.</p>
+          <div class="altar-meta-row">
+            <span id="altar-timer" class="altar-timer hidden">Осталось: 30 с</span>
+            <span id="altar-status" class="altar-status hidden">Ожидание союзников...</span>
+          </div>
+        </div>
+        <div id="altar-cards-grid" class="altar-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Локальный PeerJS с резервной загрузкой с CDN, если файл ещё не скачан -->
+  <script src="peerjs.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';"></script>
+  <script src="settings.js"></script>
+  <script src="progress.js"></script>
+  <script src="net.js"></script>
+  <script src="maps.js"></script>
+  <script src="heroes.js"></script>
+  <script src="hero_preview_3d.js"></script>
+  <script src="enemies.js"></script>
+  <script src="bosses.js"></script>
+  <script src="render_undead.js"></script>
+  <script src="render_paladin.js"></script>
+  <script src="render_colossus.js"></script>
+  <script src="render_mobs.js"></script>
+  <script src="render_entities.js"></script>
+  <script src="vfx.js"></script>
+  <script src="audio.js"></script>
+  <script src="game_core.js"></script>
+  <script src="arena_buffer.js"></script>
+  <script src="sync.js"></script>
+  <script src="altar.js"></script>
+  <script src="player.js"></script>
+  <script src="combat.js"></script>
+  <script src="projectiles.js"></script>
+  <script src="ai_enemies.js"></script>
+  <script src="boss_necro.js"></script>
+  <script src="boss_paladin.js"></script>
+  <script src="boss_colossus.js"></script>
+  <script src="render_world.js"></script>
+  <script src="render_hud.js"></script>
+  <script src="ui_lobby.js"></script>
+  <script src="training.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
