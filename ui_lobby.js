@@ -168,16 +168,16 @@ function selectPreviewHero(hid) {
 function renderMapSelectButtons() {
   if (!ui.mapSelectList) return;
   const options = [
-    { id: 'auto', name: 'Авто (случайная)', desc: 'Новая карта каждый забег' },
+    { id: 'auto', name: 'Авто (случайная)', desc: 'Новая карта каждый забег', isJjk: false },
     ...window.MapCatalog.MAP_ORDER.map((id) => {
       const m = window.MapCatalog.getMap(id);
-      return { id: m.id, name: m.name, desc: m.shortDesc };
+      return { id: m.id, name: m.name, desc: m.shortDesc, isJjk: !!m.isLargeJjkArena };
     })
   ];
   ui.mapSelectList.innerHTML = options
     .map(
       (opt) => `
-        <button class="map-btn ${selectedMapPref === opt.id ? 'active' : ''}" data-map="${opt.id}">
+        <button class="map-btn ${opt.isJjk ? 'map-btn-jjk' : ''} ${selectedMapPref === opt.id ? 'active' : ''}" data-map="${opt.id}">
           <strong>${opt.name}</strong>
           <span>${opt.desc}</span>
         </button>

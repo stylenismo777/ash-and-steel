@@ -149,15 +149,22 @@ function advanceToNextRoom() {
   syncHud();
 }
 
-function snapCameraToMe() {
+function getCameraFocusPlayer() {
   const me = getMyPlayer();
-  if (!me) {
+  if (me && me.state !== 'dead') return me;
+  const alive = players.find((p) => p && p.state !== 'dead');
+  return alive || me || null;
+}
+
+function snapCameraToMe() {
+  const focus = getCameraFocusPlayer();
+  if (!focus || (WORLD_W <= CANVAS_W && WORLD_H <= CANVAS_H)) {
     cam.x = 0;
     cam.y = 0;
     return;
   }
-  cam.x = clamp(me.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
-  cam.y = clamp(me.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
+  cam.x = clamp(focus.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
+  cam.y = clamp(focus.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
 }
 
 function getConnectedPlayerIds() {
@@ -235,6 +242,7 @@ function resetGame(overrideMode = null) {
   window.EnemyCatalog.resetDeck();
 
   gameTime = 0;
+  pvpElapsed = 0;
   waveNumber = 1;
   waveClearTimer = 0;
   hitstopTimer = 0;
@@ -289,13 +297,13 @@ function resetGame(overrideMode = null) {
     const coopSpawns =
       activeIds.length >= 3
         ? {
-            p1: { x: TILE * 4.6, y: CANVAS_H * 0.28, a: 0 },
-            p2: { x: TILE * 4.6, y: CANVAS_H * 0.5, a: 0 },
-            p3: { x: TILE * 4.6, y: CANVAS_H * 0.72, a: 0 }
+            p1: { x: TILE * 4.6, y: WORLD_H * 0.28, a: 0 },
+            p2: { x: TILE * 4.6, y: WORLD_H * 0.5, a: 0 },
+            p3: { x: TILE * 4.6, y: WORLD_H * 0.72, a: 0 }
           }
         : {
-            p1: { x: TILE * 4.6, y: CANVAS_H * 0.38, a: 0 },
-            p2: { x: TILE * 4.6, y: CANVAS_H * 0.62, a: 0 }
+            p1: { x: TILE * 4.6, y: WORLD_H * 0.38, a: 0 },
+            p2: { x: TILE * 4.6, y: WORLD_H * 0.62, a: 0 }
           };
     players = activeIds.map((pid) => {
       const sp = coopSpawns[pid] || coopSpawns.p1;
@@ -728,6 +736,8 @@ function tick(now) {
   const rawDt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
 
+  mouse.x = (mouse.screenX ?? CANVAS_W * 0.5) + cam.x;
+  mouse.y = (mouse.screenY ?? CANVAS_H * 0.5) + cam.y;
   refreshLocalMovementInput();
 
   // В одиночной игре ставим симуляцию на паузу, пока матч не начат или открыто любое модальное окно
@@ -851,12 +861,15 @@ function tick(now) {
   if (roomTransitionAlpha > 0) {
     roomTransitionAlpha = Math.max(0, roomTransitionAlpha - rawDt * 2.2);
   }
-  const meForCam = getMyPlayer();
-  if (meForCam) {
-    const targetCamX = clamp(meForCam.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
-    const targetCamY = clamp(meForCam.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
+  const focusForCam = getCameraFocusPlayer();
+  if (focusForCam && (WORLD_W > CANVAS_W || WORLD_H > CANVAS_H)) {
+    const targetCamX = clamp(focusForCam.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
+    const targetCamY = clamp(focusForCam.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
     cam.x = lerp(cam.x, targetCamX, Math.min(1, rawDt * 9));
     cam.y = lerp(cam.y, targetCamY, Math.min(1, rawDt * 9));
+  } else {
+    cam.x = 0;
+    cam.y = 0;
   }
   mouse.x = (mouse.screenX ?? CANVAS_W * 0.5) + cam.x;
   mouse.y = (mouse.screenY ?? CANVAS_H * 0.5) + cam.y;

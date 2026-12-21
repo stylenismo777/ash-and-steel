@@ -167,6 +167,12 @@ body {
   background: rgba(82, 16, 22, 0.92);
 }
 
+.intent-badge.cursed {
+  border-color: #7c3aed;
+  color: #c4b5fd;
+  background: rgba(46, 16, 101, 0.92);
+}
+
 .allies-list {
   margin-top: 7px;
   padding-top: 6px;
@@ -339,8 +345,18 @@ body {
   background: linear-gradient(180deg, var(--stamina-bright) 0%, var(--stamina) 60%, #52471d 100%);
 }
 
+.stamina-fill.cursed-energy {
+  background: linear-gradient(90deg, #5b21b6 0%, #8b5cf6 52%, #38bdf8 100%);
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.45);
+}
+
 .stamina-fill.exhausted {
   background: linear-gradient(180deg, #9a4a3c 0%, #632820 100%);
+}
+
+.stamina-fill.cursed-energy.exhausted {
+  background: linear-gradient(180deg, #6b3b8c 0%, #3b1c54 100%);
+  box-shadow: none;
 }
 
 .enemy-stamina-fill {

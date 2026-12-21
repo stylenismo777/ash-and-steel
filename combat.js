@@ -369,7 +369,18 @@ function checkMeleeHit(attacker, defender) {
   }
 
   if (typeof applyJjkDamageModifiers === 'function') {
-    dmg = applyJjkDamageModifiers(attacker, defender, dmg, 'melee');
+    const mahoBarrierPierce =
+      attacker.isPlayer &&
+      attacker.heroClass === 'mahoraga' &&
+      typeof isMahoragaAdaptedToTarget === 'function' &&
+      isMahoragaAdaptedToTarget(attacker, defender);
+    if (mahoBarrierPierce) {
+      attacker.jjkLastTech = 'mahoraga_pierce';
+    }
+    dmg = applyJjkDamageModifiers(attacker, defender, dmg, {
+      dmgType: 'melee',
+      pierceBarrier: mahoBarrierPierce
+    });
   }
 
   if (defender.archetype === 'miniboss_necro' || defender.archetype === 'miniboss_paladin' || defender.archetype === 'boss_knight') {
@@ -534,6 +545,7 @@ function applyBurn(target, ownerProxy, duration = 2.7) {
     id: ownerProxy.id,
     name: ownerProxy.name,
     isPlayer: !!ownerProxy.isPlayer,
+    heroClass: ownerProxy.heroClass || '',
     team: ownerProxy.team,
     x: ownerProxy.x || target.x,
     y: ownerProxy.y || target.y
@@ -554,6 +566,7 @@ function applyBleed(target, ownerProxy, duration = 3.2, dmgPerTick = 4) {
     id: ownerProxy.id,
     name: ownerProxy.name,
     isPlayer: !!ownerProxy.isPlayer,
+    heroClass: ownerProxy.heroClass || '',
     team: ownerProxy.team,
     x: ownerProxy.x || target.x,
     y: ownerProxy.y || target.y
@@ -608,7 +621,8 @@ function updateStatusEffects(e, dt) {
       if (isBossTransitionInvuln(e)) return;
       let bleedDmg = e.bleedDmg || 4;
       if (typeof applyJjkDamageModifiers === 'function') {
-        bleedDmg = applyJjkDamageModifiers(e.bleedOwner, e, bleedDmg, 'dot');
+        const bleedCat = e.bleedOwner && e.bleedOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'blade';
+        bleedDmg = applyJjkDamageModifiers(e.bleedOwner, e, bleedDmg, { dmgType: 'dot', dmgCategory: bleedCat });
       }
       if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
         damageNecromancer(e, bleedDmg, e.bleedOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Кровотечение' });
@@ -671,7 +685,8 @@ function updateBurn(e, dt) {
     e.burnTick = 0.9;
     let burnDmg = mitigateAltarHazardDamage(e, 2);
     if (typeof applyJjkDamageModifiers === 'function') {
-      burnDmg = applyJjkDamageModifiers(e.burnOwner, e, burnDmg, 'dot');
+      const burnCat = e.burnOwner && e.burnOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'hakari_pure';
+      burnDmg = applyJjkDamageModifiers(e.burnOwner, e, burnDmg, { dmgType: 'dot', dmgCategory: burnCat });
     }
     if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
       damageNecromancer(e, burnDmg, e.burnOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Пламя' });

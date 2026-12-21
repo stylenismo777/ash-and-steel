@@ -139,15 +139,18 @@ function drawFighter(e) {
     }
     if (e.heroClass === 'mahoraga') {
       const flash = clamp((e.mahoWheelFlash || 0) / 0.6, 0, 1);
+      const stacks = clamp(Math.floor(e.jjkAdaptStacks || 0), 0, 8);
       ctx.save();
       ctx.rotate(e.mahoWheelRot || 0);
-      ctx.strokeStyle = flash > 0.05 ? '#fff3a8' : '#e6b84c';
+      ctx.strokeStyle = stacks >= 8 || flash > 0.05 ? '#fff3a8' : '#e6b84c';
       ctx.lineWidth = 2.2 + flash * 1.6;
       ctx.beginPath();
       ctx.arc(0, 0, e.radius + 9, 0, TAU);
       ctx.stroke();
       for (let k = 0; k < 8; k++) {
         const a = (k * TAU) / 8;
+        ctx.strokeStyle = k < stacks || flash > 0.05 ? '#fff3a8' : 'rgba(154, 120, 52, 0.75)';
+        ctx.lineWidth = k < stacks ? 2.6 : 1.6;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * (e.radius + 5), Math.sin(a) * (e.radius + 5));
         ctx.lineTo(Math.cos(a) * (e.radius + 13), Math.sin(a) * (e.radius + 13));
@@ -1146,6 +1149,11 @@ function syncHud() {
   ui.staminaFill.style.width = stPct;
   ui.staminaTrail.style.width = stPct;
   ui.staminaText.textContent = `${Math.round(me.stamina)} / ${me.maxStamina}`;
+  const usesCe = typeof usesCursedEnergy === 'function' && usesCursedEnergy(me.heroClass);
+  if (ui.staminaLabel) {
+    ui.staminaLabel.textContent = usesCe ? 'ПРОКЛЯТАЯ ЭНЕРГИЯ' : 'ВЫНОСЛИВОСТЬ';
+  }
+  ui.staminaFill.classList.toggle('cursed-energy', usesCe);
   ui.staminaFill.classList.toggle('exhausted', me.exhaustedTimer > 0);
   ui.exhaustedTag.classList.toggle('hidden', me.exhaustedTimer <= 0);
 
@@ -1156,6 +1164,24 @@ function syncHud() {
     const extraOpps = others.filter((p) => p.id !== mainOpp.id);
 
     ui.enemyName.textContent = mainOpp.name;
+    if (ui.pvpHeatBadge) {
+      const hasJjkInPvp = players.some((p) => isJjkHero(p));
+      if (hasJjkInPvp && typeof getJjkPvpHeatState === 'function') {
+        const heat = getJjkPvpHeatState(pvpElapsed);
+        const mins = Math.floor(Math.max(0, pvpElapsed) / 60);
+        const secs = Math.floor(Math.max(0, pvpElapsed) % 60);
+        const timeStr = `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        const healPct = Math.round(heat.healMult * 100);
+        ui.pvpHeatBadge.classList.remove('hidden');
+        ui.pvpHeatBadge.textContent =
+          heat.phase === 1
+            ? `${timeStr} • ${heat.phaseName.toUpperCase()}`
+            : `${timeStr} • УРОН ×${heat.dmgMult.toFixed(2)} • ХИЛ ${healPct}%`;
+        ui.pvpHeatBadge.className = `intent-badge ${heat.phase >= 3 ? 'danger' : heat.phase === 2 ? 'warn' : 'cursed'}`;
+      } else {
+        ui.pvpHeatBadge.classList.add('hidden');
+      }
+    }
     ui.matchBadge.classList.remove('hidden');
     ui.matchBadge.textContent = `СЧЁТ ${formatPvpScore(pvpScore, players.length)}`;
     ui.matchBadge.className = 'intent-badge gold';
@@ -1183,6 +1209,7 @@ function syncHud() {
     const lead = aliveEnemies.find((e) => e.isBoss) || aliveEnemies[0] || enemies[0];
     const isBossLead = !!(lead && lead.isBoss && lead.state !== 'dead');
     ui.enemyPanel.classList.toggle('boss-panel', isBossLead);
+    if (ui.pvpHeatBadge) ui.pvpHeatBadge.classList.add('hidden');
 
     ui.matchBadge.classList.remove('hidden');
     const isMiniBossLead = !!(
@@ -1309,6 +1336,10 @@ function syncHud() {
     const pCd = me.gojoPurpleCd || 0;
     const rCd = me.rmbCooldown || 0;
     ui.slotWeaponMeta.textContent = pCd > 0 ? `Ф: ${pCd.toFixed(1)}с` : rCd <= 0 ? 'Л+П: ФИОЛ.' : meHero.weaponMeta;
+  } else if (meHero.id === 'mahoraga' && (me.jjkAdaptStacks || 0) > 0) {
+    ui.slotWeaponMeta.textContent = me.jjkPierceReady
+      ? `ПРОБОЙ ${me.jjkAdaptStacks}/8`
+      : `АДАПТ ${me.jjkAdaptStacks}/8`;
   } else {
     ui.slotWeaponMeta.textContent = meHero.weaponMeta;
   }

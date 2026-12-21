@@ -1168,12 +1168,18 @@ function updatePlayer(p, inp, dt) {
     if (!p.potionApplied && p.stateTimer >= 0.44) {
       p.potionApplied = true;
       p.potions--;
-      const healCap =
-        gameMode === 'pvp'
-          ? Math.max(1, Math.round(p.maxHp * PVP_BALANCE.potionHealRatio))
-          : Math.max(55, Math.round(p.maxHp * 0.45));
-      const healed = Math.min(healCap, p.maxHp - p.hp);
-      p.hp += healed;
+      let healed = 0;
+      if (gameMode === 'pvp' && isJjkHero(p) && typeof applyJjkHeal === 'function') {
+        const rawJjkHeal = Math.max(1, Math.round(p.maxHp * (PVP_BALANCE.jjkPotionHealRatio || 0.25)));
+        healed = applyJjkHeal(p, rawJjkHeal);
+      } else {
+        const healCap =
+          gameMode === 'pvp'
+            ? Math.max(1, Math.round(p.maxHp * PVP_BALANCE.potionHealRatio))
+            : Math.max(55, Math.round(p.maxHp * 0.45));
+        healed = Math.min(healCap, p.maxHp - p.hp);
+        p.hp += healed;
+      }
       emitParticles(p.x, p.y, '#c93036', 14, 25, 110, 0.25, 0.55, 3.5);
       emitText(p.x, p.y - 30, `+${healed} ОЗ`, '#d9575c', 1.05);
     }

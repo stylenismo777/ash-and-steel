@@ -39,6 +39,7 @@ function detonateFireball(pr, directHitId = null) {
     id: pr.ownerId,
     name: pr.ownerName,
     isPlayer: pr.ownerIsPlayer,
+    heroClass: pr.ownerHeroClass || '',
     team: pr.team,
     x: pr.x,
     y: pr.y

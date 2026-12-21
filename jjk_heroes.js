@@ -5,13 +5,28 @@
 const JJK_RANDOM_SLASH_ANGLES = [0, PI * 0.5, PI * 0.25, -PI * 0.25];
 let jjkBattleElapsed = 0;
 let jjkHeatStep = 0;
+let jjkPvpHeatStep = 0;
 
-function isJjkHero(entity) {
-  return !!(
-    entity &&
-    entity.isPlayer &&
-    (entity.heroClass === 'gojo' || entity.heroClass === 'sukuna' || entity.heroClass === 'mahoraga')
-  );
+// Реестр 11 категорий урона для системы адаптации Махораги (8 шагов по -7%, пробивные — до 5 шагов)
+const JJK_DMG_CATEGORIES = {
+  fist: { id: 'fist', label: 'УДАРЫ', maxStacks: 8, piercing: false },
+  black_flash: { id: 'black_flash', label: 'ЧЁРН. ВСП.', maxStacks: 8, piercing: false },
+  blade: { id: 'blade', label: 'КЛИНКИ', maxStacks: 8, piercing: false },
+  heaven_spear: { id: 'heaven_spear', label: 'КОПЬЁ НЕБ.', maxStacks: 5, piercing: true },
+  mahito_soul: { id: 'mahito_soul', label: 'ДУША', maxStacks: 8, piercing: false },
+  geto_spirits: { id: 'geto_spirits', label: 'ПРОКЛЯТИЯ', maxStacks: 8, piercing: false },
+  kashimo_elec: { id: 'kashimo_elec', label: 'МОЛНИЯ', maxStacks: 8, piercing: false },
+  hakari_pure: { id: 'hakari_pure', label: 'ЭНЕРГИЯ', maxStacks: 8, piercing: false },
+  sukuna_slash: { id: 'sukuna_slash', label: 'РАЗРЕЗЫ', maxStacks: 8, piercing: false },
+  gojo_blue_red: { id: 'gojo_blue_red', label: 'БЕЗГРАНИЧ.', maxStacks: 8, piercing: false },
+  gojo_purple: { id: 'gojo_purple', label: 'ФИОЛЕТОВ.', maxStacks: 5, piercing: true }
+};
+
+function getJjkCategoryInfo(cat) {
+  if (cat === 'kashimo_elec_ult') {
+    return { id: 'kashimo_elec_ult', label: 'МОЛНИЯ УЛЬТ', maxStacks: 5, piercing: true };
+  }
+  return JJK_DMG_CATEGORIES[cat] || JJK_DMG_CATEGORIES.blade;
 }
 
 function clearJjkWorldState() {
@@ -22,20 +37,122 @@ function clearJjkWorldState() {
 function resetJjkBattleTimers() {
   jjkBattleElapsed = 0;
   jjkHeatStep = 0;
+  jjkPvpHeatStep = 0;
+  pvpElapsed = 0;
   for (const p of players) {
     if (p) p.jjkFlaskTimer = 0;
   }
 }
 
+// 3-фазный «Накал битвы» для JJK PvP (кривая 5–10 минутного боя)
+function getJjkPvpHeatState(elapsedSec = pvpElapsed) {
+  const t = Math.max(0, Number(elapsedSec) || 0);
+  if (t < 300) {
+    return { phase: 1, phaseName: 'Дуэль техник', dmgMult: 1.0, healMult: 1.0, step: 0 };
+  }
+  if (t < 450) {
+    const step2 = 1 + Math.floor((t - 300) / 30); // 1..5 -> 1.10..1.50
+    return {
+      phase: 2,
+      phaseName: 'Экватор — Накал',
+      dmgMult: Math.round((1 + step2 * 0.1) * 100) / 100,
+      healMult: 0.85,
+      step: step2
+    };
+  }
+  // Фаза III «Кульминация» (7:30+)
+  const healMult = t >= 540 ? 0.35 : 0.6;
+  if (t < 600) {
+    const k = Math.floor((t - 450) / 30); // 0..4 -> 1.75..2.75
+    return {
+      phase: 3,
+      phaseName: 'Кульминация',
+      dmgMult: Math.round((1.75 + k * 0.25) * 100) / 100,
+      healMult,
+      step: 6 + k
+    };
+  }
+  const extra = Math.floor((t - 600) / 30); // 0 -> 3.00, 1 -> 3.30 ...
+  return {
+    phase: 3,
+    phaseName: 'Кульминация',
+    dmgMult: Math.round((3.0 + extra * 0.3) * 100) / 100,
+    healMult,
+    step: 11 + extra
+  };
+}
+
+function getJjkHealMult(entity) {
+  if (gameMode === 'pvp' && isJjkHero(entity)) {
+    return getJjkPvpHeatState(pvpElapsed).healMult;
+  }
+  return 1.0;
+}
+
+// Универсальный хелпер лечения для JJK-героев (учитывает срез хила в PvP)
+function applyJjkHeal(entity, rawAmount) {
+  if (!entity || entity.state === 'dead' || entity.hp <= 0) return 0;
+  const mult = getJjkHealMult(entity);
+  const scaled = Math.max(0, Math.round((rawAmount || 0) * mult));
+  const healed = Math.min(entity.maxHp - entity.hp, scaled);
+  if (healed > 0) {
+    entity.hp += healed;
+  }
+  return healed;
+}
+
 function getJjkBattleHeatMult(attacker) {
-  if (!isJjkHero(attacker) || jjkHeatStep <= 0) return 1.0;
+  if (!isJjkHero(attacker)) return 1.0;
+  if (gameMode === 'pvp') {
+    return getJjkPvpHeatState(pvpElapsed).dmgMult;
+  }
+  if (jjkHeatStep <= 0) return 1.0;
   return 1 + Math.min(1.05, jjkHeatStep * 0.15);
 }
 
 function updateJjkBattleTimers(dt) {
   if (gameOver) return;
+  if (gameMode === 'pvp') {
+    pvpElapsed += dt;
+  }
   const aliveJjk = players.filter((p) => p && p.state !== 'dead' && isJjkHero(p));
   if (aliveJjk.length === 0) return;
+
+  if (gameMode === 'pvp') {
+    // 3-фазный «Накал битвы» в JJK PvP
+    const heat = getJjkPvpHeatState(pvpElapsed);
+    if (heat.step > jjkPvpHeatStep) {
+      jjkPvpHeatStep = heat.step;
+      const dmgPct = Math.round((heat.dmgMult - 1) * 100);
+      const healPct = Math.round(heat.healMult * 100);
+      const col = heat.phase >= 3 ? '#ff4d6a' : '#ff9e42';
+      emitSfx('parry');
+      for (const p of aliveJjk) {
+        emitText(p.x, p.y - 54, `${heat.phaseName.toUpperCase()}: УРОН +${dmgPct}%!`, col, 1.15);
+        emitParticles(p.x, p.y, col, 14, 30, 140, 0.22, 0.48, 3.4);
+      }
+      emitLog(
+        `Фаза ${heat.phase} «${heat.phaseName}»: урон JJK ×${heat.dmgMult.toFixed(2)}, лечение ${healPct}%!`,
+        heat.phase >= 3 ? 'blood' : 'gold'
+      );
+    }
+
+    // Авто-фляги в JJK PvP: каждые 40 с (Махораге каждые 65 с), лимит 3 штуки
+    for (const p of aliveJjk) {
+      const interval = p.heroClass === 'mahoraga' ? 65 : 40;
+      p.jjkFlaskTimer = (p.jjkFlaskTimer || 0) + dt;
+      if (p.jjkFlaskTimer >= interval) {
+        p.jjkFlaskTimer -= interval;
+        if ((p.potions || 0) < 3) {
+          p.potions = (p.potions || 0) + 1;
+          emitSfx('potion');
+          emitText(p.x, p.y - 42, '+1 ФЛЯГА!', '#7fe0a0', 1.05);
+          emitParticles(p.x, p.y, '#e84855', 10, 20, 90, 0.2, 0.45, 3.0);
+        }
+      }
+    }
+    return;
+  }
 
   // В PvE таймер тикает только пока идёт бой в зале (дверь закрыта и есть враги)
   if ((gameMode === 'solo' || gameMode === 'coop') && (doorOpen || enemies.length === 0)) {
@@ -44,7 +161,7 @@ function updateJjkBattleTimers(dt) {
 
   jjkBattleElapsed += dt;
 
-  // «Накал битвы»: с 60-й секунды каждые 30 с +15% к урону (до 240 с = +105%)
+  // «Накал битвы» (PvE): с 60-й секунды каждые 30 с +15% к урону (до 240 с = +105%)
   const newStep = jjkBattleElapsed >= 60 ? Math.min(7, 1 + Math.floor((jjkBattleElapsed - 60) / 30)) : 0;
   if (newStep > jjkHeatStep) {
     jjkHeatStep = newStep;
@@ -57,7 +174,7 @@ function updateJjkBattleTimers(dt) {
     emitLog(`Накал битвы! Урон героев «Магической битвы» вырос на +${pct}%!`, 'gold');
   }
 
-  // Авто-фляги по таймеру (Годжо/Сукуна — каждые 30 с, Махорага — каждые 60 с, кап 3 фляги)
+  // Авто-фляги в PvE (Годжо/Сукуна — каждые 30 с, Махорага — каждые 60 с, кап 3 фляги)
   for (const p of aliveJjk) {
     const interval = p.heroClass === 'mahoraga' ? 60 : 30;
     p.jjkFlaskTimer = (p.jjkFlaskTimer || 0) + dt;
@@ -77,15 +194,103 @@ function resetMahoragaAdaptation(p) {
   if (!p) return;
   p.mahoAdaptStacks = { melee: 0, ranged: 0, dot: 0 };
   p.mahoTotalAdaptations = 0;
+  p.jjkAdaptMap = {};
+  p.jjkAdaptStacks = 0;
+  p.jjkAdaptCat = '';
+  p.jjkPierceReady = false;
   p.mahoAdaptCd = 0;
   p.mahoWheelFlash = 0;
   p.mahoAdaptBuffTimer = 0;
 }
 
+function syncMahoragaAdaptSummary(p) {
+  if (!p) return;
+  const map = p.jjkAdaptMap || {};
+  let maxStacks = 0;
+  let total = 0;
+  let bestCat = '';
+  for (const cat of Object.keys(map)) {
+    const st = (map[cat] && map[cat].stacks) || 0;
+    if (st > 0) {
+      total += st;
+      if (st > maxStacks) {
+        maxStacks = st;
+        bestCat = cat;
+      }
+    }
+  }
+  p.jjkAdaptStacks = maxStacks;
+  p.mahoTotalAdaptations = total;
+  if (!p.jjkAdaptCat || !(map[p.jjkAdaptCat] && map[p.jjkAdaptCat].stacks > 0)) {
+    p.jjkAdaptCat = bestCat;
+  }
+  p.jjkPierceReady = maxStacks >= 4;
+}
+
+function getMahoragaAdaptStacks(entity, cat) {
+  if (!entity || !entity.jjkAdaptMap || !entity.jjkAdaptMap[cat]) return 0;
+  return entity.jjkAdaptMap[cat].stacks || 0;
+}
+
+// Проверка: накопил ли Махорага 4+ стаков адаптации против конкретной цели (для пробития барьера обычными атаками)
+function isMahoragaAdaptedToTarget(attacker, defender) {
+  if (!attacker || !attacker.isPlayer || attacker.heroClass !== 'mahoraga') return false;
+  if (!defender) return (attacker.jjkAdaptStacks || 0) >= 4;
+  if (defender.isPlayer) {
+    if (defender.heroClass === 'gojo') {
+      return (
+        getMahoragaAdaptStacks(attacker, 'gojo_blue_red') >= 4 ||
+        getMahoragaAdaptStacks(attacker, 'gojo_purple') >= 4
+      );
+    }
+    if (defender.heroClass === 'sukuna') {
+      return getMahoragaAdaptStacks(attacker, 'sukuna_slash') >= 4;
+    }
+    if (defender.heroClass === 'mahito') {
+      return getMahoragaAdaptStacks(attacker, 'mahito_soul') >= 4;
+    }
+    if (defender.heroClass === 'geto') {
+      return getMahoragaAdaptStacks(attacker, 'geto_spirits') >= 4;
+    }
+    if (defender.heroClass === 'kashimo') {
+      return getMahoragaAdaptStacks(attacker, 'kashimo_elec') >= 4;
+    }
+    if (defender.heroClass === 'hakari') {
+      return getMahoragaAdaptStacks(attacker, 'hakari_pure') >= 4;
+    }
+  }
+  return (attacker.jjkAdaptStacks || 0) >= 4;
+}
+
 function isMahoragaVoidImmune(cand) {
   if (!cand || !cand.isPlayer || cand.heroClass !== 'mahoraga') return false;
-  const dotStacks = (cand.mahoAdaptStacks && cand.mahoAdaptStacks.dot) || 0;
-  return dotStacks >= 6 || (cand.mahoTotalAdaptations || 0) >= 6 || (cand.mahoAdaptBuffTimer || 0) > 0;
+  return getMahoragaAdaptStacks(cand, 'gojo_blue_red') >= 8 || (cand.mahoAdaptBuffTimer || 0) > 0;
+}
+
+function resolveJjkDmgCategory(attacker, dmgType, explicitCategory) {
+  if (explicitCategory) return explicitCategory;
+  if (attacker) {
+    const hc = attacker.heroClass || '';
+    if (hc === 'gojo') {
+      return attacker.attackType === 'gojo_purple' ? 'gojo_purple' : 'gojo_blue_red';
+    }
+    if (hc === 'sukuna') return 'sukuna_slash';
+    if (hc === 'mahoraga') return 'blade';
+    if (hc === 'itadori') return 'fist';
+    if (hc === 'toji') return 'heaven_spear';
+    if (hc === 'mahito') return 'mahito_soul';
+    if (hc === 'geto') return 'geto_spirits';
+    if (hc === 'kashimo') return 'kashimo_elec';
+    if (hc === 'hakari') return 'hakari_pure';
+    if (hc === 'mage') return 'hakari_pure';
+    if (hc) return 'blade';
+    const arch = attacker.archetype || '';
+    if (arch === 'bone_golem') return 'fist';
+    if (arch === 'mage' || arch === 'miniboss_necro' || arch === 'priest_light' || arch === 'imp_caster') {
+      return 'hakari_pure';
+    }
+  }
+  return dmgType === 'dot' ? 'hakari_pure' : 'blade';
 }
 
 function spawnJjkSlashVisual(x, y, angle, len, heavy = false, color = '#ff2e4c') {
@@ -108,11 +313,16 @@ function spawnJjkSlashVisual(x, y, angle, len, heavy = false, color = '#ff2e4c')
 // ============================================================================
 // ЕДИНЫЕ ХЕЛПЕРЫ МОДИФИКАЦИИ УРОНА (ПУСТОТА + БЕСКОНЕЧНОСТЬ + АДАПТАЦИЯ)
 // ============================================================================
-function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgType = 'melee') {
+function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'melee') {
   let dmg = Math.max(0, Math.round(rawDmg || 0));
   if (dmg <= 0 || !defender) return dmg;
 
-  // 0. «Накал битвы» для 3 секретных героев (с 60 с каждые 30 с +15%, до +105%)
+  const opts = typeof dmgTypeOrOpts === 'object' && dmgTypeOrOpts !== null ? dmgTypeOrOpts : { dmgType: dmgTypeOrOpts };
+  const dmgType = opts.dmgType || 'melee';
+  const dmgCategory = resolveJjkDmgCategory(attacker, dmgType, opts.dmgCategory);
+  const pierceBarrier = !!opts.pierceBarrier;
+
+  // 0. «Накал битвы» для JJK-героев (PvP: 3-фазная кривая 5–10 мин; PvE: с 60 с +15%/30 с)
   const heatMult = getJjkBattleHeatMult(attacker);
   if (heatMult > 1) {
     dmg = Math.max(1, Math.round(dmg * heatMult));
@@ -129,43 +339,58 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgType = 'melee') 
   }
 
   // 3. Пассивка Годжо «Бесконечность»: при получении урона активируется (если не в КД) и режет урон на 75%
+  // Пробитие барьера (pierceBarrier) игнорирует 75% снижение урона!
   if (defender.isPlayer && defender.heroClass === 'gojo' && defender.state !== 'dead') {
-    if ((defender.gojoInfinityTimer || 0) <= 0 && (defender.gojoInfinityCd || 0) <= 0) {
-      defender.gojoInfinityTimer = 2.5;
-      emitSfx('parry');
-      emitParticles(defender.x, defender.y, '#5ce1ff', 14, 25, 130, 0.2, 0.45, 3.2);
-      emitText(defender.x, defender.y - 42, 'БЕСКОНЕЧНОСТЬ!', '#7ae6ff', 1.0);
-    }
-    if ((defender.gojoInfinityTimer || 0) > 0) {
-      dmg = Math.max(1, Math.round(dmg * 0.25));
+    const barrierReadyOrActive = (defender.gojoInfinityTimer || 0) > 0 || (defender.gojoInfinityCd || 0) <= 0;
+    if (pierceBarrier && barrierReadyOrActive) {
+      emitSfx('guardBreak');
+      emitParticles(defender.x, defender.y, '#ffe07d', 16, 40, 180, 0.2, 0.45, 3.6);
+      emitText(defender.x, defender.y - 52, 'ПРОБИТИЕ БАРЬЕРА!', '#ffe07d', 1.12);
+    } else {
+      if ((defender.gojoInfinityTimer || 0) <= 0 && (defender.gojoInfinityCd || 0) <= 0) {
+        defender.gojoInfinityTimer = 2.5;
+        emitSfx('parry');
+        emitParticles(defender.x, defender.y, '#5ce1ff', 14, 25, 130, 0.2, 0.45, 3.2);
+        emitText(defender.x, defender.y - 42, 'БЕСКОНЕЧНОСТЬ!', '#7ae6ff', 1.0);
+      }
+      if ((defender.gojoInfinityTimer || 0) > 0) {
+        dmg = Math.max(1, Math.round(dmg * 0.25));
+      }
     }
   }
 
-  // 4. Пассивка Махораги «Адаптация (Колесо Дхармы)»: до 6 стаков (-10% каждый = до -60%, КД 2.4 с) + хил +5 ОЗ
+  // 4. Пассивка Махораги «Адаптация (Колесо Дхармы)»: 11 категорий, 8 шагов по -7% (до -56%; пробивные до 5 шагов -35%), КД 4.0 с/категория
   if (defender.isPlayer && defender.heroClass === 'mahoraga' && defender.state !== 'dead') {
-    const key = dmgType === 'ranged' ? 'ranged' : dmgType === 'dot' ? 'dot' : 'melee';
-    if (!defender.mahoAdaptStacks) {
-      defender.mahoAdaptStacks = { melee: 0, ranged: 0, dot: 0 };
+    if (!defender.jjkAdaptMap) defender.jjkAdaptMap = {};
+    const catInfo = getJjkCategoryInfo(dmgCategory);
+    const catId = catInfo.id;
+    const cap = catInfo.maxStacks;
+    if (!defender.jjkAdaptMap[catId]) {
+      defender.jjkAdaptMap[catId] = { stacks: 0, lastHit: gameTime, lastTick: -99, decayAccum: 0 };
     }
-    const stacks = clamp(defender.mahoAdaptStacks[key] || 0, 0, 6);
+    const entry = defender.jjkAdaptMap[catId];
+    entry.lastHit = gameTime;
+    entry.decayAccum = 0;
+
+    const stacks = clamp(entry.stacks || 0, 0, cap);
     if (stacks > 0) {
-      dmg = Math.max(1, Math.round(dmg * (1 - stacks * 0.1)));
+      dmg = Math.max(1, Math.round(dmg * (1 - stacks * 0.07)));
     }
-    if ((defender.mahoAdaptCd || 0) <= 0 && stacks < 6) {
-      defender.mahoAdaptStacks[key] = stacks + 1;
-      defender.mahoTotalAdaptations = (defender.mahoTotalAdaptations || 0) + 1;
-      defender.mahoAdaptCd = 2.4;
+    const cdReady = isDevInfSkillsFor(defender) || gameTime - (entry.lastTick || -99) >= 4.0;
+    if (cdReady && stacks < cap) {
+      entry.stacks = stacks + 1;
+      entry.lastTick = gameTime;
+      defender.jjkAdaptCat = catId;
       defender.mahoWheelRot = (defender.mahoWheelRot || 0) + PI * 0.25;
       defender.mahoWheelFlash = 0.6;
-      const healAmt = Math.min(defender.maxHp - defender.hp, 5);
-      if (healAmt > 0) defender.hp += healAmt;
-      const typeLabel = key === 'ranged' ? 'СНАРЯДЫ' : key === 'dot' ? 'ЭФФЕКТЫ' : 'БЛИЖНИЙ';
+      syncMahoragaAdaptSummary(defender);
+      const healAmt = applyJjkHeal(defender, 5);
       emitSfx('parry');
       emitParticles(defender.x, defender.y, '#ffd86b', 14, 30, 140, 0.22, 0.48, 3.4);
       emitText(
         defender.x,
         defender.y - 46,
-        `АДАПТАЦИЯ (${typeLabel} ${stacks + 1}/6)${healAmt > 0 ? ` +${healAmt}` : ''}`,
+        `АДАПТАЦИЯ (${catInfo.label} ${entry.stacks}/${cap})${healAmt > 0 ? ` +${healAmt}` : ''}`,
         '#ffe07d',
         0.95
       );
@@ -203,7 +428,11 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
     });
   }
 
-  dmg = applyJjkDamageModifiers(attacker, target, dmg, dmgType);
+  dmg = applyJjkDamageModifiers(attacker, target, dmg, {
+    dmgType,
+    dmgCategory: opts.dmgCategory,
+    pierceBarrier: !!opts.pierceBarrier
+  });
 
   // Боссы (Некромант / Паладин / Колосс)
   if (
@@ -255,9 +484,8 @@ function onSukunaSlashHit(owner, target) {
     }
     if (owner.state !== 'dead' && owner.hp > 0) {
       const baseHeal = gameMode === 'pvp' ? PVP_BALANCE.sukunaRegenHeal : 6;
-      const healed = Math.min(owner.maxHp - owner.hp, baseHeal);
+      const healed = applyJjkHeal(owner, baseHeal);
       if (healed > 0) {
-        owner.hp += healed;
         emitParticles(owner.x, owner.y, '#ff3b5c', 10, 20, 100, 0.2, 0.42, 3.0);
         emitText(owner.x, owner.y - 36, `РЕГЕН +${healed}`, '#ff6b86', 0.98);
       }
@@ -283,6 +511,7 @@ function tryGojoBlue(p, aimAngle) {
   p.stateTimer = 0;
   p.stateDuration = hero.windup || 0.14;
   p.attackType = 'gojo_blue';
+  p.jjkLastTech = 'gojo_blue';
   const baseDmg = gameMode === 'pvp' ? Math.round(20 * PVP_BALANCE.gojoBlueDamageMult) : 20;
   p.attackDamage = baseDmg;
   p.attackOriginAngle = aimAngle;
@@ -311,6 +540,7 @@ function tryGojoRed(p, aimAngle) {
   p.stateTimer = 0;
   p.stateDuration = 0.16;
   p.attackType = 'gojo_red';
+  p.jjkLastTech = 'gojo_red';
   const baseDmg = gameMode === 'pvp' ? Math.round(30 * PVP_BALANCE.gojoRedDamageMult) : 30;
   p.attackDamage = baseDmg;
   p.attackOriginAngle = aimAngle;
@@ -337,6 +567,7 @@ function tryStartGojoPurple(p, aimAngle) {
   p.stateTimer = 0;
   p.stateDuration = 0.45;
   p.attackType = 'gojo_purple';
+  p.jjkLastTech = 'gojo_purple';
   p.attackOriginAngle = aimAngle;
   p.angle = aimAngle;
   p.gojoComboLock = true;
@@ -388,6 +619,7 @@ function detonateGojoBlue(pr, directHitId = null) {
       if (cand.id !== directHitId) {
         const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
           dmgType: 'ranged',
+          dmgCategory: 'gojo_blue_red',
           isHeavyOrSkill: false,
           consumePredator: false
         });
@@ -429,6 +661,7 @@ function detonateGojoRed(pr, directHitId = null) {
       if (cand.id !== directHitId) {
         const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
           dmgType: 'ranged',
+          dmgCategory: 'gojo_blue_red',
           isHeavyOrSkill: true,
           consumePredator: false
         });
@@ -478,6 +711,7 @@ function performSukunaCursorSlash(p, aimAngle, aimDist, isCounter = false) {
     emitText(p.x, p.y - 36, 'КОНТР-РАЗРЕЗ!', '#ff6b86', 1.02);
   }
 
+  p.jjkLastTech = 'sukuna_dismantle';
   const hitRadius = slashLen * 0.52;
   let anyHit = false;
   for (const cand of [...players, ...enemies]) {
@@ -486,6 +720,7 @@ function performSukunaCursorSlash(p, aimAngle, aimDist, isCounter = false) {
     if (dist(tx, ty, cand.x, cand.y) <= hitRadius + cand.radius) {
       const dealt = applyJjkDirectDamage(p, cand, baseDmg, {
         dmgType: 'ranged',
+        dmgCategory: 'sukuna_slash',
         pierceArmorRatio: isCounter ? 1.0 : 0.25,
         isHeavyOrSkill: isCounter
       });
@@ -515,6 +750,7 @@ function performSukunaCursorSlash(p, aimAngle, aimDist, isCounter = false) {
 }
 
 function fireSukunaWorldSlash(p, aimAngle) {
+  p.jjkLastTech = 'sukuna_dismantle';
   const baseDmg = gameMode === 'pvp' ? Math.round(44 * PVP_BALANCE.sukunaWorldSlashDamageMult) : 44;
   const speed = 680;
   const sx = p.x + Math.cos(aimAngle) * (p.radius + 16);
@@ -549,6 +785,7 @@ function trySukunaFuga(p, aimAngle) {
   p.stateTimer = 0;
   p.stateDuration = 0.75;
   p.attackType = 'sukuna_fuga';
+  p.jjkLastTech = 'sukuna_fuga';
   p.attackOriginAngle = aimAngle;
   p.angle = aimAngle;
   spendStamina(p, cost);
@@ -614,6 +851,7 @@ function detonateSukunaFuga(pr) {
       cand.vy += Math.sin(pushAng) * 520 * kbMult;
       const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
         dmgType: 'ranged',
+        dmgCategory: 'sukuna_slash',
         pierceArmorRatio: 0.35,
         isHeavyOrSkill: true
       });
@@ -671,10 +909,11 @@ function tryMahoragaDash(p, aimAngle) {
   p.skillDashSpeed = 710;
   p.skillDashHitIds.clear();
   p.angle = aimAngle;
+  p.jjkLastTech = 'mahoraga_pierce';
   spendStamina(p, cost);
-  p.rmbCooldown = (hero.rmbCooldown || 5.0) * getAltarCooldownMult(p);
+  p.rmbCooldown = (hero.rmbCooldown || 6.5) * getAltarCooldownMult(p);
   emitSfx('swingHeavy');
-  emitText(p.x, p.y - 36, 'ПРОЛОМ ГЕНЕРАЛА!', '#ffd86b', 1.05);
+  emitText(p.x, p.y - 36, 'РЫВОК ГЕНЕРАЛА!', '#ffd86b', 1.05);
 }
 
 function triggerMahoragaDashSlam(p) {
@@ -707,7 +946,9 @@ function triggerMahoragaDashSlam(p) {
       }
       const dealt = applyJjkDirectDamage(p, cand, baseDmg, {
         dmgType: 'melee',
+        dmgCategory: 'blade',
         pierceArmorRatio: 0.4,
+        pierceBarrier: true,
         isHeavyOrSkill: true
       });
       if (dealt > 0) {
@@ -810,7 +1051,8 @@ function tryJjkPlayerSkill(p, aimAngle) {
 
   if (p.heroClass === 'gojo') {
     jjkDomSeqId++;
-    const rad = 215;
+    const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
+    const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
     const dur = 3.5;
     const dom = {
       id: `dom${jjkDomSeqId}`,
@@ -819,6 +1061,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
       ownerIsPlayer: true,
       team: p.team,
       kind: 'void',
+      fullMap: true,
       x: p.x,
       y: p.y,
       radius: rad,
@@ -833,12 +1076,12 @@ function tryJjkPlayerSkill(p, aimAngle) {
     emitHitCinematic(p.x, p.y, 0.42);
     emitParticles(p.x, p.y, '#7ae6ff', 28, 50, 260, 0.3, 0.65, 3.8);
     emitText(p.x, p.y - 48, 'БЕЗГРАНИЧНАЯ ПУСТОТА!', '#7ae6ff', 1.25);
-    emitLog(`${p.name} раскрывает территорию: Безграничная Пустота!`, 'gold');
+    emitLog(`${p.name} раскрывает территорию на всю арену: Безграничная Пустота!`, 'gold');
 
     for (const cand of [...players, ...enemies]) {
       if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
       if (isFriendly(p, cand)) continue;
-      if (dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
+      if (dom.fullMap || dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
         if (isMahoragaVoidImmune(cand)) {
           dom.immuneShownIds.add(cand.id);
           emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
@@ -861,8 +1104,9 @@ function tryJjkPlayerSkill(p, aimAngle) {
 
   if (p.heroClass === 'sukuna') {
     jjkDomSeqId++;
-    const rad = 285;
-    const dur = 4.0;
+    const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
+    const rad = Math.round(Math.max(bounds.w, bounds.h) * 0.34);
+    const dur = 4.5;
     jjkDomains.push({
       id: `dom${jjkDomSeqId}`,
       ownerId: p.id,
@@ -870,6 +1114,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
       ownerIsPlayer: true,
       team: p.team,
       kind: 'shrine',
+      fullMap: false,
       x: p.x,
       y: p.y,
       radius: rad,
@@ -881,8 +1126,8 @@ function tryJjkPlayerSkill(p, aimAngle) {
     emitShake(9.5, 0.32);
     emitHitCinematic(p.x, p.y, 0.42);
     emitParticles(p.x, p.y, '#ff2442', 30, 55, 270, 0.28, 0.62, 4.0);
-    emitText(p.x, p.y - 48, 'ЗЛОВЕЩАЯ СВЯТЫНЯ!', '#ff425e', 1.25);
-    emitLog(`${p.name} раскрывает территорию: Зловещая Святыня!`, 'blood');
+    emitText(p.x, p.y - 48, 'ЗЛОВЕЩЕЕ СВЯТИЛИЩЕ!', '#ff425e', 1.25);
+    emitLog(`${p.name} раскрывает территорию: Зловещее Святилище (радиус ${rad} px)!`, 'blood');
     return true;
   }
 
@@ -934,7 +1179,9 @@ function tryJjkPlayerSkill(p, aimAngle) {
         }
         const dealt = applyJjkDirectDamage(p, cand, 20, {
           dmgType: 'melee',
+          dmgCategory: 'blade',
           pierceArmorRatio: 0.4,
+          pierceBarrier: true,
           isHeavyOrSkill: true
         });
         if (dealt > 0) {
@@ -991,6 +1238,35 @@ function updateJjkPlayerPreState(p, inp, dt) {
       p.gojoComboLock = false;
     } else if (!p.gojoComboLock) {
       tryStartGojoPurple(p, inp.aim);
+    }
+  }
+
+  // Угасание адаптации Махораги: если 30 с не было урона по категории -> -1 стак каждые 10 с
+  if (p.heroClass === 'mahoraga' && p.jjkAdaptMap) {
+    let changed = false;
+    for (const cat of Object.keys(p.jjkAdaptMap)) {
+      const entry = p.jjkAdaptMap[cat];
+      if (!entry || (entry.stacks || 0) <= 0) {
+        delete p.jjkAdaptMap[cat];
+        changed = true;
+        continue;
+      }
+      if (gameTime - (entry.lastHit || 0) >= 30.0) {
+        entry.decayAccum = (entry.decayAccum || 0) + dt;
+        if (entry.decayAccum >= 10.0) {
+          entry.decayAccum -= 10.0;
+          entry.stacks = Math.max(0, entry.stacks - 1);
+          changed = true;
+          if (entry.stacks <= 0) {
+            delete p.jjkAdaptMap[cat];
+          }
+        }
+      } else {
+        entry.decayAccum = 0;
+      }
+    }
+    if (changed) {
+      syncMahoragaAdaptSummary(p);
     }
   }
 }
@@ -1322,6 +1598,7 @@ function updateJjkProjectileStep(pr, idx, dt) {
         pr.hitIds.add(cand.id);
         const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
           dmgType: 'ranged',
+          dmgCategory: isPurple ? 'gojo_purple' : 'sukuna_slash',
           pierceArmorRatio: isPurple ? 0.65 : 1.0,
           bypassShields: !isPurple,
           isHeavyOrSkill: true
@@ -1362,6 +1639,7 @@ function updateJjkProjectileStep(pr, idx, dt) {
       }
       const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
         dmgType: 'ranged',
+        dmgCategory: 'gojo_blue_red',
         isHeavyOrSkill: pr.kind === 'jjk_red'
       });
       if (dealt > 0) {
@@ -1412,7 +1690,7 @@ function updateJjkWorldEffects(dt) {
       for (const cand of [...players, ...enemies]) {
         if (cand.id === dom.ownerId || cand.state === 'dead') continue;
         if (isFriendly(owner, cand)) continue;
-        if (dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+        if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
           if (isMahoragaVoidImmune(cand)) {
             if (!dom.immuneShownIds.has(cand.id)) {
               dom.immuneShownIds.add(cand.id);
@@ -1442,7 +1720,7 @@ function updateJjkWorldEffects(dt) {
         for (const cand of [...players, ...enemies]) {
           if (cand.id === dom.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
           if (isFriendly(owner, cand)) continue;
-          if (dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+          if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
             const slAng = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
             spawnJjkSlashVisual(
               cand.x + (Math.random() - 0.5) * 16,
@@ -1454,6 +1732,7 @@ function updateJjkWorldEffects(dt) {
             );
             const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
               dmgType: 'dot',
+              dmgCategory: 'sukuna_slash',
               pierceArmorRatio: 0.5,
               consumePredator: false
             });
@@ -1490,16 +1769,24 @@ function drawJjkWorldFallback(ctx) {
     ctx.globalAlpha = fade;
     const g = ctx.createRadialGradient(dom.x, dom.y, 12, dom.x, dom.y, dom.radius);
     if (dom.kind === 'void') {
-      g.addColorStop(0, 'rgba(18, 32, 72, 0.42)');
-      g.addColorStop(0.72, 'rgba(14, 18, 46, 0.34)');
-      g.addColorStop(1, 'rgba(76, 201, 255, 0.08)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(122, 230, 255, ${0.55 + pulse * 0.35})`;
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
+      if (dom.fullMap) {
+        ctx.fillStyle = 'rgba(14, 22, 56, 0.34)';
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        ctx.strokeStyle = `rgba(122, 230, 255, ${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(TILE, TILE, WORLD_W - TILE * 2, WORLD_H - TILE * 2);
+      } else {
+        g.addColorStop(0, 'rgba(18, 32, 72, 0.42)');
+        g.addColorStop(0.72, 'rgba(14, 18, 46, 0.34)');
+        g.addColorStop(1, 'rgba(76, 201, 255, 0.08)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(122, 230, 255, ${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      }
     } else {
       g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
       g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');

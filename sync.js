@@ -273,6 +273,18 @@ function serializeEntity(e) {
     mRot: Math.round((e.mahoWheelRot || 0) * 1000) / 1000,
     mFls: Math.round((e.mahoWheelFlash || 0) * 100) / 100,
     mBuf: Math.round((e.mahoAdaptBuffTimer || 0) * 100) / 100,
+    jAdS: e.jjkAdaptStacks || 0,
+    jAdC: e.jjkAdaptCat || '',
+    jPr: e.jjkPierceReady ? 1 : 0,
+    jLt: e.jjkLastTech || '',
+    jAdM:
+      e.isPlayer && e.heroClass === 'mahoraga' && e.jjkAdaptMap
+        ? Object.fromEntries(
+            Object.entries(e.jjkAdaptMap)
+              .filter(([, v]) => v && v.stacks > 0)
+              .map(([k, v]) => [k, v.stacks])
+          )
+        : undefined,
     pPh: e.paladinPhase || 1,
     pSh: Math.round((e.paladinShieldHp || 0) * 10) / 10,
     pShM: e.paladinShieldMax || 0,
@@ -346,6 +358,7 @@ function sendSnapshot() {
     door: doorOpen ? 1 : 0,
     diff: selectedDifficulty,
     gt: Math.round(gameTime * 100) / 100,
+    pe: Math.round(pvpElapsed * 10) / 10,
     w: waveNumber,
     sc: pvpScore,
     go: gameOver ? 1 : 0,
@@ -443,7 +456,7 @@ function sendSnapshot() {
     cBl: colossusBlasters.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), a: Math.round(b.angle * 1000) / 1000, t: Math.round(b.timer * 100) / 100, ct: b.chargeTime, ft: b.fireTime, w: b.width })),
     cDb: colossusDarkBeams.map((d) => ({ x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, d: d.delay })),
     cCs: colossusCutscene ? { k: colossusCutscene.kind, x: Math.round(colossusCutscene.x), y: Math.round(colossusCutscene.y), t: Math.round(colossusCutscene.timer * 100) / 100, d: colossusCutscene.duration, ix: Math.round(colossusCutscene.impX), iy: Math.round(colossusCutscene.impY), iv: colossusCutscene.impVisible ? 1 : 0 } : null,
-    jjkD: jjkDomains.map((d) => ({ id: d.id, o: d.ownerId, k: d.kind, x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, md: d.maxDuration })),
+    jjkD: jjkDomains.map((d) => ({ id: d.id, o: d.ownerId, k: d.kind, fm: d.fullMap ? 1 : 0, x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, md: d.maxDuration })),
     jjkS: jjkSlashes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), a: Math.round(s.angle * 1000) / 1000, l: s.len, t: Math.round(s.timer * 100) / 100, mt: s.maxTimer, h: s.heavy ? 1 : 0, c: s.color || '#ff2e4c' })),
     shop: shopState && shopState.open ? shopState : null,
     altar:
@@ -472,6 +485,7 @@ function applySnapshot(msg) {
     selectedDifficulty = msg.diff;
   }
   gameTime = msg.gt;
+  if (typeof msg.pe === 'number') pvpElapsed = msg.pe;
   waveNumber = msg.w || 1;
   if (
     gameMode === 'coop' &&
@@ -639,7 +653,7 @@ function applySnapshot(msg) {
   colossusBlasters = (Array.isArray(msg.cBl) ? msg.cBl : []).map((b) => ({ x: b.x, y: b.y, angle: b.a, timer: b.t, chargeTime: b.ct || 0.9, fireTime: b.ft || 0.46, width: b.w || 46 }));
   colossusDarkBeams = (Array.isArray(msg.cDb) ? msg.cDb : []).map((d) => ({ x: d.x, y: d.y, radius: d.r, timer: d.t, delay: d.d || 0.88 }));
   colossusCutscene = msg.cCs ? { kind: msg.cCs.k, x: msg.cCs.x, y: msg.cCs.y, timer: msg.cCs.t, duration: msg.cCs.d, impX: msg.cCs.ix, impY: msg.cCs.iy, impVisible: !!msg.cCs.iv } : null;
-  jjkDomains = (Array.isArray(msg.jjkD) ? msg.jjkD : []).map((d) => ({ id: d.id, ownerId: d.o, kind: d.k, x: d.x, y: d.y, radius: d.r, timer: d.t, maxDuration: d.md || 3.5 }));
+  jjkDomains = (Array.isArray(msg.jjkD) ? msg.jjkD : []).map((d) => ({ id: d.id, ownerId: d.o, kind: d.k, fullMap: !!d.fm, x: d.x, y: d.y, radius: d.r, timer: d.t, maxDuration: d.md || 3.5 }));
   jjkSlashes = (Array.isArray(msg.jjkS) ? msg.jjkS : []).map((s) => ({ x: s.x, y: s.y, angle: s.a, len: s.l, timer: s.t, maxTimer: s.mt || 0.22, heavy: !!s.h, color: s.c || '#ff2e4c' }));
 }
 
@@ -671,6 +685,19 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.mahoWheelRot = s.mRot || 0;
     e.mahoWheelFlash = s.mFls || 0;
     e.mahoAdaptBuffTimer = s.mBuf || 0;
+    e.jjkAdaptStacks = s.jAdS || 0;
+    e.jjkAdaptCat = s.jAdC || '';
+    e.jjkPierceReady = !!s.jPr;
+    e.jjkLastTech = s.jLt || '';
+    if (s.jAdM && typeof s.jAdM === 'object') {
+      const rebuilt = {};
+      for (const [k, st] of Object.entries(s.jAdM)) {
+        if (st > 0) rebuilt[k] = { stacks: st, lastHit: gameTime, lastTick: -99, decayAccum: 0 };
+      }
+      e.jjkAdaptMap = rebuilt;
+    } else if (e.heroClass === 'mahoraga') {
+      e.jjkAdaptMap = {};
+    }
     if (isPlayerList) {
       e.heroClass = s.hc || e.heroClass || 'knight';
       e.weaponKind = s.wk || window.HeroCatalog.getHero(e.heroClass).weaponKind;

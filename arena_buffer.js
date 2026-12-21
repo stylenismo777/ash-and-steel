@@ -57,6 +57,22 @@ function applyArenaMap(roomId) {
   }
 }
 
+function getArenaBounds() {
+  const cols = currentMap && currentMap.cols ? currentMap.cols : Math.round(WORLD_W / TILE);
+  const rows = currentMap && currentMap.rows ? currentMap.rows : Math.round(WORLD_H / TILE);
+  return {
+    w: WORLD_W,
+    h: WORLD_H,
+    cols,
+    rows,
+    tile: TILE,
+    minX: TILE,
+    maxX: WORLD_W - TILE,
+    minY: TILE,
+    maxY: WORLD_H - TILE
+  };
+}
+
 let lastNormalRoomId = null;
 
 function pickRoomForWave(wave) {

@@ -131,6 +131,46 @@
     arenaSandRings: true
   };
 
+  // Тема большой JJK PvP-арены: Станция Сибуя (подземка, холодный бетон и неон)
+  const SHIBUYA_THEME = {
+    floorR: 34,
+    floorG: 39,
+    floorB: 48,
+    wallBase: 44,
+    blockBase: 58,
+    mossChance: 0.0,
+    mossColor: 'rgba(28, 38, 52, 0.22)',
+    bloodDrops: 6,
+    bloodAlpha: 0.24,
+    centerRing: 'rgba(116, 186, 240, 0.28)',
+    brazierGlowInner: '126, 212, 255',
+    brazierGlowMid: '62, 134, 214',
+    flameOuter: '#3578c8',
+    flameInner: '#d4f3ff',
+    sparkA: '#78d4ff',
+    sparkB: '#d8f4ff'
+  };
+
+  // Тема большой JJK PvP-арены: Руины Синдзюку (разрушенный перекрёсток, асфальт и пепел)
+  const SHINJUKU_THEME = {
+    floorR: 38,
+    floorG: 36,
+    floorB: 40,
+    wallBase: 46,
+    blockBase: 56,
+    mossChance: 0.02,
+    mossColor: 'rgba(34, 32, 36, 0.26)',
+    bloodDrops: 10,
+    bloodAlpha: 0.28,
+    centerRing: 'rgba(218, 96, 114, 0.26)',
+    brazierGlowInner: '255, 128, 72',
+    brazierGlowMid: '188, 54, 48',
+    flameOuter: '#b8322c',
+    flameInner: '#ffcf7a',
+    sparkA: '#ff7d48',
+    sparkB: '#ffd88a'
+  };
+
   function makeCornerBraziers(cols, rows) {
     const w = cols * TILE;
     const h = rows * TILE;
@@ -143,9 +183,9 @@
   }
 
   // ============================================================================
-  // КАРТЫ ДЛЯ PVP-РЕЖИМА (ТРОННЫЙ ЗАЛ, ЗАТОПЛЕННЫЙ СКЛЕП, КРОВАВЫЙ КОЛИЗЕЙ)
+  // КАРТЫ ДЛЯ PVP-РЕЖИМА (ТРОННЫЙ ЗАЛ, СКЛЕП, КОЛИЗЕЙ + БОЛЬШИЕ АРЕНЫ JJK 36×24)
   // ============================================================================
-  const PVP_MAP_ORDER = ['castle_boss', 'crypt', 'coliseum'];
+  const PVP_MAP_ORDER = ['castle_boss', 'crypt', 'coliseum', 'shibuya_station', 'shinjuku_ruins'];
 
   const MAPS = {
     castle_boss: {
@@ -237,6 +277,69 @@
       ],
       hasCenterGrate: false,
       decorPreset: 'coliseum'
+    },
+
+    shibuya_station: {
+      id: 'shibuya_station',
+      chapterId: 'jjk_shibuya',
+      name: 'Станция Сибуя — 36×24',
+      shortDesc: 'Большая арена — JJK • Подземка, колонны и платформы',
+      isLargeJjkArena: true,
+      cols: 36,
+      rows: 24,
+      theme: SHIBUYA_THEME,
+      blocks: [
+        // Симметричные разрушаемые колонны платформ подземки с широкими коридорами по центру и флангам
+        { c: 8, r: 5, w: 2, h: 2, style: 'pillar' },
+        { c: 17, r: 5, w: 2, h: 2, style: 'pillar' },
+        { c: 26, r: 5, w: 2, h: 2, style: 'pillar' },
+        { c: 8, r: 17, w: 2, h: 2, style: 'pillar' },
+        { c: 17, r: 17, w: 2, h: 2, style: 'pillar' },
+        { c: 26, r: 17, w: 2, h: 2, style: 'pillar' },
+        // Боковые колонны-укрытия у входов на центральный перрон
+        { c: 11, r: 11, w: 2, h: 2, style: 'pillar' },
+        { c: 23, r: 11, w: 2, h: 2, style: 'pillar' }
+      ],
+      braziers: [
+        ...makeCornerBraziers(36, 24),
+        { x: 18 * TILE, y: TILE * 2.4 },
+        { x: 18 * TILE, y: 24 * TILE - TILE * 2.4 },
+        { x: 18 * TILE, y: 12 * TILE }
+      ],
+      hasCenterGrate: false,
+      decorPreset: 'shibuya_station'
+    },
+
+    shinjuku_ruins: {
+      id: 'shinjuku_ruins',
+      chapterId: 'jjk_shinjuku',
+      name: 'Руины Синдзюку — 36×24',
+      shortDesc: 'Большая арена — JJK • Разрушенный перекрёсток и опоры',
+      isLargeJjkArena: true,
+      cols: 36,
+      rows: 24,
+      theme: SHINJUKU_THEME,
+      blocks: [
+        // Центральные разрушаемые опоры вокруг перекрёстка
+        { c: 14, r: 8, w: 2, h: 2, style: 'pillar' },
+        { c: 20, r: 8, w: 2, h: 2, style: 'pillar' },
+        { c: 14, r: 14, w: 2, h: 2, style: 'pillar' },
+        { c: 20, r: 14, w: 2, h: 2, style: 'pillar' },
+        // Фланговые обломки и разрушаемые опоры зданий
+        { c: 7, r: 6, w: 2, h: 2, style: 'pillar' },
+        { c: 27, r: 6, w: 2, h: 2, style: 'pillar' },
+        { c: 7, r: 16, w: 2, h: 2, style: 'pillar' },
+        { c: 27, r: 16, w: 2, h: 2, style: 'pillar' },
+        { c: 17, r: 3, w: 2, h: 1, style: 'barrier' },
+        { c: 17, r: 20, w: 2, h: 1, style: 'barrier' }
+      ],
+      braziers: [
+        ...makeCornerBraziers(36, 24),
+        { x: 11 * TILE, y: 12 * TILE },
+        { x: 25 * TILE, y: 12 * TILE }
+      ],
+      hasCenterGrate: false,
+      decorPreset: 'shinjuku_ruins'
     }
   };
 
@@ -721,14 +824,98 @@
     c.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
   }
 
-  // Зубчатая каменная стена для всех 8 арен Главы I
+  // Зубчатая каменная стена (и современные бетонные стены для JJK-арен Сибуи/Синдзюку)
   function drawCastleWallTile(c, col, row, cols, rows, room) {
     const x = col * TILE;
     const y = row * TILE;
     const isPaladin = room.decorPreset === 'paladin_chapel';
     const isNecro = room.decorPreset === 'necro_dungeon';
+    const isShibuya = room.decorPreset === 'shibuya_station';
+    const isShinjuku = room.decorPreset === 'shinjuku_ruins';
     const seed = row * 41 + col * 19 + room.id.length * 7;
     const v = seededRand(seed);
+
+    if (isShibuya) {
+      // Тёмная бетонно-плиточная стена тоннеля метро Сибуя
+      const base = 34 + Math.floor(v * 7);
+      const g = c.createLinearGradient(x, y, x + TILE, y + TILE);
+      g.addColorStop(0, `rgb(${base + 6}, ${base + 11}, ${base + 19})`);
+      g.addColorStop(1, `rgb(${base - 8}, ${base - 5}, ${base + 2})`);
+      c.fillStyle = g;
+      c.fillRect(x, y, TILE, TILE);
+
+      // Внутренняя грань и холодная металлическая кромка
+      if (row === 0 && col > 0 && col < cols - 1) {
+        c.fillStyle = 'rgba(8, 12, 20, 0.82)';
+        c.fillRect(x, y + TILE - 12, TILE, 12);
+        // Полоса линии метро вдоль стены
+        c.fillStyle = 'rgba(72, 168, 224, 0.55)';
+        c.fillRect(x, y + TILE - 15, TILE, 3);
+      } else if (row === rows - 1 && col > 0 && col < cols - 1) {
+        c.fillStyle = 'rgba(72, 168, 224, 0.42)';
+        c.fillRect(x, y + 2, TILE, 3);
+      } else if (col === 0 && row > 0 && row < rows - 1) {
+        c.fillStyle = 'rgba(8, 12, 20, 0.8)';
+        c.fillRect(x + TILE - 10, y, 10, TILE);
+      } else if (col === cols - 1 && row > 0 && row < rows - 1) {
+        c.fillStyle = 'rgba(8, 12, 20, 0.8)';
+        c.fillRect(x, y, 10, TILE);
+      }
+
+      // Плиточные швы тоннеля и тёмный контур
+      c.strokeStyle = 'rgba(8, 11, 18, 0.85)';
+      c.lineWidth = 1.4;
+      c.strokeRect(x + 0.7, y + 0.7, TILE - 1.4, TILE - 1.4);
+      c.strokeStyle = 'rgba(130, 175, 215, 0.1)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(x + 2, y + TILE * 0.5);
+      c.lineTo(x + TILE - 2, y + TILE * 0.5);
+      c.stroke();
+      return;
+    }
+
+    if (isShinjuku) {
+      // Разрушенная железобетонная стена-ограждение Синдзюку
+      const base = 40 + Math.floor(v * 9);
+      const g = c.createLinearGradient(x, y, x + TILE, y + TILE);
+      g.addColorStop(0, `rgb(${base + 8}, ${base + 6}, ${base + 7})`);
+      g.addColorStop(1, `rgb(${base - 10}, ${base - 11}, ${base - 9})`);
+      c.fillStyle = g;
+      c.fillRect(x, y, TILE, TILE);
+
+      // 2.5D внутренняя грань бетонной плиты
+      if (row === 0 && col > 0 && col < cols - 1) {
+        c.fillStyle = 'rgba(10, 9, 12, 0.82)';
+        c.fillRect(x, y + TILE - 12, TILE, 12);
+        c.fillStyle = 'rgba(210, 195, 180, 0.14)';
+        c.fillRect(x, y + TILE - 14, TILE, 2);
+      } else if (row === rows - 1 && col > 0 && col < cols - 1) {
+        c.fillStyle = 'rgba(210, 195, 180, 0.1)';
+        c.fillRect(x, y + 1, TILE, 3);
+      } else if (col === 0 && row > 0 && row < rows - 1) {
+        c.fillStyle = 'rgba(10, 9, 12, 0.78)';
+        c.fillRect(x + TILE - 9, y, 9, TILE);
+      } else if (col === cols - 1 && row > 0 && row < rows - 1) {
+        c.fillStyle = 'rgba(10, 9, 12, 0.78)';
+        c.fillRect(x, y, 9, TILE);
+      }
+
+      // Трещины в бетоне и швы блоков
+      c.strokeStyle = 'rgba(9, 8, 11, 0.88)';
+      c.lineWidth = 1.5;
+      c.strokeRect(x + 0.75, y + 0.75, TILE - 1.5, TILE - 1.5);
+      if (v > 0.52) {
+        c.strokeStyle = 'rgba(8, 7, 10, 0.65)';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(x + 8 + v * 14, y + 6);
+        c.lineTo(x + 16 + v * 12, y + 20);
+        c.lineTo(x + 10 + v * 16, y + 34);
+        c.stroke();
+      }
+      return;
+    }
 
     const base = room.theme.wallBase;
     const r0 = base + (isPaladin ? 12 : isNecro ? -2 : 2) + Math.floor(v * 9);
@@ -1696,6 +1883,88 @@
     } else if (preset === 'paladin_chapel') {
       drawBookshelf(c, TILE - 4, h * 0.5 - 38, 76, 301, true);
       drawBookshelf(c, w - TILE - 14, h * 0.5 - 38, 76, 317, true);
+    } else if (preset === 'shibuya_station') {
+      // Настенные станционные светильники, табло линии метро и вентрешётки Сибуи
+      c.save();
+      const lampXs = [w * 0.14, w * 0.32, w * 0.5, w * 0.68, w * 0.86];
+      for (const lx of lampXs) {
+        // Холодный конус света от верхней и нижней стены
+        const gTop = c.createRadialGradient(lx, TILE + 12, 4, lx, TILE + 48, 125);
+        gTop.addColorStop(0, 'rgba(168, 224, 255, 0.22)');
+        gTop.addColorStop(0.55, 'rgba(88, 168, 232, 0.08)');
+        gTop.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = gTop;
+        c.fillRect(lx - 130, TILE, 260, 175);
+
+        const gBot = c.createRadialGradient(lx, h - TILE - 12, 4, lx, h - TILE - 48, 125);
+        gBot.addColorStop(0, 'rgba(168, 224, 255, 0.2)');
+        gBot.addColorStop(0.55, 'rgba(88, 168, 232, 0.07)');
+        gBot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = gBot;
+        c.fillRect(lx - 130, h - TILE - 175, 260, 175);
+
+        // Корпус люминесцентной лампы на стене
+        c.fillStyle = '#0f141e';
+        c.fillRect(lx - 34, TILE - 11, 68, 7);
+        c.fillStyle = '#c8f0ff';
+        c.fillRect(lx - 30, TILE - 9, 60, 3);
+
+        c.fillStyle = '#0f141e';
+        c.fillRect(lx - 34, h - TILE + 4, 68, 7);
+        c.fillStyle = '#c8f0ff';
+        c.fillRect(lx - 30, h - TILE + 6, 60, 3);
+      }
+
+      // Станционные таблички «SHIBUYA B5F» на верхней стене
+      for (const sx of [w * 0.23, w * 0.77]) {
+        c.fillStyle = '#111827';
+        c.strokeStyle = '#38bdf8';
+        c.lineWidth = 1.6;
+        c.fillRect(sx - 44, 10, 88, 20);
+        c.strokeRect(sx - 44, 10, 88, 20);
+        c.fillStyle = '#e0f2fe';
+        c.font = 'bold 10px Consolas, monospace';
+        c.textAlign = 'center';
+        c.fillText('SHIBUYA B5F', sx, 23);
+      }
+
+      // Вентиляционные решётки в боковых стенах тоннеля
+      for (const gy of [h * 0.28, h * 0.5, h * 0.72]) {
+        drawWallGrate(c, 10, gy - 22, 24, 44);
+        drawWallGrate(c, w - 34, gy - 22, 24, 44);
+      }
+      c.restore();
+    } else if (preset === 'shinjuku_ruins') {
+      // Настенный декор Синдзюку: разбитые уличные прожекторы и тлеющие отблески пожаров по периметру
+      c.save();
+      const glowSpots = [
+        [w * 0.22, TILE + 8, 'rgba(255, 118, 56, 0.18)'],
+        [w * 0.78, TILE + 8, 'rgba(255, 92, 64, 0.16)'],
+        [w * 0.26, h - TILE - 8, 'rgba(255, 128, 62, 0.15)'],
+        [w * 0.74, h - TILE - 8, 'rgba(220, 62, 74, 0.17)']
+      ];
+      for (const [gx, gy, col] of glowSpots) {
+        const rg = c.createRadialGradient(gx, gy, 6, gx, gy, 130);
+        rg.addColorStop(0, col);
+        rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = rg;
+        c.beginPath();
+        c.arc(gx, gy, 130, 0, TAU);
+        c.fill();
+      }
+      // Торчащая арматура из разбитых бетонных стен
+      c.strokeStyle = '#1b191d';
+      c.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const rx = TILE * (4 + i * 4);
+        c.beginPath();
+        c.moveTo(rx, TILE - 2);
+        c.lineTo(rx + (i % 2 === 0 ? 7 : -6), TILE + 12);
+        c.moveTo(rx + 6, h - TILE + 2);
+        c.lineTo(rx + (i % 2 === 0 ? -5 : 8), h - TILE - 11);
+        c.stroke();
+      }
+      c.restore();
     }
   }
 
@@ -2212,6 +2481,356 @@
       drawRubbleCluster(c, w - TILE * 3.0, TILE * 2.8, 6, 30, 953, 74);
       drawRubbleCluster(c, TILE * 3.0, h - TILE * 2.8, 6, 30, 967, 74);
       drawRubbleCluster(c, w - TILE * 3.0, h - TILE * 2.8, 6, 30, 977, 74);
+    } else if (preset === 'shibuya_station') {
+      // СТАНЦИЯ СИБУЯ (36×24 = 1728×1152): ночной перрон метро, рельсы со шпалами, тактильная плитка и проклятая энергия
+      const trackH = TILE * 2.55; // Верхний и нижний ж/д пути вдоль стен (r = 1..3.55 и r = 20.45..23)
+      const topTrackY = TILE;
+      const botTrackY = h - TILE - trackH;
+      const platTopY = topTrackY + trackH;
+      const platBotY = botTrackY;
+
+      // Хелпер отрисовки ж/д пути (щебень, шпалы, два стальных рельса)
+      const drawSubwayTrack = (ty, th, seedOff) => {
+        c.save();
+        // Тёмное углубление пути
+        c.fillStyle = '#11151d';
+        c.fillRect(TILE, ty, w - TILE * 2, th);
+
+        // Тёмный гравий / балласт
+        for (let i = 0; i < 240; i++) {
+          const gx = TILE + 6 + seededRand(seedOff + i * 13) * (w - TILE * 2 - 12);
+          const gy = ty + 6 + seededRand(seedOff + 500 + i * 17) * (th - 12);
+          const gr = 1.6 + seededRand(seedOff + 900 + i * 7) * 2.4;
+          const sh = 24 + Math.floor(seededRand(seedOff + 1300 + i * 11) * 22);
+          c.fillStyle = `rgb(${sh}, ${sh + 3}, ${sh + 8})`;
+          c.fillRect(gx, gy, gr * 1.4, gr);
+        }
+
+        // Железобетонные/деревянные шпалы по всей длине станции
+        for (let sx = TILE + 12; sx < w - TILE - 12; sx += 26) {
+          c.fillStyle = '#232024';
+          c.strokeStyle = '#0a0b0e';
+          c.lineWidth = 1;
+          c.fillRect(sx, ty + 14, 10, th - 28);
+          c.strokeRect(sx, ty + 14, 10, th - 28);
+          // Болты крепления рельсов
+          c.fillStyle = '#525866';
+          c.fillRect(sx + 2, ty + 25, 6, 4);
+          c.fillRect(sx + 2, ty + th - 29, 6, 4);
+        }
+
+        // Два стальных рельса с металлическим бликом и тёмным контуром
+        const railYs = [ty + 27, ty + th - 27];
+        for (const ry of railYs) {
+          c.fillStyle = '#090b10';
+          c.fillRect(TILE, ry - 4, w - TILE * 2, 8);
+          c.fillStyle = '#5a6678';
+          c.fillRect(TILE, ry - 2.4, w - TILE * 2, 4.8);
+          c.fillStyle = '#a8c2dc';
+          c.fillRect(TILE, ry - 1.6, w - TILE * 2, 1.5);
+        }
+
+        // Тень от края платформы на пути
+        const edgeGrad = c.createLinearGradient(0, ty, 0, ty + th);
+        edgeGrad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+        edgeGrad.addColorStop(0.22, 'rgba(0, 0, 0, 0)');
+        edgeGrad.addColorStop(0.78, 'rgba(0, 0, 0, 0)');
+        edgeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+        c.fillStyle = edgeGrad;
+        c.fillRect(TILE, ty, w - TILE * 2, th);
+        c.restore();
+      };
+
+      drawSubwayTrack(topTrackY, trackH, 1100);
+      drawSubwayTrack(botTrackY, trackH, 2200);
+
+      // Кромки перрона и жёлтые тактильные предупредительные полосы вдоль обоих путей
+      c.save();
+      const drawPlatformEdge = (edgeY, isTopEdge) => {
+        const curbY = isTopEdge ? edgeY : edgeY - 10;
+        const tactileY = isTopEdge ? edgeY + 14 : edgeY - 30;
+        // Бетонный бордюр перрона
+        c.fillStyle = '#475264';
+        c.fillRect(TILE, curbY, w - TILE * 2, 10);
+        c.strokeStyle = '#0c1018';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(TILE, edgeY);
+        c.lineTo(w - TILE, edgeY);
+        c.stroke();
+
+        // Предупредительная тёмная подложка + ярко-жёлтая тактильная плитка
+        c.fillStyle = '#141820';
+        c.fillRect(TILE, tactileY - 2, w - TILE * 2, 20);
+        c.fillStyle = '#d4a62a';
+        c.fillRect(TILE, tactileY, w - TILE * 2, 16);
+
+        // Рельефные тактильные швы и пупырышки
+        c.strokeStyle = 'rgba(24, 18, 8, 0.55)';
+        c.lineWidth = 1.2;
+        for (let tx = TILE; tx < w - TILE; tx += 32) {
+          c.beginPath();
+          c.moveTo(tx, tactileY);
+          c.lineTo(tx, tactileY + 16);
+          c.stroke();
+          // Тактильные полоски-пупырышки
+          c.fillStyle = 'rgba(255, 232, 130, 0.52)';
+          c.fillRect(tx + 5, tactileY + 3, 22, 2.5);
+          c.fillRect(tx + 5, tactileY + 10.5, 22, 2.5);
+        }
+      };
+      drawPlatformEdge(platTopY, true);
+      drawPlatformEdge(platBotY, false);
+
+      // Центральная разметка перрона (направляющая линия + зоны посадки)
+      const cy = h * 0.5;
+      c.strokeStyle = 'rgba(130, 178, 224, 0.16)';
+      c.lineWidth = 2;
+      c.strokeRect(TILE * 2.5, platTopY + 46, w - TILE * 5, platBotY - platTopY - 92);
+
+      // Отблески холодных станционных ламп на плитке вдоль центрального коридора
+      const lightXs = [w * 0.18, w * 0.34, w * 0.5, w * 0.66, w * 0.82];
+      for (const lx of lightXs) {
+        const lg = c.createRadialGradient(lx, cy, 10, lx, cy, 170);
+        lg.addColorStop(0, 'rgba(168, 226, 255, 0.13)');
+        lg.addColorStop(0.55, 'rgba(92, 166, 232, 0.05)');
+        lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = lg;
+        c.beginPath();
+        c.ellipse(lx, cy, 180, 115, 0, 0, TAU);
+        c.fill();
+      }
+
+      // Лёгкий фиолетово-лазурный налёт проклятой энергии (инцидент в Сибуе)
+      const cursedSpots = [
+        [w * 0.5, cy, 240, 'rgba(138, 92, 246, 0.11)', 'rgba(56, 189, 248, 0.06)'],
+        [w * 0.28, cy - 110, 150, 'rgba(56, 189, 248, 0.09)', 'rgba(138, 92, 246, 0.04)'],
+        [w * 0.72, cy + 110, 160, 'rgba(168, 85, 247, 0.09)', 'rgba(56, 189, 248, 0.04)']
+      ];
+      for (const [cx0, cy0, rad, colA, colB] of cursedSpots) {
+        const cg = c.createRadialGradient(cx0, cy0, 12, cx0, cy0, rad);
+        cg.addColorStop(0, colA);
+        cg.addColorStop(0.55, colB);
+        cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = cg;
+        c.beginPath();
+        c.arc(cx0, cy0, rad, 0, TAU);
+        c.fill();
+      }
+
+      // Трещины на плитке перрона от схваток магов
+      const crackCenters = [
+        [w * 0.36, cy - 65, 68],
+        [w * 0.64, cy + 55, 74],
+        [w * 0.5, cy + 140, 56],
+        [w * 0.22, cy + 95, 52]
+      ];
+      for (let ci = 0; ci < crackCenters.length; ci++) {
+        const [kx, ky, kr] = crackCenters[ci];
+        c.strokeStyle = 'rgba(8, 10, 16, 0.72)';
+        c.lineWidth = 1.6;
+        for (let b = 0; b < 5; b++) {
+          const a = (TAU / 5) * b + seededRand(3300 + ci * 19 + b * 7) * 0.7;
+          const l1 = kr * (0.35 + seededRand(3400 + ci * 11 + b) * 0.35);
+          const l2 = kr * (0.65 + seededRand(3500 + ci * 13 + b) * 0.4);
+          c.beginPath();
+          c.moveTo(kx, ky);
+          c.lineTo(kx + Math.cos(a) * l1, ky + Math.sin(a) * l1);
+          c.lineTo(kx + Math.cos(a + 0.25) * l2, ky + Math.sin(a + 0.25) * l2);
+          c.stroke();
+        }
+      }
+      c.restore();
+    } else if (preset === 'shinjuku_ruins') {
+      // РУИНЫ СИНДЗЮКУ (36×24 = 1728×1152): разрушенный перекрёсток мегаполиса, зебра, воронки, арматура и пепел
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const roadHalfW = TILE * 4.2; // Вертикальная магистраль (ширина ~403px)
+      const roadHalfH = TILE * 3.6; // Горизонтальная магистраль (высота ~345px)
+
+      c.save();
+      // 1. Тротуарные кварталы в 4 углах арены (светлее асфальта, с плиткой и бетонным бордюром)
+      const quadrants = [
+        [TILE, TILE, cx - roadHalfW - TILE, cy - roadHalfH - TILE],
+        [cx + roadHalfW, TILE, w - TILE - (cx + roadHalfW), cy - roadHalfH - TILE],
+        [TILE, cy + roadHalfH, cx - roadHalfW - TILE, h - TILE - (cy + roadHalfH)],
+        [cx + roadHalfW, cy + roadHalfH, w - TILE - (cx + roadHalfW), h - TILE - (cy + roadHalfH)]
+      ];
+      for (const [qx, qy, qw, qh] of quadrants) {
+        c.fillStyle = '#36343a';
+        c.fillRect(qx, qy, qw, qh);
+        // Сетка тротуарной плитки
+        c.strokeStyle = 'rgba(16, 15, 20, 0.52)';
+        c.lineWidth = 1.2;
+        for (let sx = qx; sx <= qx + qw; sx += 36) {
+          c.beginPath();
+          c.moveTo(sx, qy);
+          c.lineTo(sx, qy + qh);
+          c.stroke();
+        }
+        for (let sy = qy; sy <= qy + qh; sy += 36) {
+          c.beginPath();
+          c.moveTo(qx, sy);
+          c.lineTo(qx + qw, sy);
+          c.stroke();
+        }
+        // Бетонный бордюр тротуара
+        c.strokeStyle = '#5a5660';
+        c.lineWidth = 5;
+        c.strokeRect(qx + 2.5, qy + 2.5, qw - 5, qh - 5);
+        c.strokeStyle = '#111014';
+        c.lineWidth = 2;
+        c.strokeRect(qx, qy, qw, qh);
+      }
+
+      // 2. Тёмный асфальт проезжей части перекрёстка
+      c.fillStyle = '#1e1d22';
+      c.fillRect(TILE, cy - roadHalfH, w - TILE * 2, roadHalfH * 2);
+      c.fillRect(cx - roadHalfW, TILE, roadHalfW * 2, h - TILE * 2);
+
+      // Зернистая фактура и потёртости асфальта
+      for (let i = 0; i < 320; i++) {
+        const ax = TILE + 8 + seededRand(4100 + i * 17) * (w - TILE * 2 - 16);
+        const ay = TILE + 8 + seededRand(4500 + i * 23) * (h - TILE * 2 - 16);
+        const onRoad = Math.abs(ax - cx) < roadHalfW || Math.abs(ay - cy) < roadHalfH;
+        if (!onRoad) continue;
+        const sh = 20 + Math.floor(seededRand(4900 + i * 11) * 26);
+        c.fillStyle = `rgba(${sh}, ${sh}, ${sh + 3}, 0.55)`;
+        c.fillRect(ax, ay, 2 + seededRand(5100 + i) * 3, 2 + seededRand(5300 + i) * 2.5);
+      }
+
+      // 3. Выцветшая белая и жёлтая дорожная разметка + 4 пешеходные «зебры» вокруг центра
+      // Пунктирные разделители полос на 4 рукавах дороги
+      c.fillStyle = 'rgba(218, 214, 202, 0.36)';
+      // Левый и правый рукав
+      for (let lx = TILE + 24; lx < cx - roadHalfW - 68; lx += 52) {
+        c.fillRect(lx, cy - 3, 28, 6);
+      }
+      for (let lx = cx + roadHalfW + 46; lx < w - TILE - 28; lx += 52) {
+        c.fillRect(lx, cy - 3, 28, 6);
+      }
+      // Верхний и нижний рукав
+      for (let ly = TILE + 24; ly < cy - roadHalfH - 64; ly += 50) {
+        c.fillRect(cx - 3, ly, 6, 26);
+      }
+      for (let ly = cy + roadHalfH + 42; ly < h - TILE - 28; ly += 50) {
+        c.fillRect(cx - 3, ly, 6, 26);
+      }
+
+      // Пешеходные «зебры» на всех 4 сторонах перекрёстка
+      c.fillStyle = 'rgba(226, 222, 210, 0.42)';
+      // Левая и правая вертикальные зебры
+      for (let zy = cy - roadHalfH + 18; zy < cy + roadHalfH - 22; zy += 32) {
+        c.fillRect(cx - roadHalfW - 52, zy, 44, 16);
+        c.fillRect(cx + roadHalfW + 8, zy, 44, 16);
+      }
+      // Верхняя и нижняя горизонтальные зебры
+      for (let zx = cx - roadHalfW + 20; zx < cx + roadHalfW - 24; zx += 34) {
+        c.fillRect(zx, cy - roadHalfH - 50, 18, 42);
+        c.fillRect(zx, cy + roadHalfH + 8, 18, 42);
+      }
+
+      // Стоп-линии перед зебрами
+      c.fillStyle = 'rgba(220, 214, 202, 0.32)';
+      c.fillRect(cx - roadHalfW - 64, cy - roadHalfH + 10, 5, roadHalfH * 2 - 20);
+      c.fillRect(cx + roadHalfW + 59, cy - roadHalfH + 10, 5, roadHalfH * 2 - 20);
+      c.fillRect(cx - roadHalfW + 10, cy - roadHalfH - 62, roadHalfW * 2 - 20, 5);
+      c.fillRect(cx - roadHalfW + 10, cy + roadHalfH + 57, roadHalfW * 2 - 20, 5);
+
+      // 4. Воронки и ветвящиеся трещины от прошлых битв в Синдзюку
+      const craters = [
+        [cx - 18, cy + 12, 92],
+        [cx - 310, cy - 64, 58],
+        [cx + 320, cy + 72, 66],
+        [cx + 125, cy - 260, 52],
+        [cx - 155, cy + 250, 54]
+      ];
+      for (let ci = 0; ci < craters.length; ci++) {
+        const [kx, ky, kr] = craters[ci];
+        const cg = c.createRadialGradient(kx, ky, 6, kx, ky, kr);
+        cg.addColorStop(0, 'rgba(8, 7, 9, 0.78)');
+        cg.addColorStop(0.55, 'rgba(18, 15, 18, 0.42)');
+        cg.addColorStop(1, 'rgba(18, 15, 18, 0)');
+        c.fillStyle = cg;
+        c.beginPath();
+        c.arc(kx, ky, kr, 0, TAU);
+        c.fill();
+
+        // Трещины, расходящиеся от воронки
+        c.strokeStyle = 'rgba(6, 5, 8, 0.88)';
+        c.lineWidth = 1.8;
+        for (let b = 0; b < 7; b++) {
+          const a = (TAU / 7) * b + seededRand(6100 + ci * 17 + b * 5) * 0.5;
+          const r1 = kr * (0.4 + seededRand(6200 + ci * 13 + b) * 0.35);
+          const r2 = kr * (0.8 + seededRand(6300 + ci * 11 + b) * 0.5);
+          c.beginPath();
+          c.moveTo(kx, ky);
+          c.lineTo(kx + Math.cos(a) * r1, ky + Math.sin(a) * r1);
+          c.lineTo(kx + Math.cos(a + 0.22) * r2, ky + Math.sin(a + 0.22) * r2);
+          c.stroke();
+        }
+      }
+
+      // 5. Обломки бетона с торчащей гнутой арматурой
+      const debrisSpots = [
+        [TILE * 4.5, TILE * 3.8, 7101],
+        [w - TILE * 4.6, TILE * 4.0, 7207],
+        [TILE * 4.8, h - TILE * 3.9, 7309],
+        [w - TILE * 4.5, h - TILE * 4.2, 7411],
+        [cx - 210, cy - 190, 7517],
+        [cx + 220, cy + 195, 7621],
+        [cx + 240, cy - 185, 7727],
+        [cx - 235, cy + 185, 7831]
+      ];
+      for (const [dx, dy, dSeed] of debrisSpots) {
+        drawRubbleCluster(c, dx, dy, 7, 34, dSeed, 62);
+        // Торчащие стальные прутья арматуры
+        c.strokeStyle = '#18161a';
+        c.lineWidth = 2.0;
+        c.lineCap = 'round';
+        for (let r = 0; r < 3; r++) {
+          const a = seededRand(dSeed + 40 + r * 9) * TAU;
+          const len = 14 + seededRand(dSeed + 80 + r * 7) * 18;
+          const ox = dx + (seededRand(dSeed + 120 + r) - 0.5) * 16;
+          const oy = dy + (seededRand(dSeed + 160 + r) - 0.5) * 16;
+          c.beginPath();
+          c.moveTo(ox, oy);
+          c.lineTo(ox + Math.cos(a) * len, oy + Math.sin(a) * len);
+          c.stroke();
+          // Ржавый отблеск на арматуре
+          c.strokeStyle = 'rgba(138, 74, 52, 0.55)';
+          c.lineWidth = 0.9;
+          c.beginPath();
+          c.moveTo(ox, oy);
+          c.lineTo(ox + Math.cos(a) * len * 0.8, oy + Math.sin(a) * len * 0.8);
+          c.stroke();
+          c.strokeStyle = '#18161a';
+          c.lineWidth = 2.0;
+        }
+      }
+
+      // 6. Тлеющие угольки и пепел на асфальте
+      for (let i = 0; i < 42; i++) {
+        const ex = TILE * 2 + seededRand(8100 + i * 19) * (w - TILE * 4);
+        const ey = TILE * 2 + seededRand(8500 + i * 23) * (h - TILE * 4);
+        const er = 1.6 + seededRand(8900 + i * 7) * 2.6;
+        if (i % 4 === 0) {
+          const eg = c.createRadialGradient(ex, ey, 0.5, ex, ey, er * 4.5);
+          eg.addColorStop(0, 'rgba(255, 134, 56, 0.45)');
+          eg.addColorStop(1, 'rgba(255, 68, 28, 0)');
+          c.fillStyle = eg;
+          c.beginPath();
+          c.arc(ex, ey, er * 4.5, 0, TAU);
+          c.fill();
+          c.fillStyle = '#ffb85c';
+        } else {
+          c.fillStyle = 'rgba(130, 126, 136, 0.28)';
+        }
+        c.beginPath();
+        c.arc(ex, ey, er, 0, TAU);
+        c.fill();
+      }
+      c.restore();
     }
   }
 
@@ -2227,6 +2846,8 @@
     const isCrypt = room.chapterId === 'crypt';
     const isPaladin = room.decorPreset === 'paladin_chapel';
     const isNecro = room.decorPreset === 'necro_dungeon';
+    const isShibuya = room.decorPreset === 'shibuya_station';
+    const isShinjuku = room.decorPreset === 'shinjuku_ruins';
     const seed = b.c * 17 + b.r * 53 + room.id.length * 13;
 
     // 1. Падающая объёмная тень на пол
@@ -2280,7 +2901,7 @@
       c.strokeStyle = '#120a06';
       c.lineWidth = 1.8;
       c.strokeRect(x + 0.9, y + 0.9, bw - 1.8, bh - 1.8);
-    } else if (style === 'barrier') {
+    } else if (style === 'barrier' && !isShinjuku) {
       // Низкая каменная барьерная стена с угловыми тумбами на концах и сколами
       const horiz = bw >= bh;
       const base = isNecro ? 48 : room.theme.blockBase;
@@ -2721,6 +3342,120 @@
       c.strokeStyle = 'rgba(218, 168, 92, 0.45)';
       c.lineWidth = 1.5;
       c.strokeRect(x + 4, y + 4, bw - 8, bh - 16);
+    } else if (isShibuya && style === 'pillar') {
+      // Бетонная колонна метро Сибуя с тёмным контуром, 2.5D гранью и полосами разметки станции
+      const topG = c.createLinearGradient(x, y, x + bw, y + bh);
+      topG.addColorStop(0, '#505c6e');
+      topG.addColorStop(0.55, '#3b4554');
+      topG.addColorStop(1, '#262d38');
+      c.fillStyle = topG;
+      c.fillRect(x, y, bw, bh);
+
+      // Фронтальная 2.5D грань
+      const frontH = 14;
+      c.fillStyle = '#181e28';
+      c.fillRect(x, y + bh - frontH, bw, frontH);
+
+      // Станционная цветная полоса линии метро (голубо-жёлтая разметка на колонне)
+      c.fillStyle = '#d4a62a';
+      c.fillRect(x + 4, y + bh - frontH - 7, bw - 8, 5);
+      c.fillStyle = '#38bdf8';
+      c.fillRect(x + 4, y + bh - frontH - 12, bw - 8, 3);
+
+      // Внутренние швы облицовочных панелей и светлая фаска
+      c.strokeStyle = 'rgba(180, 220, 255, 0.18)';
+      c.lineWidth = 1.4;
+      c.strokeRect(x + 6, y + 6, bw - 12, bh - frontH - 18);
+      c.fillStyle = 'rgba(205, 234, 255, 0.14)';
+      c.fillRect(x + 2, y + 2, bw - 4, 2.5);
+
+      // Мелкая трещина от боя
+      c.strokeStyle = 'rgba(8, 10, 14, 0.72)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(x + 12, y + 14);
+      c.lineTo(x + 28, y + 26);
+      c.lineTo(x + 22, y + 40);
+      c.stroke();
+
+      // Чёткий тёмный лайнарт
+      c.strokeStyle = '#090b10';
+      c.lineWidth = 2.0;
+      c.strokeRect(x + 1, y + 1, bw - 2, bh - 2);
+    } else if (isShinjuku && style === 'pillar') {
+      // Разрушенная железобетонная опора здания в Синдзюку со сколами и торчащей арматурой
+      const topG = c.createLinearGradient(x, y, x + bw, y + bh);
+      topG.addColorStop(0, '#545058');
+      topG.addColorStop(0.55, '#3c3940');
+      topG.addColorStop(1, '#252328');
+      c.fillStyle = topG;
+      c.fillRect(x, y, bw, bh);
+
+      const frontH = 14;
+      c.fillStyle = '#17151a';
+      c.fillRect(x, y + bh - frontH, bw, frontH);
+
+      // Внутренний выщербленный контур и трещины бетона
+      c.strokeStyle = 'rgba(10, 9, 12, 0.78)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(x + 14, y + 10);
+      c.lineTo(x + bw * 0.48, y + bh * 0.38);
+      c.lineTo(x + bw - 14, y + 22);
+      c.moveTo(x + bw * 0.48, y + bh * 0.38);
+      c.lineTo(x + bw * 0.56, y + bh - frontH - 6);
+      c.stroke();
+
+      // Торчащие стальные прутья арматуры на углах опоры
+      c.strokeStyle = '#141216';
+      c.lineWidth = 2.1;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(x + 12, y + 10);
+      c.lineTo(x - 6, y - 4);
+      c.moveTo(x + bw - 12, y + 14);
+      c.lineTo(x + bw + 7, y + 4);
+      c.moveTo(x + bw - 14, y + bh - frontH - 8);
+      c.lineTo(x + bw + 6, y + bh - frontH + 2);
+      c.stroke();
+
+      // Светлая фаска и чёткий тёмный лайнарт
+      c.fillStyle = 'rgba(235, 224, 214, 0.14)';
+      c.fillRect(x + 2, y + 2, bw - 4, 2.2);
+      c.strokeStyle = '#09080c';
+      c.lineWidth = 2.0;
+      c.strokeRect(x + 1, y + 1, bw - 2, bh - 2);
+    } else if (isShinjuku && style === 'barrier') {
+      // Дорожный бетонный отбойник Синдзюку с потёртой жёлто-чёрной полосой
+      const bg = c.createLinearGradient(x, y, x, y + bh);
+      bg.addColorStop(0, '#5a575e');
+      bg.addColorStop(0.7, '#3d3b42');
+      bg.addColorStop(1, '#1c1a20');
+      c.fillStyle = bg;
+      c.fillRect(x, y, bw, bh);
+
+      // Жёлто-чёрные диагональные полосы дорожного ограждения
+      c.save();
+      c.beginPath();
+      c.rect(x + 5, y + 6, bw - 10, 12);
+      c.clip();
+      c.fillStyle = '#c89e2c';
+      c.fillRect(x + 5, y + 6, bw - 10, 12);
+      c.fillStyle = '#18161a';
+      for (let sx = x - 12; sx < x + bw + 12; sx += 18) {
+        c.beginPath();
+        c.moveTo(sx, y + 18);
+        c.lineTo(sx + 8, y + 18);
+        c.lineTo(sx + 16, y + 6);
+        c.lineTo(sx + 8, y + 6);
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+
+      c.strokeStyle = '#0a090d';
+      c.lineWidth = 2;
+      c.strokeRect(x + 1, y + 1, bw - 2, bh - 2);
     } else {
       // Стандартная резная каменная колонна ('pillar')
       drawStoneBlock(c, x, y, bw, bh, seed, room.theme.blockBase + 6, true, isCrypt, isPaladin);
@@ -2738,6 +3473,8 @@
     const isCrypt = room.chapterId === 'crypt';
     const isPaladin = room.decorPreset === 'paladin_chapel';
     const isNecro = room.decorPreset === 'necro_dungeon';
+    const isShibuya = room.decorPreset === 'shibuya_station';
+    const isShinjuku = room.decorPreset === 'shinjuku_ruins';
 
     c.clearRect(0, 0, w, h);
 
@@ -2748,10 +3485,44 @@
         const y = r * TILE;
         const seed = r * 73 + col * 31 + (isCrypt ? 19 : room.chapterId === 'coliseum' ? 41 : 7) + room.id.length * 11;
         const v = seededRand(seed);
-        const dv = Math.floor(v * (isPaladin ? 12 : 11));
+        const dv = Math.floor(v * (isPaladin ? 12 : isShibuya ? 7 : isShinjuku ? 8 : 11));
 
         c.fillStyle = `rgb(${th.floorR + dv}, ${th.floorG + dv}, ${th.floorB + dv})`;
         c.fillRect(x, y, TILE, TILE);
+
+        // Широкая плитка платформы метро Сибуя (швы каждые 2 тайла + холодный блик)
+        if (isShibuya) {
+          c.strokeStyle = 'rgba(12, 16, 26, 0.45)';
+          c.lineWidth = 1.2;
+          if (col % 2 === 0) {
+            c.beginPath();
+            c.moveTo(x + 0.5, y);
+            c.lineTo(x + 0.5, y + TILE);
+            c.stroke();
+          }
+          if (r % 2 === 0) {
+            c.beginPath();
+            c.moveTo(x, y + 0.5);
+            c.lineTo(x + TILE, y + 0.5);
+            c.stroke();
+          }
+          c.fillStyle = 'rgba(175, 220, 255, 0.032)';
+          c.fillRect(x + 2, y + 2, TILE - 4, 2);
+          continue;
+        }
+
+        // Тёмный асфальт / тротуарная подложка Синдзюку (без замковых плит)
+        if (isShinjuku) {
+          if (v > 0.78) {
+            c.strokeStyle = 'rgba(10, 9, 12, 0.5)';
+            c.lineWidth = 1;
+            c.beginPath();
+            c.moveTo(x + 8, y + 10 + v * 16);
+            c.lineTo(x + 24, y + 18 + v * 14);
+            c.stroke();
+          }
+          continue;
+        }
 
         // Мраморные прожилки для Часовни Паладина
         if (isPaladin && v > 0.35) {
@@ -2831,7 +3602,7 @@
     const outerR = room.isBossArena ? 248 : th.arenaSandRings ? 236 : 174;
     const outerR2 = outerR + 14;
 
-    if (room.chapterId !== 'castle' || room.isBossArena || isPaladin || isNecro) {
+    if ((room.chapterId !== 'castle' || room.isBossArena || isPaladin || isNecro) && !room.isLargeJjkArena) {
       c.strokeStyle = th.centerRing;
       c.lineWidth = 2.4;
       c.beginPath();
@@ -2914,12 +3685,12 @@
     // Настенный декор (витражи, факелы, решётки, арки, полки, знамёна)
     drawCastleWallDecor(c, room);
 
-    // Нижняя арка входа
+    // Нижняя арка входа (для замка/склепа/колизея; на JJK-аренах урбанистический периметр без замковой решётки)
     const door = getDoorwayInfo(room);
     if (room.chapterId === 'castle') {
       const bars = room.decorPreset === 'castle_bastion' || room.decorPreset === 'castle_armory' || room.decorPreset === 'castle_prison';
       drawArchedPassage(c, door.cx, h - TILE * 0.5, door.w - 16, TILE - 6, 'bottom', bars, isPaladin);
-    } else {
+    } else if (!room.isLargeJjkArena) {
       drawArchedPassage(c, door.cx, h - TILE * 0.5, door.w - 16, TILE - 6, 'bottom', true, false);
     }
 

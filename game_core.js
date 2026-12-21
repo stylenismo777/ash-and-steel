@@ -37,11 +37,17 @@ const PVP_BALANCE = {
 
   assassinLmbDamageMult: 1.12, // 18 -> 20
 
-  // Баланс PvP для секретных героев «Магической битвы»
+  // Баланс PvP для секретных героев «Магической битвы» (кривая 5–10 минутного боя)
+  jjkBaseHp: {
+    gojo: 1260,
+    sukuna: 1290,
+    mahoraga: 1420
+  },
+  jjkPotionHealRatio: 0.25,
   gojoBlueDamageMult: 0.85, // 20 -> 17
   gojoRedDamageMult: 0.82, // 30 -> 25
   gojoPurpleDamageMult: 0.72, // 56 -> 40
-  gojoVoidStunDuration: 0.45, // PvE 0.65
+  gojoVoidStunDuration: 1.5,
   gojoVoidSlowMult: 0.65, // -35% (PvE -45% -> 0.55)
   sukunaSlashDamageMult: 0.85, // 24 -> 20
   sukunaWorldSlashDamageMult: 0.76, // 44 -> 33
@@ -50,6 +56,34 @@ const PVP_BALANCE = {
   mahoragaLmbDamageMult: 0.88, // 29 -> 26
   mahoragaDashDamageMult: 0.82 // 26 -> 21
 };
+
+// Реестр всех героев «Магической битвы» (текущие 3 + слоты будущих пакетов)
+const JJK_HERO_IDS = [
+  'gojo',
+  'sukuna',
+  'mahoraga',
+  'itadori',
+  'toji',
+  'mahito',
+  'yuta',
+  'geto',
+  'kashimo',
+  'hakari'
+];
+
+function isJjkHero(clsOrEntity) {
+  if (!clsOrEntity) return false;
+  if (typeof clsOrEntity === 'string') {
+    return JJK_HERO_IDS.includes(clsOrEntity);
+  }
+  return !!(clsOrEntity.isPlayer && JJK_HERO_IDS.includes(clsOrEntity.heroClass));
+}
+
+function usesCursedEnergy(clsOrEntity) {
+  if (!clsOrEntity) return false;
+  const cls = typeof clsOrEntity === 'string' ? clsOrEntity : clsOrEntity.heroClass;
+  return !!(cls && JJK_HERO_IDS.includes(cls) && cls !== 'toji');
+}
 
 const MAP_STORAGE_KEY = 'ashsteel_map_v1';
 let selectedMapPref = 'auto'; // 'auto' | 'courtyard' | 'crypt' | 'coliseum'
@@ -154,6 +188,7 @@ const ui = {
   staminaFill: document.getElementById('stamina-fill'),
   staminaTrail: document.getElementById('stamina-trail'),
   staminaText: document.getElementById('stamina-text'),
+  staminaLabel: document.getElementById('stamina-label'),
   exhaustedTag: document.getElementById('exhausted-tag'),
   blessingsBar: document.getElementById('blessings-bar'),
 
@@ -164,6 +199,7 @@ const ui = {
 
   enemyPanel: document.getElementById('enemy-panel'),
   enemyName: document.getElementById('enemy-name'),
+  pvpHeatBadge: document.getElementById('pvp-heat-badge'),
   matchBadge: document.getElementById('match-badge'),
   enemyHpFill: document.getElementById('enemy-hp-fill'),
   enemyHpTrail: document.getElementById('enemy-hp-trail'),
@@ -467,7 +503,11 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
   const heroId = heroClassOverride || playerHeroChoices[id] || 'knight';
   const hero = window.HeroCatalog.getHero(heroId);
   const isPvp = gameMode === 'pvp';
-  const baseMaxHp = isPvp ? Math.round(hero.hp * PVP_BALANCE.maxHpMult) : hero.hp;
+  const baseMaxHp = isPvp
+    ? PVP_BALANCE.jjkBaseHp && PVP_BALANCE.jjkBaseHp[hero.id]
+      ? PVP_BALANCE.jjkBaseHp[hero.id]
+      : Math.round(hero.hp * PVP_BALANCE.maxHpMult)
+    : hero.hp;
   const startPotions = isPvp ? PVP_BALANCE.startingPotions : 2;
   return {
     id,
@@ -530,6 +570,11 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     mahoAdaptCd: 0,
     mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
     mahoTotalAdaptations: 0,
+    jjkAdaptMap: {},
+    jjkAdaptStacks: 0,
+    jjkAdaptCat: '',
+    jjkPierceReady: false,
+    jjkLastTech: '',
     jjkFlaskTimer: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
@@ -660,6 +705,11 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     mahoAdaptCd: 0,
     mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
     mahoTotalAdaptations: 0,
+    jjkAdaptMap: {},
+    jjkAdaptStacks: 0,
+    jjkAdaptCat: '',
+    jjkPierceReady: false,
+    jjkLastTech: '',
     jjkFlaskTimer: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
@@ -742,6 +792,11 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     mahoAdaptCd: 0,
     mahoAdaptStacks: { melee: 0, ranged: 0, dot: 0 },
     mahoTotalAdaptations: 0,
+    jjkAdaptMap: {},
+    jjkAdaptStacks: 0,
+    jjkAdaptCat: '',
+    jjkPierceReady: false,
+    jjkLastTech: '',
     jjkFlaskTimer: 0,
 
     potions: !cfg.isBoss && !cfg.isSummon && !cfg.isGolem ? 0 : cfg.potions || 0,
@@ -811,6 +866,7 @@ let projSeqId = 0;
 let fzSeqId = 0;
 
 let gameTime = 0;
+let pvpElapsed = 0;
 let waveNumber = 1;
 let waveClearTimer = 0;
 let hitstopTimer = 0;

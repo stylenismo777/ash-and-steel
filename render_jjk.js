@@ -1021,7 +1021,11 @@
   // =========================================================================
   // 3. МАХОРАГА (mahoraga) — Божественный Генерал
   // =========================================================================
-  function drawDharmaWheel(ctx, cx, cy, r, rot, s, flash, adaptActive) {
+  function drawDharmaWheel(ctx, cx, cy, r, rot, s, flash, adaptActive, adaptStacks = 0, time = 0) {
+    const stacks = clamp(Math.floor(adaptStacks || 0), 0, 8);
+    const fullAdapt = stacks >= 8;
+    const pulse = 0.86 + 0.14 * Math.sin(time * 7.5);
+
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rot);
@@ -1033,37 +1037,88 @@
         ctx,
         0,
         0,
-        r * (1.8 + (1 - f) * 1.1),
-        `rgba(255, 252, 220, ${(0.85 * f).toFixed(3)})`,
-        `rgba(245, 198, 68, ${(0.52 * f).toFixed(3)})`,
+        r * (1.85 + (1 - f) * 1.15),
+        `rgba(255, 252, 220, ${(0.88 * f).toFixed(3)})`,
+        `rgba(245, 198, 68, ${(0.55 * f).toFixed(3)})`,
         'rgba(212, 155, 32, 0)'
       );
-      ctx.strokeStyle = `rgba(255, 240, 150, ${(0.9 * f).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255, 240, 150, ${(0.92 * f).toFixed(3)})`;
       ctx.lineWidth = (2.8 * f + 0.8) * s;
       ctx.beginPath();
-      ctx.arc(0, 0, r * (1.15 + (1 - f) * 1.25), 0, TAU);
+      ctx.arc(0, 0, r * (1.15 + (1 - f) * 1.3), 0, TAU);
       ctx.stroke();
-    } else if (adaptActive) {
-      drawSoftGlow(ctx, 0, 0, r * 1.5, 'rgba(255, 232, 130, 0.45)', 'rgba(220, 170, 42, 0.18)', 'rgba(180, 120, 20, 0)');
+    } else if (fullAdapt) {
+      // Сияющая аура полной адаптации (8/8)
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        r * 2.15 * pulse,
+        'rgba(255, 252, 220, 0.72)',
+        'rgba(255, 212, 82, 0.36)',
+        'rgba(212, 152, 28, 0)'
+      );
+    } else if (adaptActive || stacks > 0) {
+      const glowA = adaptActive ? 0.45 : 0.16 + (stacks / 8) * 0.24;
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        r * (1.35 + (stacks / 8) * 0.35),
+        `rgba(255, 236, 142, ${glowA.toFixed(3)})`,
+        `rgba(220, 170, 42, ${(glowA * 0.42).toFixed(3)})`,
+        'rgba(180, 120, 20, 0)'
+      );
     }
 
-    // 8 спиц с золотыми шарами на концах (каноничное 8-спицевое Колесо Дхармы)
+    // Сияющая корона полной адаптации (на 8/8 стаках)
+    if (fullAdapt) {
+      ctx.save();
+      ctx.rotate(-rot * 0.5 + time * 1.4);
+      ctx.strokeStyle = `rgba(255, 245, 186, ${(0.86 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.6 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.56, 0, TAU);
+      ctx.stroke();
+
+      // 8 лучей золотой короны по внешнему контуру
+      for (let i = 0; i < 8; i++) {
+        const a = (TAU / 8) * i;
+        const aL = a - 0.14;
+        const aR = a + 0.14;
+        ctx.fillStyle = i % 2 === 0 ? '#fff7cc' : '#ffd85e';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(aL) * r * 1.48, Math.sin(aL) * r * 1.48);
+        ctx.lineTo(Math.cos(a) * r * (1.88 + 0.08 * pulse), Math.sin(a) * r * (1.88 + 0.08 * pulse));
+        ctx.lineTo(Math.cos(aR) * r * 1.48, Math.sin(aR) * r * 1.48);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 8 спиц с золотыми шарами на концах (каноничное 8-шаговое Колесо Дхармы)
     for (let i = 0; i < 8; i++) {
+      const lit = i < stacks;
       const a = (TAU / 8) * i;
       const cosA = Math.cos(a);
       const sinA = Math.sin(a);
+
       // Тёмный ink-контур спицы
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.8 * s;
+      ctx.lineWidth = (lit ? 4.2 : 3.6) * s;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(cosA * r * 0.25, sinA * r * 0.25);
       ctx.lineTo(cosA * r * 1.24, sinA * r * 1.24);
       ctx.stroke();
 
-      // Золотая спица
-      ctx.strokeStyle = flash > 0.1 ? '#fff4b8' : '#e5bd4c';
-      ctx.lineWidth = 2.0 * s;
+      // Заполненная спица ярко сияет золотом, незаполненная — приглушённая бронза
+      ctx.strokeStyle = flash > 0.1 || fullAdapt ? '#fff6c2' : lit ? '#ffdf66' : '#7a602a';
+      ctx.lineWidth = (lit ? 2.3 : 1.7) * s;
       ctx.beginPath();
       ctx.moveTo(cosA * r * 0.25, sinA * r * 0.25);
       ctx.lineTo(cosA * r * 1.22, sinA * r * 1.22);
@@ -1072,43 +1127,68 @@
       // Шар-рукоять на конце каждой спицы
       const ox = cosA * r * 1.28;
       const oy = sinA * r * 1.28;
-      const orbG = ctx.createRadialGradient(ox - 0.8 * s, oy - 0.8 * s, 0.3 * s, ox, oy, 2.7 * s);
-      orbG.addColorStop(0, '#fff7cc');
-      orbG.addColorStop(0.5, '#e8bc42');
-      orbG.addColorStop(1, '#7a5612');
+      if (lit) {
+        drawSoftGlow(
+          ctx,
+          ox,
+          oy,
+          5.2 * s * (fullAdapt ? pulse : 1),
+          'rgba(255, 250, 205, 0.85)',
+          'rgba(255, 208, 64, 0.36)',
+          'rgba(212, 150, 24, 0)'
+        );
+      }
+      const orbG = ctx.createRadialGradient(ox - 0.8 * s, oy - 0.8 * s, 0.3 * s, ox, oy, 2.8 * s);
+      if (lit || flash > 0.1) {
+        orbG.addColorStop(0, '#ffffff');
+        orbG.addColorStop(0.48, '#ffe26a');
+        orbG.addColorStop(1, '#b88218');
+      } else {
+        orbG.addColorStop(0, '#b8964e');
+        orbG.addColorStop(0.55, '#7c612a');
+        orbG.addColorStop(1, '#3d2d10');
+      }
       ctx.fillStyle = orbG;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.arc(ox, oy, 2.45 * s, 0, TAU);
+      ctx.arc(ox, oy, (lit ? 2.7 : 2.25) * s, 0, TAU);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Внешний золотой обод колеса
+    // Внешний обод колеса (тёмная основа + 8 раздельных сегментов прогресса)
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 4.8 * s;
+    ctx.lineWidth = 5.0 * s;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = flash > 0.1 ? '#fff2b0' : '#deb23e';
-    ctx.lineWidth = 2.7 * s;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, TAU);
-    ctx.stroke();
+    const segStep = TAU / 8;
+    for (let i = 0; i < 8; i++) {
+      const lit = i < stacks;
+      const a0 = segStep * i + 0.06;
+      const a1 = segStep * (i + 1) - 0.06;
+      ctx.strokeStyle = flash > 0.1 || fullAdapt ? '#fff4b8' : lit ? '#ffd954' : '#735a26';
+      ctx.lineWidth = (lit ? 3.0 : 2.3) * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a0, a1);
+      ctx.stroke();
 
-    ctx.strokeStyle = '#fff3b8';
-    ctx.lineWidth = 0.85 * s;
-    ctx.beginPath();
-    ctx.arc(0, 0, r - 0.4 * s, 0, TAU);
-    ctx.stroke();
+      if (lit) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.9 * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 0.4 * s, a0 + 0.05, a1 - 0.05);
+        ctx.stroke();
+      }
+    }
 
     // Центральная ступица колеса
     const hubG = ctx.createRadialGradient(-1 * s, -1 * s, 0.5 * s, 0, 0, r * 0.34);
-    hubG.addColorStop(0, '#fff7cc');
-    hubG.addColorStop(0.55, '#d9ab36');
-    hubG.addColorStop(1, '#6e4c10');
+    hubG.addColorStop(0, fullAdapt ? '#ffffff' : '#fff7cc');
+    hubG.addColorStop(0.55, stacks > 0 ? '#f0c446' : '#a88430');
+    hubG.addColorStop(1, '#5c3f0e');
     ctx.fillStyle = hubG;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.25;
@@ -1120,20 +1200,42 @@
     ctx.restore();
   }
 
-  function drawSwordOfExtermination(ctx, s, hurt, time, adaptActive) {
+  function drawSwordOfExtermination(ctx, s, hurt, time, adaptActive, pierceActive = false) {
     ctx.save();
     const len = 36 * s;
+    const pulse = 0.82 + 0.18 * Math.sin(time * 16);
 
-    // Мягкий золотисто-изумрудный рунный ореол вдоль клинка
-    drawSoftGlow(
-      ctx,
-      len * 0.52,
-      0,
-      15 * s,
-      adaptActive ? 'rgba(255, 240, 148, 0.42)' : 'rgba(134, 239, 172, 0.26)',
-      'rgba(218, 174, 58, 0.14)',
-      'rgba(180, 130, 30, 0)'
-    );
+    // Ореол вдоль клинка (при пробитии барьеров — выразительное бело-золотое сияние!)
+    if (pierceActive) {
+      drawSoftGlow(
+        ctx,
+        len * 0.56,
+        0,
+        24 * s * pulse,
+        'rgba(255, 255, 235, 0.78)',
+        'rgba(255, 222, 102, 0.42)',
+        'rgba(255, 190, 48, 0)'
+      );
+      drawSoftGlow(
+        ctx,
+        len * 0.92,
+        0,
+        15 * s * pulse,
+        'rgba(255, 255, 255, 0.85)',
+        'rgba(255, 232, 130, 0.44)',
+        'rgba(255, 200, 60, 0)'
+      );
+    } else {
+      drawSoftGlow(
+        ctx,
+        len * 0.52,
+        0,
+        15 * s,
+        adaptActive ? 'rgba(255, 240, 148, 0.42)' : 'rgba(134, 239, 172, 0.26)',
+        'rgba(218, 174, 58, 0.14)',
+        'rgba(180, 130, 30, 0)'
+      );
+    }
 
     // Тёмно-золотой наруч, сросшийся с предплечьем
     ctx.fillStyle = '#1a171d';
@@ -1145,7 +1247,7 @@
     ctx.stroke();
 
     // Золотой декоративный обод наруча
-    ctx.fillStyle = '#d9ae3c';
+    ctx.fillStyle = pierceActive ? '#ffe885' : '#d9ae3c';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
@@ -1153,11 +1255,33 @@
     ctx.fill();
     ctx.stroke();
 
+    // Внешний светящийся ореол-контур клинка при активном пробое барьеров
+    if (pierceActive) {
+      ctx.strokeStyle = `rgba(255, 248, 196, ${(0.82 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 4.2 * s;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(2 * s, -4.6 * s);
+      ctx.lineTo(10 * s, -6.2 * s);
+      ctx.lineTo(len * 0.78, -4.4 * s);
+      ctx.lineTo(len + 1.5 * s, 0);
+      ctx.lineTo(len * 0.78, 4.4 * s);
+      ctx.lineTo(10 * s, 6.2 * s);
+      ctx.lineTo(2 * s, 4.6 * s);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
     // Массивный золотой клинок Меча Истребления
     const bladeG = ctx.createLinearGradient(0, -5.5 * s, len, 5.5 * s);
     if (hurt) {
       bladeG.addColorStop(0, '#fff8d6');
       bladeG.addColorStop(1, '#f0d484');
+    } else if (pierceActive) {
+      bladeG.addColorStop(0, '#d6a428');
+      bladeG.addColorStop(0.35, '#ffe882');
+      bladeG.addColorStop(0.75, '#fffce0');
+      bladeG.addColorStop(1, '#ffffff');
     } else {
       bladeG.addColorStop(0, '#a67b1c');
       bladeG.addColorStop(0.35, '#f2cc59');
@@ -1180,22 +1304,41 @@
     ctx.fill();
     ctx.stroke();
 
-    // Изумрудно-золотой рунный дол по центру клинка (положительная энергия)
-    const runePulse = 0.72 + 0.28 * Math.sin(time * 7.5);
-    ctx.strokeStyle = `rgba(110, 240, 170, ${(0.78 * runePulse).toFixed(3)})`;
-    ctx.lineWidth = 2.1 * s;
+    // Рунный дол по центру клинка (бело-золотой пробой барьеров или изумрудная положительная энергия)
+    const runePulse = 0.72 + 0.28 * Math.sin(time * (pierceActive ? 14 : 7.5));
+    ctx.strokeStyle = pierceActive
+      ? `rgba(255, 240, 140, ${(0.95 * runePulse).toFixed(3)})`
+      : `rgba(110, 240, 170, ${(0.78 * runePulse).toFixed(3)})`;
+    ctx.lineWidth = (pierceActive ? 2.8 : 2.1) * s;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(5.5 * s, 0);
-    ctx.lineTo(len * 0.84, 0);
+    ctx.lineTo(len * 0.88, 0);
     ctx.stroke();
 
-    ctx.strokeStyle = '#f0fdf4';
-    ctx.lineWidth = 0.9 * s;
+    ctx.strokeStyle = pierceActive ? '#ffffff' : '#f0fdf4';
+    ctx.lineWidth = (pierceActive ? 1.35 : 0.9) * s;
     ctx.beginPath();
-    ctx.moveTo(7 * s, 0);
-    ctx.lineTo(len * 0.75, 0);
+    ctx.moveTo(6.5 * s, 0);
+    ctx.lineTo(len * 0.82, 0);
     ctx.stroke();
+
+    // Бело-золотые разряды и искры пробития Бесконечности вдоль лезвия
+    if (pierceActive) {
+      drawLightningArc(ctx, 5 * s, -4 * s, len * 0.96, 1.5 * s, time * 18, 4.2 * s, '#fff7c2', 1.45 * s);
+      drawLightningArc(ctx, 8 * s, 4 * s, len * 0.88, -1.5 * s, time * 23 + 4.1, 3.6 * s, '#ffffff', 1.0 * s);
+
+      for (let i = 0; i < 5; i++) {
+        const phase = (time * 3.4 + i * 0.21) % 1;
+        const sx = lerp(6 * s, len * 1.06, phase);
+        const sy = Math.sin(time * 15 + i * 2.3) * (5.5 + phase * 3.5) * s;
+        const sr = (1.9 - phase * 0.9) * s;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#ffe270';
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(0.6, sr), 0, TAU);
+        ctx.fill();
+      }
+    }
 
     ctx.restore();
   }
@@ -1210,8 +1353,10 @@
     const wheelFlash = e.mahoWheelFlash || 0;
     const adaptTimer = e.mahoAdaptBuffTimer || 0;
     const adaptActive = adaptTimer > 0.01;
+    const adaptStacks = clamp(e.jjkAdaptStacks || 0, 0, 8);
+    const pierceActive = !!(e.jjkPierceReady || (state === 'skill_dash' && e.skillDashKind === 'maho_dash'));
     const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
-    const isDash = state === 'dodge' || (isAttack && anim.attackType === 'heavy');
+    const isDash = state === 'dodge' || (state === 'skill_dash' && e.skillDashKind === 'maho_dash') || (isAttack && anim.attackType === 'heavy');
     const sway = Math.sin(anim.step * 1.1) * (1.8 + anim.moveAmp * 2.2) * s;
 
     ctx.save();
@@ -1355,7 +1500,7 @@
 
     ctx.translate(rHandX, rHandY);
     ctx.rotate(swordAngle);
-    drawSwordOfExtermination(ctx, s, hurt, time, adaptActive);
+    drawSwordOfExtermination(ctx, s, hurt, time, adaptActive, pierceActive);
     ctx.restore();
 
     // Массивный мускулистый бело-костяной торс и широченные плечи
@@ -1451,9 +1596,9 @@
     ctx.stroke();
     ctx.restore();
 
-    // КОЛЕСО ДХАРМЫ — парит за/над головой и плавно вращается по e.mahoWheelRot!
+    // КОЛЕСО ДХАРМЫ — парит за/над головой, отображает 8 шагов адаптации и корону на 8/8!
     const wheelBob = Math.sin(time * 2.8) * 1.1 * s;
-    drawDharmaWheel(ctx, -11.5 * s + wheelBob * 0.5, 0, 11.2 * s, wheelRot, s, wheelFlash, adaptActive);
+    drawDharmaWheel(ctx, -11.5 * s + wheelBob * 0.5, 0, 11.4 * s, wheelRot, s, wheelFlash, adaptActive, adaptStacks, time);
 
     drawVoidSlowAura(ctx, e, s, time);
     if (state === 'drinking') drawBloodFlask(ctx, s);
@@ -1569,9 +1714,209 @@
   function drawVoidDomain(ctx, dom, gameTime) {
     const maxDur = Math.max(0.1, dom.maxDuration || 3.5);
     const fadeOut = clamp((dom.timer || 0) / 0.45, 0, 1);
-    const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.28, 0, 1));
+    const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.34, 0, 1));
+    const pulse = 0.86 + 0.14 * Math.sin(gameTime * 5.2);
+
+    // ПОЛНОЭКРАННАЯ «БЕЗГРАНИЧНАЯ ПУСТОТА» ГОДЖО (dom.fullMap === true)
+    if (dom.fullMap) {
+      const targetR = Math.max(1200, dom.radius || 2200);
+      const r = targetR * (0.12 + 0.88 * openIn);
+
+      ctx.save();
+      ctx.translate(dom.x, dom.y);
+      ctx.globalAlpha = fadeOut;
+
+      // 1. Глубокий космический градиент на всю арену (прозрачность подобрана для 100% читаемости бойцов)
+      const bg = ctx.createRadialGradient(0, 0, 28, 0, 0, r);
+      bg.addColorStop(0, 'rgba(4, 8, 26, 0.58)');
+      bg.addColorStop(0.2, 'rgba(8, 16, 46, 0.52)');
+      bg.addColorStop(0.55, 'rgba(14, 24, 64, 0.46)');
+      bg.addColorStop(0.86, 'rgba(26, 36, 86, 0.40)');
+      bg.addColorStop(1, 'rgba(56, 178, 255, 0.18)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fill();
+
+      // Клип по расширяющемуся фронту Пустоты
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.clip();
+
+      // 2. Тонкие световые нити-потоки информации, сходящиеся к сингулярности в точке каста Годжо
+      ctx.save();
+      ctx.rotate(gameTime * 0.08);
+      const streamCount = 26;
+      for (let i = 0; i < streamCount; i++) {
+        const a = (TAU / streamCount) * i + Math.sin(i * 1.7) * 0.04;
+        const cosA = Math.cos(a);
+        const sinA = Math.sin(a);
+        const perpX = -sinA;
+        const perpY = cosA;
+        const bend = Math.sin(gameTime * 0.7 + i * 2.1) * (36 + (i % 3) * 24);
+        const startDist = 48;
+        const endDist = r * 0.98;
+
+        ctx.strokeStyle =
+          i % 4 === 0
+            ? 'rgba(220, 250, 255, 0.22)'
+            : i % 3 === 0
+              ? 'rgba(156, 128, 255, 0.18)'
+              : 'rgba(92, 212, 255, 0.19)';
+        ctx.lineWidth = i % 4 === 0 ? 1.8 : 1.15;
+        ctx.setLineDash([42 + (i % 4) * 18, 34 + (i % 3) * 16]);
+        ctx.lineDashOffset = gameTime * (150 + (i % 5) * 32);
+        ctx.beginPath();
+        ctx.moveTo(cosA * startDist, sinA * startDist);
+        ctx.quadraticCurveTo(
+          cosA * (endDist * 0.45) + perpX * bend,
+          sinA * (endDist * 0.45) + perpY * bend,
+          cosA * endDist,
+          sinA * endDist
+        );
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 3. Россыпь мерцающих звёзд равномерно по всей площади арены
+      const starCount = 96;
+      for (let i = 0; i < starCount; i++) {
+        const ang = i * 2.399963 + gameTime * (0.018 + (i % 3) * 0.01);
+        const distF = 0.05 + 0.93 * Math.sqrt((i + 0.5) / starCount);
+        const sx = Math.cos(ang) * targetR * distF;
+        const sy = Math.sin(ang) * targetR * distF;
+        if (sx * sx + sy * sy > r * r) continue;
+        const tw = 0.4 + 0.6 * Math.abs(Math.sin(gameTime * (2.0 + (i % 5) * 0.55) + i * 1.3));
+        const sz = 1.1 + (i % 3) * 0.75;
+        ctx.fillStyle =
+          i % 5 === 0
+            ? `rgba(186, 152, 255, ${(0.82 * tw).toFixed(3)})`
+            : i % 3 === 0
+              ? `rgba(116, 228, 255, ${(0.88 * tw).toFixed(3)})`
+              : `rgba(240, 252, 255, ${(0.86 * tw).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sz, 0, TAU);
+        ctx.fill();
+
+        // Тонкий звёздный крестик на самых ярких звёздах
+        if (i % 9 === 0 && tw > 0.68) {
+          ctx.strokeStyle = `rgba(220, 250, 255, ${(0.48 * tw).toFixed(3)})`;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(sx - 5, sy);
+          ctx.lineTo(sx + 5, sy);
+          ctx.moveTo(sx, sy - 5);
+          ctx.lineTo(sx, sy + 5);
+          ctx.stroke();
+        }
+      }
+
+      // 4. Мягкие пульсирующие кольца бесконечности вокруг сингулярности
+      const ringRadii = [110, 230, 390, 600, 880, 1220];
+      for (let i = 0; i < ringRadii.length; i++) {
+        const rr = ringRadii[i] * (0.98 + 0.025 * Math.sin(gameTime * 3.4 - i * 0.9));
+        if (rr > r) continue;
+        ctx.strokeStyle =
+          i === 0
+            ? `rgba(210, 248, 255, ${(0.42 * pulse).toFixed(3)})`
+            : i % 2 === 1
+              ? 'rgba(104, 214, 255, 0.22)'
+              : 'rgba(154, 122, 255, 0.18)';
+        ctx.lineWidth = i === 0 ? 2.2 : 1.35;
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, 0, TAU);
+        ctx.stroke();
+
+        // Вращающаяся пунктирная дуга потока информации
+        if (i > 0 && i <= 3) {
+          ctx.save();
+          ctx.rotate(gameTime * (i % 2 === 0 ? -0.25 : 0.32) + i);
+          ctx.strokeStyle = 'rgba(180, 240, 255, 0.22)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([28, 42]);
+          ctx.beginPath();
+          ctx.arc(0, 0, rr + 6, 0, TAU);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+
+      // 5. Сияющая чёрно-лазурная сингулярность (горизонт событий) в точке каста Годжо
+      const singR = 46 * (0.95 + 0.05 * pulse);
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        singR * 3.8,
+        'rgba(180, 245, 255, 0.45)',
+        'rgba(76, 198, 255, 0.22)',
+        'rgba(18, 42, 120, 0)'
+      );
+
+      // Чёрное ядро сингулярности
+      const holeG = ctx.createRadialGradient(0, 0, 4, 0, 0, singR);
+      holeG.addColorStop(0, 'rgba(3, 5, 14, 0.94)');
+      holeG.addColorStop(0.72, 'rgba(6, 12, 32, 0.88)');
+      holeG.addColorStop(0.92, 'rgba(92, 218, 255, 0.72)');
+      holeG.addColorStop(1, 'rgba(230, 252, 255, 0)');
+      ctx.fillStyle = holeG;
+      ctx.beginPath();
+      ctx.arc(0, 0, singR, 0, TAU);
+      ctx.fill();
+
+      // Ослепительный фотонный обод горизонта событий
+      ctx.strokeStyle = `rgba(224, 252, 255, ${(0.88 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, singR * 0.86, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(104, 216, 255, 0.65)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, singR * 1.12, 0, TAU);
+      ctx.stroke();
+
+      // Тонкий светящийся символ бесконечности (∞) вокруг горизонта событий
+      ctx.save();
+      ctx.rotate(Math.sin(gameTime * 0.9) * 0.08);
+      ctx.strokeStyle = `rgba(215, 248, 255, ${(0.34 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(36, -34, 86, -34, 86, 0);
+      ctx.bezierCurveTo(86, 34, 36, 34, 0, 0);
+      ctx.bezierCurveTo(-36, -34, -86, -34, -86, 0);
+      ctx.bezierCurveTo(-86, 34, -36, 34, 0, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.restore(); // выход из клипа
+
+      // Волна раскрытия Территории на фронте расширения
+      if (openIn < 0.995) {
+        const waveAlpha = clamp((1 - openIn) * 2.2, 0, 1);
+        ctx.strokeStyle = `rgba(145, 236, 255, ${(0.85 * waveAlpha).toFixed(3)})`;
+        ctx.lineWidth = 5.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(240, 252, 255, ${(0.95 * waveAlpha).toFixed(3)})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Фоллбэк: локальный купол Безграничной Пустоты (если fullMap === false)
     const r = (dom.radius || 215) * (0.25 + 0.75 * openIn);
-    const pulse = 0.85 + 0.15 * Math.sin(gameTime * 5.2);
 
     ctx.save();
     ctx.translate(dom.x, dom.y);
@@ -1683,63 +2028,160 @@
   }
 
   function drawShrineDomain(ctx, dom, gameTime) {
-    const maxDur = Math.max(0.1, dom.maxDuration || 4.0);
+    const maxDur = Math.max(0.1, dom.maxDuration || 4.5);
     const fadeOut = clamp((dom.timer || 0) / 0.45, 0, 1);
-    const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.28, 0, 1));
-    const r = (dom.radius || 285) * (0.25 + 0.75 * openIn);
+    const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.3, 0, 1));
+    const r = (dom.radius || 320) * (0.22 + 0.78 * openIn);
     const pulse = 0.84 + 0.16 * Math.sin(gameTime * 6.8);
 
     ctx.save();
     ctx.translate(dom.x, dom.y);
     ctx.globalAlpha = fadeOut;
 
-    // Мрачный багрово-чёрный ритуальный круг
-    const bg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
-    bg.addColorStop(0, 'rgba(66, 6, 16, 0.72)');
-    bg.addColorStop(0.5, 'rgba(32, 4, 10, 0.58)');
-    bg.addColorStop(0.84, 'rgba(105, 10, 24, 0.36)');
-    bg.addColorStop(0.96, 'rgba(255, 36, 66, 0.26)');
+    // 1. Мрачный багрово-чёрный ритуальный круг (поддерживает гигантский радиус ~588px без потери читаемости)
+    const bg = ctx.createRadialGradient(0, 0, r * 0.06, 0, 0, r);
+    bg.addColorStop(0, 'rgba(72, 6, 16, 0.56)');
+    bg.addColorStop(0.45, 'rgba(34, 4, 10, 0.44)');
+    bg.addColorStop(0.8, 'rgba(98, 10, 24, 0.34)');
+    bg.addColorStop(0.94, 'rgba(220, 24, 54, 0.30)');
     bg.addColorStop(1, 'rgba(255, 36, 66, 0)');
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, TAU);
     ctx.fill();
 
-    // Внутренние ритуальные кольца и кровавые насечки
-    ctx.strokeStyle = 'rgba(255, 48, 76, 0.25)';
-    ctx.lineWidth = 1.5;
+    // Насыщенный багровый ореол по границе купола
+    const rimHalo = ctx.createRadialGradient(0, 0, Math.max(1, r * 0.86), 0, 0, r * 1.05);
+    rimHalo.addColorStop(0, 'rgba(255, 24, 52, 0)');
+    rimHalo.addColorStop(0.62, `rgba(255, 30, 62, ${(0.28 * pulse).toFixed(3)})`);
+    rimHalo.addColorStop(0.85, `rgba(180, 12, 34, ${(0.22 * pulse).toFixed(3)})`);
+    rimHalo.addColorStop(1, 'rgba(120, 6, 18, 0)');
+    ctx.fillStyle = rimHalo;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.05, 0, TAU);
+    ctx.fill();
+
+    // Внутренние ритуальные кольца и вращающееся руническое кольцо у границы
+    ctx.strokeStyle = 'rgba(255, 48, 76, 0.24)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.38, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 48, 76, 0.28)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.68, 0, TAU);
     ctx.stroke();
 
     ctx.save();
-    ctx.rotate(-gameTime * 0.35);
-    ctx.strokeStyle = 'rgba(255, 62, 88, 0.22)';
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([12, 10]);
+    ctx.rotate(-gameTime * 0.28);
+    ctx.strokeStyle = 'rgba(255, 62, 88, 0.34)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([16, 12]);
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.86, 0, TAU);
+    ctx.arc(0, 0, r * 0.88, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Руническое кольцо по периметру купола (количество глифов масштабируется от radius)
+    const runeCount = Math.round(clamp(r / 24, 16, 36));
+    const runeR = r * 0.94;
+    const gSz = clamp(r * 0.017, 5.5, 9.5);
+    ctx.strokeStyle = `rgba(255, 118, 138, ${(0.56 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < runeCount; i++) {
+      const a = (TAU / runeCount) * i;
+      ctx.save();
+      ctx.translate(Math.cos(a) * runeR, Math.sin(a) * runeR);
+      ctx.rotate(a + PI * 0.5);
+      ctx.beginPath();
+      if (i % 3 === 0) {
+        ctx.moveTo(0, -gSz);
+        ctx.lineTo(0, gSz);
+        ctx.moveTo(-gSz * 0.6, -gSz * 0.35);
+        ctx.lineTo(gSz * 0.6, -gSz * 0.35);
+        ctx.moveTo(-gSz * 0.45, gSz * 0.35);
+        ctx.lineTo(gSz * 0.45, gSz * 0.35);
+      } else if (i % 3 === 1) {
+        ctx.moveTo(0, -gSz);
+        ctx.lineTo(gSz * 0.55, 0);
+        ctx.lineTo(0, gSz);
+        ctx.lineTo(-gSz * 0.55, 0);
+        ctx.closePath();
+      } else {
+        ctx.moveTo(-gSz * 0.55, -gSz * 0.7);
+        ctx.lineTo(gSz * 0.55, 0);
+        ctx.lineTo(-gSz * 0.55, gSz * 0.7);
+        ctx.moveTo(gSz * 0.2, -gSz * 0.7);
+        ctx.lineTo(gSz * 0.2, gSz * 0.7);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
 
-    // TOP-DOWN СИЛУЭТ ДЕМОНИЧЕСКОЙ СВЯТЫНИ В ЦЕНТРЕ (алтарь, черепа, красная кровля с рогами)
-    const shScale = clamp(r / 225, 0.45, 1.1);
+    // 2. Динамичные белые и алые вспышки-разрезы по всей площади зоны (масштабируемые от dom.radius)
+    const slashCount = Math.round(clamp(r / 30, 10, 22));
+    for (let i = 0; i < slashCount; i++) {
+      const period = 0.34 + (i % 5) * 0.09;
+      const phase = ((gameTime + i * 0.273) % period) / period;
+      if (phase > 0.68) continue;
+      const cycleIdx = Math.floor((gameTime + i * 0.273) / period);
+      const seed = cycleIdx * 131 + i * 37;
+      const angPos = (seed * 2.39996) % TAU;
+      const distF = 0.16 + 0.78 * Math.sqrt(((seed * 17) % 100) / 100);
+      const sx = Math.cos(angPos) * r * distF;
+      const sy = Math.sin(angPos) * r * distF;
+      const slAngle = ((seed * 53) % 314) / 100;
+      const slAlpha = Math.sin((phase / 0.68) * PI);
+      const slHalf = clamp(r * (0.055 + (i % 3) * 0.022), 22, 54);
+      const isCrimson = i % 2 === 0;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(slAngle);
+      ctx.globalAlpha = fadeOut * slAlpha * 0.85;
+
+      // Тёмно-багровая подложка вспышки-разреза
+      ctx.fillStyle = isCrimson ? 'rgba(255, 30, 62, 0.78)' : 'rgba(255, 110, 130, 0.62)';
+      ctx.beginPath();
+      ctx.moveTo(-slHalf, 0);
+      ctx.quadraticCurveTo(0, -4.6 * slAlpha - 1.0, slHalf, 0);
+      ctx.quadraticCurveTo(0, 4.6 * slAlpha + 1.0, -slHalf, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ослепительно-белое лезвие реза
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-slHalf * 0.82, 0);
+      ctx.quadraticCurveTo(0, -1.7 * slAlpha - 0.35, slHalf * 0.82, 0);
+      ctx.quadraticCurveTo(0, 1.7 * slAlpha + 0.35, -slHalf * 0.82, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. TOP-DOWN СИЛУЭТ ДЕМОНИЧЕСКОГО СВЯТИЛИЩА В ЦЕНТРЕ (ступенчатый алтарь, черепа, рогатая кровля с тёмным контуром)
+    const shScale = clamp(r / 310, 0.72, 1.52);
     ctx.save();
     ctx.scale(shScale, shScale);
 
-    // Адское багровое свечение под Святыней
-    drawSoftGlow(ctx, 0, 0, 62, 'rgba(255, 36, 66, 0.42)', 'rgba(140, 10, 26, 0.22)', 'rgba(40, 2, 8, 0)');
+    // Адское багровое свечение под Святилищем
+    drawSoftGlow(ctx, 0, 0, 78, 'rgba(255, 36, 66, 0.48)', 'rgba(140, 10, 26, 0.25)', 'rgba(40, 2, 8, 0)');
 
-    // Тёмный восьмиугольный каменный алтарь-основание
-    ctx.fillStyle = '#180c10';
-    ctx.strokeStyle = '#090406';
-    ctx.lineWidth = 2.4;
+    // Нижняя ступенька обсидианового фундамента
+    ctx.fillStyle = '#12080c';
+    ctx.strokeStyle = '#070305';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = (TAU / 8) * i + PI / 8;
-      const px = Math.cos(a) * 42;
-      const py = Math.sin(a) * 34;
+      const px = Math.cos(a) * 52;
+      const py = Math.sin(a) * 42;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -1747,77 +2189,126 @@
     ctx.fill();
     ctx.stroke();
 
-    // 4 костяных черепа по углам алтаря
-    for (const sx of [-26, 26]) {
-      for (const sy of [-20, 20]) {
-        ctx.fillStyle = '#d8cfc0';
-        ctx.strokeStyle = '#12080a';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 4.6, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ff2442';
-        ctx.beginPath();
-        ctx.arc(sx - 1.5, sy - 0.5, 1.0, 0, TAU);
-        ctx.arc(sx + 1.5, sy - 0.5, 1.0, 0, TAU);
-        ctx.fill();
-      }
-    }
-
-    // Красная изогнутая кровля Святыни (тории/пагода с острыми рогами-скатами)
-    const roofG = ctx.createLinearGradient(-46, -26, 46, 26);
-    roofG.addColorStop(0, '#4a0712');
-    roofG.addColorStop(0.5, '#9e1228');
-    roofG.addColorStop(1, '#3d060e');
-    ctx.fillStyle = roofG;
-    ctx.strokeStyle = '#0c0406';
-    ctx.lineWidth = 2.2;
-    ctx.lineJoin = 'round';
+    // Верхняя площадка алтаря с багровым кантом
+    ctx.fillStyle = '#1d0d12';
+    ctx.strokeStyle = '#7a1022';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(-48, -24);
-    ctx.quadraticCurveTo(0, -14, 48, -24);
-    ctx.quadraticCurveTo(32, 0, 48, 24);
-    ctx.quadraticCurveTo(0, 14, -48, 24);
-    ctx.quadraticCurveTo(-32, 0, -48, -24);
+    for (let i = 0; i < 8; i++) {
+      const a = (TAU / 8) * i + PI / 8;
+      const px = Math.cos(a) * 41;
+      const py = Math.sin(a) * 33;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Верхний конёк крыши и багровые рёбра
-    ctx.strokeStyle = '#ff3858';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(-36, 0);
-    ctx.lineTo(36, 0);
-    ctx.stroke();
+    // 8 костяных черепов по периметру основания Святилища
+    for (let i = 0; i < 8; i++) {
+      const a = (TAU / 8) * i;
+      const sx = Math.cos(a) * 37;
+      const sy = Math.sin(a) * 29;
+      ctx.fillStyle = '#dcd3c4';
+      ctx.strokeStyle = '#0e0608';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.8, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      // Светящиеся алые глазницы
+      ctx.fillStyle = '#ff2442';
+      ctx.beginPath();
+      ctx.arc(sx - 1.6, sy - 0.5, 1.05, 0, TAU);
+      ctx.arc(sx + 1.6, sy - 0.5, 1.05, 0, TAU);
+      ctx.fill();
+    }
 
-    ctx.fillStyle = '#1a060a';
-    ctx.strokeStyle = '#ff2442';
-    ctx.lineWidth = 1.4;
+    // Демонические костяные рога, выступающие из-под кровли Святилища
+    ctx.fillStyle = '#cfc4b2';
+    ctx.strokeStyle = '#0a0406';
+    ctx.lineWidth = 1.8;
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(sx * 32, sy * 16);
+        ctx.quadraticCurveTo(sx * 52, sy * 20, sx * 60, sy * 34);
+        ctx.quadraticCurveTo(sx * 42, sy * 28, sx * 26, sy * 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Выразительная багровая изогнутая кровля Святилища (пагода с острыми скатами и тёмным контуром)
+    const roofG = ctx.createLinearGradient(-52, -28, 52, 28);
+    roofG.addColorStop(0, '#420610');
+    roofG.addColorStop(0.5, '#a8142b');
+    roofG.addColorStop(1, '#36050d');
+    ctx.fillStyle = roofG;
+    ctx.strokeStyle = '#090305';
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 12, 8, 0, 0, TAU);
+    ctx.moveTo(-54, -27);
+    ctx.quadraticCurveTo(0, -14, 54, -27);
+    ctx.quadraticCurveTo(35, 0, 54, 27);
+    ctx.quadraticCurveTo(0, 14, -54, 27);
+    ctx.quadraticCurveTo(-35, 0, -54, -27);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Верхний конёк крыши и багровые рёбра черепицы
+    ctx.strokeStyle = '#ff3858';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-40, 0);
+    ctx.lineTo(40, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(20, 4, 8, 0.65)';
+    ctx.lineWidth = 1.3;
+    for (const rx of [-28, -14, 14, 28]) {
+      ctx.beginPath();
+      ctx.moveTo(rx, -18);
+      ctx.lineTo(rx, 18);
+      ctx.stroke();
+    }
+
+    // Зловещий алтарный зев в центре кровли с пульсирующим алым ядром
+    ctx.fillStyle = '#140408';
+    ctx.strokeStyle = '#ff2442';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 9, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(255, 78, 102, ${(0.75 + 0.25 * pulse).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.5, 3.6, 0, 0, TAU);
+    ctx.fill();
     ctx.restore();
 
-    // Пульсирующая кровавая граница radius
-    ctx.strokeStyle = 'rgba(18, 4, 8, 0.85)';
-    ctx.lineWidth = 6.2;
+    // 4. Пульсирующая кровавая граница radius
+    ctx.strokeStyle = 'rgba(18, 4, 8, 0.88)';
+    ctx.lineWidth = 7.0;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(255, 36, 66, ${(0.84 * pulse).toFixed(3)})`;
-    ctx.lineWidth = 2.9;
+    ctx.strokeStyle = `rgba(255, 36, 66, ${(0.88 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 190, 200, 0.78)';
-    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = 'rgba(255, 200, 210, 0.84)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(0, 0, r - 1.3, 0, TAU);
+    ctx.arc(0, 0, r - 1.5, 0, TAU);
     ctx.stroke();
 
     ctx.restore();
