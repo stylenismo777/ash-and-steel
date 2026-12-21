@@ -3527,7 +3527,7 @@
   // Отрисовка павшего/мёртвого бойца
   function drawDeadBody(ctx, e, opts) {
     const { isP, pCol, eCol, isBoss } = opts;
-    if (isP && window.JjkRenderer && window.JjkRenderer.handles(e)) {
+    if ((isP || e.isGetoSpirit) && window.JjkRenderer && window.JjkRenderer.handles(e)) {
       window.JjkRenderer.drawDead(ctx, e, opts);
       return;
     }
@@ -3604,7 +3604,7 @@
       return;
     }
 
-    if (isP && window.JjkRenderer && window.JjkRenderer.handles(e)) {
+    if ((isP || e.isGetoSpirit) && window.JjkRenderer && window.JjkRenderer.handles(e)) {
       window.JjkRenderer.drawModel(ctx, e, opts);
       return;
     }

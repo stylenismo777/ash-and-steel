@@ -303,6 +303,22 @@ function serializeEntity(e) {
     hkPt: Math.round((e.hakariPity || 0) * 100) / 100,
     hkWk: (e.hakariWeakenTimer || 0) > 0 ? 1 : 0,
     hkUn: (e.hakariUnluckyTimer || 0) > 0 ? 1 : 0,
+    ytCt: e.yutaCopiedTech || '',
+    ytPl: e.isPlayer && e.heroClass === 'yuta' && Array.isArray(e.yutaTechPool) ? e.yutaTechPool : undefined,
+    ytCd: Math.round((e.yutaCopyCd || 0) * 10) / 10,
+    ytRx: e.isPlayer && e.heroClass === 'yuta' ? Math.round(e.yutaRikaX !== undefined ? e.yutaRikaX : e.x) : undefined,
+    ytRy: e.isPlayer && e.heroClass === 'yuta' ? Math.round(e.yutaRikaY !== undefined ? e.yutaRikaY : e.y) : undefined,
+    ytRt: Math.round((e.yutaRikaStrikeTimer || 0) * 100) / 100,
+    ytRa: e.isPlayer && e.heroClass === 'yuta' ? Math.round((e.yutaRikaStrikeAngle || 0) * 100) / 100 : undefined,
+    gtSp: e.getoSelectedSpirit || 0,
+    gtHc: e.getoHitCount || 0,
+    gtSw: Math.round((e.getoSwapCd || 0) * 10) / 10,
+    gtSl: (e.getoSlowTimer || 0) > 0 ? 1 : 0,
+    isGs: e.isGetoSpirit ? 1 : 0,
+    spK: e.spiritKind || '',
+    spT: e.spiritTier || '',
+    owId: e.ownerId || '',
+    tm: e.team || '',
     jAdM:
       e.isPlayer && e.heroClass === 'mahoraga' && e.jjkAdaptMap
         ? Object.fromEntries(
@@ -765,6 +781,22 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.hakariPity = s.hkPt || 0;
     e.hakariWeakenTimer = s.hkWk ? 0.5 : 0;
     e.hakariUnluckyTimer = s.hkUn ? 0.5 : 0;
+    e.yutaCopiedTech = s.ytCt || '';
+    if (Array.isArray(s.ytPl)) e.yutaTechPool = s.ytPl.slice();
+    e.yutaCopyCd = s.ytCd || 0;
+    if (typeof s.ytRx === 'number') e.yutaRikaX = s.ytRx;
+    if (typeof s.ytRy === 'number') e.yutaRikaY = s.ytRy;
+    e.yutaRikaStrikeTimer = s.ytRt || 0;
+    if (typeof s.ytRa === 'number') e.yutaRikaStrikeAngle = s.ytRa;
+    e.getoSelectedSpirit = s.gtSp || 0;
+    e.getoHitCount = s.gtHc || 0;
+    e.getoSwapCd = s.gtSw || 0;
+    e.getoSlowTimer = s.gtSl ? 0.5 : 0;
+    e.isGetoSpirit = !!s.isGs;
+    e.spiritKind = s.spK || '';
+    e.spiritTier = s.spT || '';
+    e.ownerId = s.owId || '';
+    if (s.tm) e.team = s.tm;
     if (s.jAdM && typeof s.jAdM === 'object') {
       const rebuilt = {};
       for (const [k, st] of Object.entries(s.jAdM)) {

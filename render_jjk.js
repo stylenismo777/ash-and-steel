@@ -43,7 +43,8 @@
     if (!e) return false;
     if (e.heroClass === 'gojo' || e.heroClass === 'sukuna' || e.heroClass === 'mahoraga') return true;
     if (window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e)) return true;
-    return !!(window.JjkPack3Renderer && window.JjkPack3Renderer.handles(e));
+    if (window.JjkPack3Renderer && window.JjkPack3Renderer.handles(e)) return true;
+    return !!(window.JjkPack4Renderer && window.JjkPack4Renderer.handles(e));
   }
 
   function getAnim(e, opts) {
@@ -1621,6 +1622,10 @@
       window.JjkPack3Renderer.drawModel(ctx, e, opts);
       return;
     }
+    if (window.JjkPack4Renderer && window.JjkPack4Renderer.handles(e)) {
+      window.JjkPack4Renderer.drawModel(ctx, e, opts);
+      return;
+    }
     const anim = getAnim(e, opts);
     if (e.heroClass === 'gojo') drawGojo(ctx, e, opts, anim);
     else if (e.heroClass === 'sukuna') drawSukuna(ctx, e, opts, anim);
@@ -1635,6 +1640,10 @@
     }
     if (window.JjkPack3Renderer && window.JjkPack3Renderer.handles(e)) {
       window.JjkPack3Renderer.drawDead(ctx, e, opts);
+      return;
+    }
+    if (window.JjkPack4Renderer && window.JjkPack4Renderer.handles(e)) {
+      window.JjkPack4Renderer.drawDead(ctx, e, opts);
       return;
     }
     const s = ((opts && opts.bodyScale) || 1.0) * (e.heroClass === 'mahoraga' ? 1.14 : 1.0);
@@ -2348,6 +2357,12 @@
         } else if (typeof drawJjkPack3DomainFallback === 'function') {
           drawJjkPack3DomainFallback(ctx, dom, gameTime || 0);
         }
+      } else if (dom.kind === 'yuta_domain' || dom.kind === 'geto_domain') {
+        if (window.JjkPack4Renderer && window.JjkPack4Renderer.drawDomain) {
+          window.JjkPack4Renderer.drawDomain(ctx, dom, gameTime || 0);
+        } else if (typeof drawJjkPack4DomainFallback === 'function') {
+          drawJjkPack4DomainFallback(ctx, dom, gameTime || 0);
+        }
       }
     }
   }
@@ -2360,6 +2375,11 @@
       window.JjkPack3Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime || 0);
     } else if (typeof drawJjkPack3BoltsFallback === 'function') {
       drawJjkPack3BoltsFallback(ctx);
+    }
+    if (window.JjkPack4Renderer && window.JjkPack4Renderer.drawOverlayEffects) {
+      window.JjkPack4Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime || 0);
+    } else if (typeof drawJjkPack4OverlayFallback === 'function') {
+      drawJjkPack4OverlayFallback(ctx, gameTime || 0);
     }
     if (!jjkSlashes || jjkSlashes.length === 0) return;
     for (let i = 0; i < jjkSlashes.length; i++) {
@@ -2437,6 +2457,12 @@
       return true;
     }
     if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawProjectile && window.JjkPack3Renderer.drawProjectile(ctx, pr, gameTime)) {
+      return true;
+    }
+    if (window.JjkPack4Renderer && window.JjkPack4Renderer.drawProjectile && window.JjkPack4Renderer.drawProjectile(ctx, pr, gameTime)) {
+      return true;
+    }
+    if (pr.kind === 'jjk_geto_mini' && typeof drawJjkPack4ProjectileFallback === 'function' && drawJjkPack4ProjectileFallback(ctx, pr)) {
       return true;
     }
     const t = gameTime || 0;

@@ -651,6 +651,7 @@ function updatePlayer(p, inp, dt) {
     p.kashimoAuraSlowTimer = 0;
     p.hakariWeakenTimer = 0;
     p.hakariUnluckyTimer = 0;
+    p.getoSlowTimer = 0;
   }
   if (isDevInfStaminaFor(p)) {
     p.stamina = p.maxStamina;
@@ -729,7 +730,9 @@ function updatePlayer(p, inp, dt) {
     hero.offhandKind !== 'toji_swap' &&
     hero.offhandKind !== 'mahito_domain' &&
     hero.offhandKind !== 'kashimo_bolt' &&
-    hero.offhandKind !== 'hakari_stance';
+    hero.offhandKind !== 'hakari_stance' &&
+    hero.offhandKind !== 'yuta_rika' &&
+    hero.offhandKind !== 'geto_summon';
   const wantsBlock = canBlockClass && inp.block && p.state === 'idle' && p.exhaustedTimer <= 0 && p.stamina > 2;
   if (wantsBlock && !p.blocking) {
     p.blocking = true;
@@ -746,7 +749,8 @@ function updatePlayer(p, inp, dt) {
   } else if (p.state === 'idle' || p.state === 'drinking') {
     const p2RegenMult = typeof getJjkPack2StaminaRegenMult === 'function' ? getJjkPack2StaminaRegenMult(p) : 1.0;
     const p3RegenMult = typeof getJjkPack3StaminaRegenMult === 'function' ? getJjkPack3StaminaRegenMult(p) : 1.0;
-    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * p2RegenMult * p3RegenMult;
+    const p4RegenMult = typeof getJjkPack4StaminaRegenMult === 'function' ? getJjkPack4StaminaRegenMult(p) : 1.0;
+    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * p2RegenMult * p3RegenMult * p4RegenMult;
     p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
   }
 
@@ -820,6 +824,10 @@ function updatePlayer(p, inp, dt) {
       }
       if (kind === 'toji_dash' && typeof handleTojiDashHit === 'function') {
         handleTojiDashHit(p, cand, pushA, kbMult);
+        continue;
+      }
+      if (kind === 'yuta_toji_dash' && typeof handleYutaTojiDashHit === 'function') {
+        handleYutaTojiDashHit(p, cand, pushA, kbMult);
         continue;
       }
       if (kind === 'knight_bash') {
@@ -1000,6 +1008,7 @@ function updatePlayer(p, inp, dt) {
     const mahoSpeedMult = (p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0;
     const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
     const p3SpeedMult = typeof getJjkPack3SpeedMult === 'function' ? getJjkPack3SpeedMult(p) : 1.0;
+    const p4SpeedMult = typeof getJjkPack4SpeedMult === 'function' ? getJjkPack4SpeedMult(p) : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const moveBase =
       (p.moveSpeed || hero.moveSpeed || 186) *
@@ -1009,6 +1018,7 @@ function updatePlayer(p, inp, dt) {
       mahoSpeedMult *
       p2SpeedMult *
       p3SpeedMult *
+      p4SpeedMult *
       moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);
@@ -1101,7 +1111,12 @@ function updatePlayer(p, inp, dt) {
                 ? 0.10
                 : hero.id === 'hakari' && (p.hakariJackpotTimer || 0) > 0
                   ? 0.07
-                  : hero.id === 'itadori' || hero.id === 'mahito' || hero.id === 'kashimo' || hero.id === 'hakari'
+                  : hero.id === 'itadori' ||
+                      hero.id === 'mahito' ||
+                      hero.id === 'kashimo' ||
+                      hero.id === 'hakari' ||
+                      hero.id === 'yuta' ||
+                      hero.id === 'geto'
                     ? 0.08
                     : 0.11;
         p.totemHitIds = new Set();
@@ -1142,7 +1157,11 @@ function updatePlayer(p, inp, dt) {
                             : p.hakariLastHitMode === 'mag'
                               ? 'rgba(192, 132, 252, 0.88)'
                               : 'rgba(251, 146, 60, 0.88)'
-                          : p.attackType === 'toji_spear'
+                          : hero.id === 'yuta'
+                            ? 'rgba(244, 114, 182, 0.88)'
+                            : hero.id === 'geto'
+                              ? 'rgba(168, 85, 247, 0.88)'
+                              : p.attackType === 'toji_spear'
                       ? 'rgba(120, 232, 255, 0.88)'
                       : p.attackType === 'toji_dagger'
                         ? 'rgba(220, 232, 245, 0.82)'
@@ -1158,6 +1177,9 @@ function updatePlayer(p, inp, dt) {
                             ? 'rgba(170, 232, 195, 0.75)'
                             : 'rgba(215, 224, 236, 0.72)';
         emitSlash(p.x, p.y, p.attackOriginAngle, p.attackArc, p.swingDir, p.attackReach, trailCol, p.attackType === 'samurai_ult' ? 0.36 : 0.18);
+        if (hero.id === 'geto' && typeof fireGetoThirdHitMiniSpirit === 'function') {
+          fireGetoThirdHitMiniSpirit(p);
+        }
         if (p.attackType === 'samurai_charge') {
           emitSlash(p.x, p.y, p.attackOriginAngle, p.attackArc * 0.85, -p.swingDir, p.attackReach * 0.86, 'rgba(255, 255, 255, 0.85)', 0.2);
           emitParticles(p.x + Math.cos(p.attackOriginAngle) * 55, p.y + Math.sin(p.attackOriginAngle) * 55, '#5efce0', 14, 40, 180, 0.2, 0.42, 3.4);

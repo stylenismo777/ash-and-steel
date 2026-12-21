@@ -382,6 +382,17 @@ function handleEntityDeath(victim, killer) {
     victim.hp = Math.max(1, victim.hp);
     return;
   }
+  if (typeof tryTriggerGetoSpiritSwap === 'function' && tryTriggerGetoSpiritSwap(victim, Math.max(1, victim.maxHp))) {
+    victim.hp = Math.max(1, victim.hp);
+    return;
+  }
+  if (victim.isGetoSpirit) {
+    victim.state = 'dead';
+    victim.hp = 0;
+    emitParticles(victim.x, victim.y, '#9333ea', 16, 30, 145, 0.2, 0.48, 3.4);
+    emitSfx('dodge');
+    return;
+  }
   if (gameMode === 'training' && typeof handleTrainingEntityDeath === 'function' && handleTrainingEntityDeath(victim, killer)) {
     return;
   }
@@ -439,7 +450,7 @@ function handleEntityDeath(victim, killer) {
 
   if (gameMode === 'solo' || gameMode === 'coop') {
     const alivePlayers = players.filter((p) => p.state !== 'dead');
-    const aliveEnemies = enemies.filter((e) => e.state !== 'dead');
+    const aliveEnemies = enemies.filter((e) => e.state !== 'dead' && !e.isGetoSpirit);
 
     if (alivePlayers.length === 0) {
       gameOver = true;

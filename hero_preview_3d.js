@@ -28,7 +28,9 @@
       toji: { bg: 'rgba(66, 36, 98, 0.34)', glow: 'rgba(134, 212, 255, 0.54)', spark: '164, 146, 255' },
       mahito: { bg: 'rgba(84, 34, 132, 0.36)', glow: 'rgba(192, 132, 252, 0.56)', spark: '216, 180, 254' },
       kashimo: { bg: 'rgba(22, 92, 124, 0.36)', glow: 'rgba(96, 239, 255, 0.60)', spark: '125, 245, 255' },
-      hakari: { bg: 'rgba(20, 96, 56, 0.36)', glow: 'rgba(74, 222, 128, 0.60)', spark: '250, 204, 21' }
+      hakari: { bg: 'rgba(20, 96, 56, 0.36)', glow: 'rgba(74, 222, 128, 0.60)', spark: '250, 204, 21' },
+      yuta: { bg: 'rgba(116, 46, 112, 0.34)', glow: 'rgba(244, 114, 182, 0.58)', spark: '249, 168, 212' },
+      geto: { bg: 'rgba(66, 24, 108, 0.38)', glow: 'rgba(168, 85, 247, 0.60)', spark: '216, 180, 254' }
     };
     const aura = auraMap[hero.id] || auraMap.knight;
 
@@ -76,9 +78,9 @@
             ? 1.03
             : hero.id === 'gojo'
               ? 1.02
-              : hero.id === 'itadori' || hero.id === 'mahito' || hero.id === 'kashimo'
+              : hero.id === 'itadori' || hero.id === 'mahito' || hero.id === 'kashimo' || hero.id === 'yuta'
                 ? 1.01
-                : hero.id === 'hakari'
+                : hero.id === 'hakari' || hero.id === 'geto'
                   ? 1.04
                   : isBerserkerHero
                   ? 1.09
@@ -226,7 +228,7 @@
       ctx.fill();
     }
 
-    // 360°-модели секретных героев «Магической битвы» (Пакеты 1–3)
+    // 360°-модели секретных героев «Магической битвы» (Пакеты 1–4)
     if (
       hero.id === 'gojo' ||
       hero.id === 'sukuna' ||
@@ -235,7 +237,9 @@
       hero.id === 'toji' ||
       hero.id === 'mahito' ||
       hero.id === 'kashimo' ||
-      hero.id === 'hakari'
+      hero.id === 'hakari' ||
+      hero.id === 'yuta' ||
+      hero.id === 'geto'
     ) {
       drawJjkHeroFullBody(ctx, hero.id, cx, baseY, scale, yaw, sinY, cosY, time, proj);
       return;
@@ -6686,6 +6690,581 @@
       drawHakariTorso();
       drawHakariHead();
       drawHakariArm(armLZ <= armRZ);
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ ЮТЫ ОККОЦУ (yuta, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'yuta') {
+      const yBreath = Math.sin(time * 2.4) * 2.0;
+      const ySway = Math.sin(time * 1.5) * 1.5;
+      const yHipY = -66 + yBreath * 0.25;
+      const yWaistY = -82 + yBreath * 0.45;
+      const yChestY = -124 + yBreath * 0.9;
+      const yHeadY = -160 + yBreath * 1.05;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      const drawYutaLeg = (side) => {
+        const hip = proj(side * 10.5 + ySway * 0.1, yHipY - 6, 0);
+        const knee = proj(side * 11.8 + ySway * 0.05, -34, 4);
+        const ankle = proj(side * 12.2, -7, 4.5);
+        const foot = proj(side * 12.4, -3.5, 5.5);
+        const toe = proj(side * 12.8, -2.5, 16.0);
+
+        drawSeg(hip, knee, 13.6, '#15141c', 3.2);
+        drawSeg(knee, ankle, 11.8, '#101016', 3.0);
+        drawSeg(foot, toe, 8.8, '#1e1c24', 2.6);
+      };
+
+      const drawYutaTorso = () => {
+        ctx.save();
+        const cNeck = proj(ySway * 0.34, yHeadY + 11, 0);
+        const cChest = proj(ySway * 0.28, yChestY + 4, 0);
+        const cWaist = proj(ySway * 0.20, yWaistY, 0);
+        const cHip = proj(ySway * 0.14, yHipY + 14, 0);
+
+        const wNeck = halfW(11.8, 10.0);
+        const wChest = halfW(21.4, 13.6);
+        const wWaist = halfW(17.6, 11.8);
+        const wHip = halfW(20.6, 13.4);
+
+        // Белая расстёгнутая куртка Магического техникума
+        const jg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        jg.addColorStop(0, '#ffffff');
+        jg.addColorStop(0.58, '#e2e8f0');
+        jg.addColorStop(1, '#94a3b8');
+        ctx.fillStyle = jg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.05;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Высокий белый воротник-стойка
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(cNeck.x, cNeck.y + 1 * scale, wNeck * 1.05, 7.2 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Тёмная нижняя рубашка в прорезе куртки и золотая пуговица (спереди)
+        if (cosY > -0.15) {
+          const shTop = proj(ySway * 0.3, yChestY - 6, 11.5);
+          const shBot = proj(ySway * 0.16, yHipY + 12, 11.5);
+          const sw = 5.4 * Math.max(0.22, cosY) * scale;
+          ctx.fillStyle = '#181522';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.rect(shTop.x - sw, shTop.y, sw * 2, shBot.y - shTop.y);
+          ctx.fill();
+          ctx.stroke();
+
+          const btn = proj(4.5, yChestY - 12, 11.5);
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.arc(btn.x, btn.y, 2.2 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      const drawYutaArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.4 + (isRight ? 0 : _PI)) * 2.4;
+        const sh = proj(side * 20.5 + ySway * 0.28, yChestY + 5, 0);
+        const elb = proj(side * 24.5 + ySway * 0.22, yChestY + 28 + bob * 0.5, 6);
+        const hand = proj(
+          side * (isRight ? 22.0 : 21.0) + ySway * 0.18,
+          yChestY + (isRight ? 40 : 44) + bob,
+          isRight ? 20 : 12
+        );
+
+        drawSeg(sh, elb, 10.6, '#f1f5f9', 3.0);
+        drawSeg(elb, hand, 9.4, '#e2e8f0', 2.8);
+
+        ctx.fillStyle = '#f6e1d5';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 4.8 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Проклятая катана в правой руке с бело-голубым / розово-сиреневым свечением
+        if (isRight) {
+          const tip = proj(34 + ySway * 0.2, yChestY - 46 + bob, 42);
+          const ang = Math.atan2(tip.y - hand.y, tip.x - hand.x);
+          const bLen = Math.max(66 * scale, Math.hypot(tip.x - hand.x, tip.y - hand.y));
+
+          ctx.save();
+          ctx.translate(hand.x, hand.y);
+          ctx.rotate(ang);
+
+          drawGlow(
+            bLen * 0.52,
+            0,
+            28 * scale,
+            'rgba(240, 249, 255, 0.52)',
+            'rgba(244, 114, 182, 0.28)',
+            'rgba(168, 85, 247, 0)'
+          );
+
+          // Рукоять-цука
+          ctx.fillStyle = '#181520';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(-20 * scale, -3.0 * scale, 20 * scale, 6.0 * scale, 1.4 * scale);
+          ctx.fill();
+          ctx.stroke();
+
+          // Гарда-цуба
+          ctx.fillStyle = '#cbd5e1';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(1 * scale, 0, 3.0 * scale, 7.6 * scale, 0, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+
+          // Клинок катаны
+          const katG = ctx.createLinearGradient(0, 0, bLen, 0);
+          katG.addColorStop(0, '#94a3b8');
+          katG.addColorStop(0.4, '#e0f2fe');
+          katG.addColorStop(0.8, '#ffffff');
+          katG.addColorStop(1, '#fbcfe8');
+          ctx.fillStyle = katG;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(2.5 * scale, -3.0 * scale);
+          ctx.quadraticCurveTo(bLen * 0.55, -4.4 * scale, bLen - 6 * scale, -2.5 * scale);
+          ctx.lineTo(bLen, -0.2 * scale);
+          ctx.lineTo(bLen - 5 * scale, 2.4 * scale);
+          ctx.quadraticCurveTo(bLen * 0.55, 1.8 * scale, 2.5 * scale, 2.6 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = '#f9a8d4';
+          ctx.lineWidth = 1.4 * scale;
+          ctx.beginPath();
+          ctx.moveTo(5 * scale, -2.2 * scale);
+          ctx.quadraticCurveTo(bLen * 0.56, -3.4 * scale, bLen - 2 * scale, -0.5 * scale);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+      };
+
+      const drawYutaHead = () => {
+        const hc = proj(ySway * 0.34, yHeadY, 1.5);
+        const hr = 14.0 * scale;
+        ctx.save();
+
+        ctx.fillStyle = '#f6e1d5';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Усталые тёмно-синие глаза Юты (спереди)
+        if (cosY > -0.05) {
+          const fx = proj(ySway * 0.34, yHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.5 * es * scale;
+            const ey = hc.y - 0.6 * scale;
+            ctx.fillStyle = '#181826';
+            ctx.fillRect(ex - 1.7 * scale, ey - 1.1 * scale, 3.4 * scale, 2.2 * scale);
+            ctx.fillStyle = '#60a5fa';
+            ctx.fillRect(ex - 0.8 * scale, ey - 0.4 * scale, 1.6 * scale, 1.0 * scale);
+          }
+        }
+
+        // Растрёпанные чёрные волосы Юты
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.65, 2, hc.x, hc.y - hr * 0.15, hr * 1.55);
+        hg.addColorStop(0, '#2a2736');
+        hg.addColorStop(0.55, '#14121c');
+        hg.addColorStop(1, '#08070c');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.06, hc.y + hr * 0.08);
+        ctx.lineTo(hc.x - hr * 1.24, hc.y - hr * 0.62);
+        ctx.lineTo(hc.x - hr * 0.80, hc.y - hr * 1.26);
+        ctx.lineTo(hc.x - hr * 0.20, hc.y - hr * 1.48);
+        ctx.lineTo(hc.x + hr * 0.35, hc.y - hr * 1.38);
+        ctx.lineTo(hc.x + hr * 0.92, hc.y - hr * 1.18);
+        ctx.lineTo(hc.x + hr * 1.24, hc.y - hr * 0.56);
+        ctx.lineTo(hc.x + hr * 1.04, hc.y + hr * 0.06);
+        ctx.quadraticCurveTo(hc.x + hr * 0.25, hc.y - hr * 0.52, hc.x - hr * 0.18, hc.y - hr * 0.18);
+        ctx.quadraticCurveTo(hc.x - hr * 0.62, hc.y - hr * 0.52, hc.x - hr * 1.06, hc.y + hr * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      };
+
+      // Маленькая парящая Рика за левым плечом Юты!
+      const rikaPos = proj(-34 + ySway * 0.4, yHeadY - 14 + Math.sin(time * 3.1) * 5.0, -18);
+      const drawMiniRika3d = () => {
+        ctx.save();
+        ctx.translate(rikaPos.x, rikaPos.y);
+        drawGlow(0, 0, 28 * scale, 'rgba(255, 240, 250, 0.72)', 'rgba(244, 114, 182, 0.38)', 'rgba(126, 34, 206, 0)');
+
+        // Призрачный шлейф-тело Рики вниз
+        const rTail = ctx.createLinearGradient(0, -8 * scale, 0, 32 * scale);
+        rTail.addColorStop(0, 'rgba(233, 213, 255, 0.78)');
+        rTail.addColorStop(0.6, 'rgba(168, 85, 247, 0.42)');
+        rTail.addColorStop(1, 'rgba(88, 28, 135, 0)');
+        ctx.fillStyle = rTail;
+        ctx.beginPath();
+        ctx.moveTo(-11 * scale, 2 * scale);
+        ctx.quadraticCurveTo(-14 * scale, 18 * scale, -4 * scale + Math.sin(time * 4.5) * 4, 34 * scale);
+        ctx.quadraticCurveTo(10 * scale, 20 * scale, 11 * scale, 2 * scale);
+        ctx.closePath();
+        ctx.fill();
+
+        // Когтистые ручки по бокам
+        ctx.strokeStyle = 'rgba(244, 114, 182, 0.78)';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.lineCap = 'round';
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(side * 9 * scale, 4 * scale);
+          ctx.quadraticCurveTo(side * 17 * scale, 10 * scale, side * 14 * scale, 18 * scale);
+          ctx.stroke();
+        }
+
+        // Фарфоровая белая маска-голова с одним светящимся глазом
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11.5 * scale, 13.0 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Один светящийся розово-белый глаз
+        drawGlow(0, -1 * scale, 7 * scale, 'rgba(255, 255, 255, 0.92)', 'rgba(244, 114, 182, 0.62)', 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = '#180a22';
+        ctx.beginPath();
+        ctx.ellipse(0, -1 * scale, 3.6 * scale, 2.8 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.fillStyle = '#fbcfe8';
+        ctx.beginPath();
+        ctx.arc(0, -1 * scale, 1.7 * scale, 0, _TAU);
+        ctx.fill();
+
+        ctx.restore();
+      };
+
+      const legLZ = proj(-10.5, yHipY, 0).z;
+      const legRZ = proj(10.5, yHipY, 0).z;
+      const armLZ = proj(-22, yChestY + 24, 12).z;
+      const armRZ = proj(22, yChestY + 24, 20).z;
+
+      if (rikaPos.z < 0) drawMiniRika3d();
+      drawYutaArm(armLZ > armRZ);
+      drawYutaLeg(legLZ < legRZ ? -1 : 1);
+      drawYutaLeg(legLZ < legRZ ? 1 : -1);
+      drawYutaTorso();
+      drawYutaHead();
+      drawYutaArm(armLZ <= armRZ);
+      if (rikaPos.z >= 0) drawMiniRika3d();
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ СУГУРУ ГЕТО (geto, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'geto') {
+      const gBreath = Math.sin(time * 2.2) * 2.0;
+      const gSway = Math.sin(time * 1.4) * 1.5;
+      const gHipY = -66 + gBreath * 0.25;
+      const gWaistY = -82 + gBreath * 0.45;
+      const gChestY = -126 + gBreath * 0.9;
+      const gHeadY = -163 + gBreath * 1.05;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      const drawGetoLeg = (side) => {
+        const hip = proj(side * 11.2 + gSway * 0.1, gHipY - 6, 0);
+        const knee = proj(side * 12.8 + gSway * 0.05, -34, 3);
+        const ankle = proj(side * 13.4, -7, 4);
+        const foot = proj(side * 13.6, -3.5, 5);
+        const toe = proj(side * 14.0, -2.5, 16.0);
+
+        // Широкие тёмные буддийские шаровары и таби
+        drawSeg(hip, knee, 16.5, '#191424', 3.4);
+        drawSeg(knee, ankle, 13.5, '#130f1c', 3.2);
+        drawSeg(foot, toe, 8.6, '#ece8e0', 2.6);
+      };
+
+      const drawGetoTorso = () => {
+        ctx.save();
+        const cNeck = proj(gSway * 0.34, gHeadY + 12, 0);
+        const cChest = proj(gSway * 0.28, gChestY + 4, 0);
+        const cWaist = proj(gSway * 0.20, gWaistY, 0);
+        const cHip = proj(gSway * 0.14, gHipY + 26, 0);
+
+        const wNeck = halfW(12.2, 10.4);
+        const wChest = halfW(23.2, 14.4);
+        const wWaist = halfW(19.5, 12.6);
+        const wHip = halfW(25.0, 15.8);
+
+        // Тёмная роба монаха
+        const rg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        rg.addColorStop(0, '#2c243d');
+        rg.addColorStop(0.55, '#1b1526');
+        rg.addColorStop(1, '#0e0a16');
+        ctx.fillStyle = rg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Тёмно-золотой буддийский халат-кэса поверх робы (диагональная драпировка)
+        const kg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        kg.addColorStop(0, '#e5b94c');
+        kg.addColorStop(0.52, '#b88424');
+        kg.addColorStop(1, '#6b470c');
+        ctx.fillStyle = kg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck * 0.9, cNeck.y + 2 * scale);
+        ctx.lineTo(cChest.x + wChest * 0.55, cChest.y + 18 * scale);
+        ctx.lineTo(cWaist.x + wWaist * 0.92, cWaist.y + 8 * scale);
+        ctx.lineTo(cHip.x + wHip * 0.82, cHip.y - 4 * scale);
+        ctx.lineTo(cHip.x - wHip * 0.85, cHip.y - 8 * scale);
+        ctx.lineTo(cWaist.x - wWaist * 0.95, cWaist.y);
+        ctx.lineTo(cChest.x - wChest * 0.92, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Золотая окантовка и пояс кэсы
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.0 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck * 0.7, cNeck.y + 5 * scale);
+        ctx.lineTo(cWaist.x + wWaist * 0.85, cWaist.y + 6 * scale);
+        ctx.stroke();
+
+        ctx.restore();
+      };
+
+      const drawGetoArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.2 + (isRight ? 0 : _PI)) * 2.5;
+        const sh = proj(side * 22.0 + gSway * 0.28, gChestY + 5, 0);
+        const elb = proj(side * 27.5 + gSway * 0.22, gChestY + 30 + bob * 0.5, 6);
+        const hand = proj(
+          side * (isRight ? 25.0 : 26.0) + gSway * 0.2,
+          gChestY + (isRight ? 40 : 20) + bob,
+          isRight ? 18 : 22
+        );
+
+        // Широкий тёмный рукав
+        drawSeg(sh, elb, 14.5, '#1e182c', 3.2);
+        drawSeg(elb, hand, 11.8, '#171222', 2.8);
+
+        ctx.fillStyle = '#f4ded2';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 4.9 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        if (!isRight) {
+          // Парящая фиолетовая сфера проклятия над левой ладонью!
+          const orbX = hand.x - 2 * scale;
+          const orbY = hand.y - 18 * scale + Math.sin(time * 3.6) * 3.2;
+          drawGlow(orbX, orbY, 22 * scale, 'rgba(233, 213, 255, 0.85)', 'rgba(147, 51, 234, 0.52)', 'rgba(40, 10, 72, 0)');
+          ctx.save();
+          ctx.translate(orbX, orbY);
+          ctx.rotate(time * 3.8);
+          ctx.strokeStyle = 'rgba(216, 180, 254, 0.78)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.8 * scale, 0, 2.4);
+          ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = '#2e1065';
+          ctx.strokeStyle = '#d8b4fe';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, 6.2 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Трёхсекционное облако (красно-деревянный трёхзвенный посох с золотыми кольцами) в правой руке!
+          const pTop = proj(30 + gSway * 0.2, gChestY - 12 + bob, 24);
+          const pBot = proj(22 + gSway * 0.2, gChestY + 86 + bob, 14);
+          const ang = Math.atan2(pBot.y - pTop.y, pBot.x - pTop.x);
+          const totalLen = Math.max(82 * scale, Math.hypot(pBot.x - pTop.x, pBot.y - pTop.y));
+          const seg = totalLen / 3;
+
+          ctx.save();
+          ctx.translate(hand.x, hand.y);
+          ctx.rotate(ang);
+
+          drawGlow(0, 0, 26 * scale, 'rgba(216, 180, 254, 0.42)', 'rgba(147, 51, 234, 0.20)', 'rgba(30, 8, 52, 0)');
+
+          const drawCloudSeg = (x0, y0, x1, y1) => {
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 8.4 * scale;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+            ctx.strokeStyle = '#9e262e';
+            ctx.lineWidth = 5.0 * scale;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+          };
+          const drawRing = (rx, ry) => {
+            ctx.fillStyle = '#facc15';
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.arc(rx, ry, 3.4 * scale, 0, _TAU);
+            ctx.fill();
+            ctx.stroke();
+          };
+
+          // Среднее, верхнее и нижнее звенья под лёгким углом
+          drawCloudSeg(-seg * 0.5, 0, seg * 0.5, 0);
+          drawCloudSeg(-seg * 0.5 - 2 * scale, 0, -seg * 1.45, 7 * scale);
+          drawCloudSeg(seg * 0.5 + 2 * scale, 0, seg * 1.45, -7 * scale);
+          drawRing(-seg * 0.5, 0);
+          drawRing(seg * 0.5, 0);
+          drawRing(-seg * 1.45, 7 * scale);
+          drawRing(seg * 1.45, -7 * scale);
+          ctx.restore();
+        }
+      };
+
+      const drawGetoHead = () => {
+        const hc = proj(gSway * 0.34, gHeadY, 1.5);
+        const hr = 14.2 * scale;
+        const bunPos = proj(gSway * 0.34, gHeadY - 4, -18);
+        const drawBun = () => {
+          ctx.fillStyle = '#0e0c14';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          ctx.ellipse(bunPos.x, bunPos.y, 7.6 * scale, 9.2 * scale, 0, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+        };
+
+        ctx.save();
+        if (bunPos.z < hc.z) drawBun();
+
+        ctx.fillStyle = '#f4ded2';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Узкие прищуренные глаза и спокойная улыбка Гето (спереди)
+        if (cosY > -0.05) {
+          const fx = proj(gSway * 0.34, gHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          ctx.strokeStyle = '#181420';
+          ctx.lineWidth = 1.8 * scale;
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.8 * es * scale;
+            const ey = hc.y - 0.6 * scale;
+            ctx.beginPath();
+            ctx.moveTo(ex - 2.4 * scale, ey);
+            ctx.lineTo(ex + 2.4 * scale, ey - 0.5 * scale);
+            ctx.stroke();
+          }
+        }
+
+        // Гладкие чёрные волосы + длинная прядь чёлки спереди
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.7, 2, hc.x, hc.y - hr * 0.2, hr * 1.45);
+        hg.addColorStop(0, '#2c2838');
+        hg.addColorStop(0.6, '#13111a');
+        hg.addColorStop(1, '#08070c');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y - 1 * scale, hr * 1.04, _PI * 1.02, _TAU - 0.02);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.45, hc.x - hr * 1.04, hc.y - 1 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (cosY > -0.1) {
+          const fx = proj(gSway * 0.34, gHeadY - 4, 14.5).x;
+          ctx.strokeStyle = '#0c0a12';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(fx - 1 * scale, hc.y - hr * 0.85);
+          ctx.quadraticCurveTo(fx + 3 * scale, hc.y - hr * 0.1, fx + 1 * scale, hc.y + hr * 0.35);
+          ctx.stroke();
+        }
+
+        if (bunPos.z >= hc.z) drawBun();
+        ctx.restore();
+      };
+
+      const legLZ = proj(-11.2, gHipY, 0).z;
+      const legRZ = proj(11.2, gHipY, 0).z;
+      const armLZ = proj(-26, gChestY + 20, 22).z;
+      const armRZ = proj(25, gChestY + 40, 18).z;
+
+      drawGetoArm(armLZ > armRZ);
+      drawGetoLeg(legLZ < legRZ ? -1 : 1);
+      drawGetoLeg(legLZ < legRZ ? 1 : -1);
+      drawGetoTorso();
+      drawGetoHead();
+      drawGetoArm(armLZ <= armRZ);
       return;
     }
 

@@ -502,7 +502,7 @@ function handleUnlockJjkHeroes() {
     setJjkUnlocked();
     sfx.ensureContext();
     sfx.playByName('parry');
-    addLogLocal('Открыты 8 секретных героев: Годжо, Сукуна, Махорага, Юдзи Итадори, Тодзи Фусигуро, Махито, Хадзимэ Касимо и Киндзи Хакари!', 'gold');
+    addLogLocal('Открыты все 10 секретных героев Магической битвы: Годжо, Сукуна, Махорага, Юдзи Итадори, Тодзи Фусигуро, Махито, Хадзимэ Касимо, Киндзи Хакари, Юта Оккоцу и Сугуру Гето!', 'gold');
   }
   syncSecretJjkUi();
   renderMapSelectButtons();

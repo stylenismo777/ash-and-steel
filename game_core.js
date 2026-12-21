@@ -46,7 +46,9 @@ const PVP_BALANCE = {
     toji: 1200,
     mahito: 1220,
     kashimo: 1190,
-    hakari: 1390
+    hakari: 1390,
+    yuta: 1270,
+    geto: 1260
   },
   jjkPotionHealRatio: 0.25,
   gojoBlueDamageMult: 0.85, // 20 -> 17
@@ -619,6 +621,26 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     hakariPity: 0,
     hakariRegenAccum: 0,
     hakariWeakenTimer: 0,
+    yutaCopiedTech: '',
+    yutaTechPool: [],
+    yutaCopyCd: 0,
+    yutaRikaX: x,
+    yutaRikaY: y,
+    yutaRikaStrikeX: x,
+    yutaRikaStrikeY: y,
+    yutaRikaStrikeAngle: 0,
+    yutaRikaStrikeTimer: 0,
+    getoSelectedSpirit: 0,
+    getoHitCount: 0,
+    getoSwapCd: 0,
+    getoSwitchCd: 0,
+    getoSlowTimer: 0,
+    isGetoSpirit: false,
+    spiritKind: '',
+    spiritTier: '',
+    ownerId: '',
+    spiritSpawnTime: 0,
+    spiritAttackCd: 0,
     hakariUnluckyTimer: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
@@ -791,6 +813,26 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     hakariPity: 0,
     hakariRegenAccum: 0,
     hakariWeakenTimer: 0,
+    yutaCopiedTech: '',
+    yutaTechPool: [],
+    yutaCopyCd: 0,
+    yutaRikaX: x,
+    yutaRikaY: y,
+    yutaRikaStrikeX: x,
+    yutaRikaStrikeY: y,
+    yutaRikaStrikeAngle: 0,
+    yutaRikaStrikeTimer: 0,
+    getoSelectedSpirit: 0,
+    getoHitCount: 0,
+    getoSwapCd: 0,
+    getoSwitchCd: 0,
+    getoSlowTimer: 0,
+    isGetoSpirit: false,
+    spiritKind: '',
+    spiritTier: '',
+    ownerId: '',
+    spiritSpawnTime: 0,
+    spiritAttackCd: 0,
     hakariUnluckyTimer: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
@@ -914,6 +956,26 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     hakariPity: 0,
     hakariRegenAccum: 0,
     hakariWeakenTimer: 0,
+    yutaCopiedTech: '',
+    yutaTechPool: [],
+    yutaCopyCd: 0,
+    yutaRikaX: x,
+    yutaRikaY: y,
+    yutaRikaStrikeX: x,
+    yutaRikaStrikeY: y,
+    yutaRikaStrikeAngle: 0,
+    yutaRikaStrikeTimer: 0,
+    getoSelectedSpirit: 0,
+    getoHitCount: 0,
+    getoSwapCd: 0,
+    getoSwitchCd: 0,
+    getoSlowTimer: 0,
+    isGetoSpirit: false,
+    spiritKind: '',
+    spiritTier: '',
+    ownerId: '',
+    spiritSpawnTime: 0,
+    spiritAttackCd: 0,
     hakariUnluckyTimer: 0,
 
     potions: !cfg.isBoss && !cfg.isSummon && !cfg.isGolem ? 0 : cfg.potions || 0,
@@ -1091,7 +1153,21 @@ function getOtherPlayers() {
 }
 
 function isFriendly(a, b) {
+  if (!a || !b) return false;
   if (a === b) return true;
+  if (a.id && b.id && a.id === b.id) return true;
+  const aSpirit = !!a.isGetoSpirit;
+  const bSpirit = !!b.isGetoSpirit;
+  if (aSpirit || bSpirit) {
+    const aOwnerId = aSpirit ? a.ownerId : a.isPlayer ? a.id : '';
+    const bOwnerId = bSpirit ? b.ownerId : b.isPlayer ? b.id : '';
+    if (aOwnerId && bOwnerId) {
+      if (aOwnerId === bOwnerId) return true;
+      if (gameMode === 'coop' || gameMode === 'solo' || gameMode === 'training') return true;
+      return false;
+    }
+    return false;
+  }
   if (gameMode === 'coop' && a.isPlayer && b.isPlayer) return true;
   if (!a.isPlayer && !b.isPlayer) return true;
   return false;

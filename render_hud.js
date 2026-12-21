@@ -1250,6 +1250,39 @@ const HERO_HUD_ICONS = {
       '<rect x="3" y="5.5" width="18" height="13" rx="2.4" stroke="currentColor" stroke-width="1.9" fill="none"/>' +
       '<path stroke="currentColor" stroke-width="1.5" d="M9 5.5 V18.5 M15 5.5 V18.5"/>' +
       '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" d="M5 9.5 H7.2 L5.6 14.5 M11 9.5 H13.2 L11.6 14.5 M17 9.5 H19.2 L17.6 14.5"/>'
+  },
+  yuta: {
+    // Проклятая катана Юты
+    lmb:
+      '<path fill="currentColor" d="M20.8 3.2 L10.2 14.8 L12.4 17 L11 18.4 L8.4 15.8 L5.2 19.2 L3.4 17.4 L6.8 14.2 L4.4 11.8 L5.8 10.4 L8 12.6 L19.4 2.4 Z"/>',
+    // Рика (когтистая печать проклятия)
+    rmb:
+      '<circle cx="12" cy="12" r="7.2" stroke="currentColor" stroke-width="2" fill="none"/>' +
+      '<circle cx="9.6" cy="11.2" r="1.4" fill="currentColor"/>' +
+      '<circle cx="14.4" cy="11.2" r="1.4" fill="currentColor"/>' +
+      '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M8.5 15.2 Q12 17.4 15.5 15.2"/>',
+    // Территория «Истинная и Взаимная Любовь» (перекрещённые катаны и кольцо)
+    skill:
+      '<circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.7" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.5 16.5 L16.5 7.5 M16.5 16.5 L7.5 7.5"/>' +
+      '<circle cx="12" cy="12" r="2.1" fill="currentColor"/>'
+  },
+  geto: {
+    // Трёхсекционное облако (посох-нунчаки)
+    lmb:
+      '<path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M3.5 18.5 L8.5 13.5 M10.5 11.5 L13.5 8.5 M15.5 6.5 L20.5 3.5"/>' +
+      '<circle cx="9.5" cy="12.5" r="1.4" fill="currentColor"/>' +
+      '<circle cx="14.5" cy="7.5" r="1.4" fill="currentColor"/>',
+    // Сфера поглощённого проклятого духа
+    rmb:
+      '<circle cx="12" cy="12" r="7.8" stroke="currentColor" stroke-width="2" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" d="M7.5 12 C8.5 8.5 15.5 8.5 16.5 12 C15.5 15.5 8.5 15.5 7.5 12 Z"/>' +
+      '<circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
+    // Территория «Утроба проклятий» (вихрь духов)
+    skill:
+      '<circle cx="12" cy="12" r="8.6" stroke="currentColor" stroke-width="1.8" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" d="M12 5.2 C16.2 5.2 18.4 8.6 16.8 12.2 C15.4 15.4 11.2 16.8 8.2 14.8 C6.2 13.4 6.4 10.2 8.8 9.2"/>' +
+      '<circle cx="12" cy="12" r="2" fill="currentColor"/>'
   }
 };
 
@@ -1374,8 +1407,8 @@ function syncHud() {
 
     renderSubBars(extraOpps, false);
   } else {
-    const aliveEnemies = enemies.filter((e) => e.state !== 'dead');
-    const lead = aliveEnemies.find((e) => e.isBoss) || aliveEnemies[0] || enemies[0];
+    const aliveEnemies = enemies.filter((e) => e.state !== 'dead' && !e.isGetoSpirit);
+    const lead = aliveEnemies.find((e) => e.isBoss) || aliveEnemies[0] || enemies.find((e) => !e.isGetoSpirit);
     const isBossLead = !!(lead && lead.isBoss && lead.state !== 'dead');
     ui.enemyPanel.classList.toggle('boss-panel', isBossLead);
     if (ui.pvpHeatBadge) ui.pvpHeatBadge.classList.add('hidden');
@@ -1545,6 +1578,20 @@ function syncHud() {
     } else {
       ui.slotWeaponMeta.textContent = meHero.weaponMeta;
     }
+  } else if (meHero.id === 'yuta') {
+    const tMeta = typeof getYutaTechMeta === 'function' ? getYutaTechMeta(me.yutaCopiedTech) : null;
+    const qCd = me.yutaCopyCd || 0;
+    if (qCd > 0) {
+      ui.slotWeaponMeta.textContent = `Q: ${qCd.toFixed(1)}с`;
+    } else if (tMeta) {
+      ui.slotWeaponMeta.textContent = `Q: ${tMeta.shortName}`;
+    } else {
+      ui.slotWeaponMeta.textContent = 'ПКМ → Q';
+    }
+  } else if (meHero.id === 'geto') {
+    const aliveSp = typeof getGetoAliveSpirits === 'function' ? getGetoAliveSpirits(me.id).length : 0;
+    const swCd = me.getoSwapCd || 0;
+    ui.slotWeaponMeta.textContent = swCd > 0 ? `ДУХ:${aliveSp} • П:${swCd.toFixed(0)}с` : `ДУХ:${aliveSp} • ПОДМ.`;
   } else {
     ui.slotWeaponMeta.textContent = meHero.weaponMeta;
   }
@@ -1561,7 +1608,9 @@ function syncHud() {
               ? 'МАГИЯ'
               : 'ФИЗИКА'
           : 'СЛУЧ. СТОЙКА'
-        : meHero.offhandName;
+        : meHero.id === 'geto' && typeof getGetoSpiritCfg === 'function'
+          ? `Q: ${getGetoSpiritCfg(me.getoSelectedSpirit || 0).shortName}`
+          : meHero.offhandName;
   const isMagmaSlot = meHero.offhandKind === 'magma_wall';
   const isVolleySlot = meHero.offhandKind === 'volley';
   const isTojiSwapSlot = meHero.offhandKind === 'toji_swap';
@@ -1572,7 +1621,9 @@ function syncHud() {
     meHero.offhandKind === 'sukuna_fuga' ||
     meHero.offhandKind === 'itadori_blood' ||
     meHero.offhandKind === 'mahito_domain' ||
-    meHero.offhandKind === 'kashimo_bolt';
+    meHero.offhandKind === 'kashimo_bolt' ||
+    meHero.offhandKind === 'yuta_rika' ||
+    meHero.offhandKind === 'geto_summon';
   const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot || isTojiSwapSlot || isHakariStanceSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
   if (meHero.id === 'kashimo' && (me.kashimoExhaustTimer || 0) > 0) {
@@ -1623,6 +1674,16 @@ function syncHud() {
       ui.slotSkill.classList.add('skill-swap');
     } else if (meHero.id === 'mahito' && (me.mahitoTrueFormTimer || 0) > 0) {
       ui.slotSkillMeta.textContent = `ФОРМА ${me.mahitoTrueFormTimer.toFixed(1)}с`;
+      ui.slotSkill.classList.remove('on-cd', 'skill-ready');
+      ui.slotSkill.classList.add('skill-swap');
+    } else if (meHero.id === 'yuta' && typeof hasActiveYutaDomain === 'function' && hasActiveYutaDomain(me)) {
+      const yDom = jjkDomains.find((d) => d.kind === 'yuta_domain' && d.ownerId === me.id);
+      ui.slotSkillMeta.textContent = `ЛЮБОВЬ ${(yDom ? yDom.timer : 0).toFixed(1)}с`;
+      ui.slotSkill.classList.remove('on-cd', 'skill-ready');
+      ui.slotSkill.classList.add('skill-swap');
+    } else if (meHero.id === 'geto' && typeof hasActiveGetoDomain === 'function' && hasActiveGetoDomain(me)) {
+      const gDom = jjkDomains.find((d) => d.kind === 'geto_domain' && d.ownerId === me.id);
+      ui.slotSkillMeta.textContent = `УТРОБА ${(gDom ? gDom.timer : 0).toFixed(1)}с`;
       ui.slotSkill.classList.remove('on-cd', 'skill-ready');
       ui.slotSkill.classList.add('skill-swap');
     } else if (skCd > 0) {

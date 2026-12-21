@@ -274,6 +274,7 @@ function isMahoragaVoidImmune(cand) {
 function resolveJjkDmgCategory(attacker, dmgType, explicitCategory) {
   if (explicitCategory) return explicitCategory;
   if (attacker) {
+    if (attacker.isGetoSpirit) return 'geto_spirits';
     const hc = attacker.heroClass || '';
     if (hc === 'gojo') {
       return attacker.attackType === 'gojo_purple' ? 'gojo_purple' : 'gojo_blue_red';
@@ -283,7 +284,8 @@ function resolveJjkDmgCategory(attacker, dmgType, explicitCategory) {
     if (hc === 'itadori') return 'fist';
     if (hc === 'toji') return (attacker.tojiWeapon || 'dagger') === 'spear' ? 'heaven_spear' : 'blade';
     if (hc === 'mahito') return 'mahito_soul';
-    if (hc === 'geto') return 'geto_spirits';
+    if (hc === 'yuta') return 'blade';
+    if (hc === 'geto') return 'fist';
     if (hc === 'kashimo') return (attacker.kashimoAmberTimer || 0) > 0 ? 'kashimo_elec_ult' : 'kashimo_elec';
     if (hc === 'hakari') return (attacker.hakariLastHitMode || 'phys') === 'pure' ? 'hakari_pure' : 'fist';
     if (hc === 'mage') return 'hakari_pure';
@@ -347,6 +349,14 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
     const p3AttMult = getJjkPack3AttackDmgMult(attacker);
     if (p3AttMult !== 1.0) {
       dmg = Math.max(1, Math.round(dmg * p3AttMult));
+    }
+  }
+
+  // 0.7. Пакет 4 JJK: Территория Юты (+12% урона) и Утроба проклятий Гето (+25% урона духам)
+  if (typeof getJjkPack4AttackDmgMult === 'function') {
+    const p4AttMult = getJjkPack4AttackDmgMult(attacker);
+    if (p4AttMult !== 1.0) {
+      dmg = Math.max(1, Math.round(dmg * p4AttMult));
     }
   }
 
@@ -443,6 +453,11 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
     dmg = absorbHakariShield(defender, dmg);
   }
 
+  // 6. Пассивка Сугуру Гето «Подмена проклятым духом» (при смертельном ударе или >= 25% макс. ОЗ)
+  if (dmg > 0 && typeof tryTriggerGetoSpiritSwap === 'function' && tryTriggerGetoSpiritSwap(defender, dmg)) {
+    return 0;
+  }
+
   return dmg;
 }
 
@@ -480,6 +495,7 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
     pierceBarrier: !!opts.pierceBarrier,
     fromDomain: !!opts.fromDomain
   });
+  if (dmg <= 0) return 0;
 
   // Боссы (Некромант / Паладин / Колосс)
   if (
@@ -1080,6 +1096,9 @@ function tryJjkPlayerAlt(p, inp) {
   if (typeof tryJjkPack3PlayerAlt === 'function' && tryJjkPack3PlayerAlt(p, inp)) {
     return true;
   }
+  if (typeof tryJjkPack4PlayerAlt === 'function' && tryJjkPack4PlayerAlt(p, inp)) {
+    return true;
+  }
   return false;
 }
 
@@ -1088,6 +1107,9 @@ function tryJjkPlayerSkill(p, aimAngle) {
     return true;
   }
   if (typeof tryJjkPack3PlayerSkill === 'function' && tryJjkPack3PlayerSkill(p, aimAngle)) {
+    return true;
+  }
+  if (typeof tryJjkPack4PlayerSkill === 'function' && tryJjkPack4PlayerSkill(p, aimAngle)) {
     return true;
   }
   if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
@@ -1363,6 +1385,9 @@ function updateJjkPlayerPreState(p, inp, dt) {
   if (typeof updateJjkPack3PlayerPreState === 'function') {
     updateJjkPack3PlayerPreState(p, inp, dt);
   }
+  if (typeof updateJjkPack4PlayerPreState === 'function') {
+    updateJjkPack4PlayerPreState(p, inp, dt);
+  }
 }
 
 function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
@@ -1510,6 +1535,7 @@ function fireGojoWindupProjectile(p, armedPredatorSeq) {
 // ============================================================================
 function isJjkProjectile(pr) {
   if (typeof isJjkPack2Projectile === 'function' && isJjkPack2Projectile(pr)) return true;
+  if (typeof isJjkPack4Projectile === 'function' && isJjkPack4Projectile(pr)) return true;
   return (
     pr &&
     (pr.kind === 'jjk_blue' ||
@@ -1523,6 +1549,10 @@ function isJjkProjectile(pr) {
 function updateJjkProjectileStep(pr, idx, dt) {
   if (typeof isJjkPack2Projectile === 'function' && isJjkPack2Projectile(pr)) {
     updateJjkPack2ProjectileStep(pr, idx, dt);
+    return;
+  }
+  if (typeof isJjkPack4Projectile === 'function' && isJjkPack4Projectile(pr)) {
+    updateJjkPack4ProjectileStep(pr, idx, dt);
     return;
   }
   pr.life -= dt;
@@ -1866,9 +1896,12 @@ function updateJjkWorldEffects(dt) {
     }
   }
 
-  // 2. Таймеры визуальных разрезов и эффекты Пакета 3
+  // 2. Таймеры визуальных разрезов и эффекты Пакетов 3 и 4
   if (typeof updateJjkPack3WorldEffects === 'function') {
     updateJjkPack3WorldEffects(dt);
+  }
+  if (typeof updateJjkPack4WorldEffects === 'function') {
+    updateJjkPack4WorldEffects(dt);
   }
   for (let i = jjkSlashes.length - 1; i >= 0; i--) {
     jjkSlashes[i].timer -= dt;
@@ -1915,6 +1948,10 @@ function drawJjkWorldFallback(ctx) {
       ctx.restore();
       drawJjkPack3DomainFallback(ctx, dom, gameTime);
       continue;
+    } else if ((dom.kind === 'yuta_domain' || dom.kind === 'geto_domain') && typeof drawJjkPack4DomainFallback === 'function') {
+      ctx.restore();
+      drawJjkPack4DomainFallback(ctx, dom, gameTime);
+      continue;
     } else {
       g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
       g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');
@@ -1956,5 +1993,8 @@ function drawJjkOverlayFallback(ctx) {
   }
   if (typeof drawJjkPack3BoltsFallback === 'function') {
     drawJjkPack3BoltsFallback(ctx);
+  }
+  if (typeof drawJjkPack4OverlayFallback === 'function') {
+    drawJjkPack4OverlayFallback(ctx, gameTime);
   }
 }

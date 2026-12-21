@@ -419,6 +419,7 @@ function checkMeleeHit(attacker, defender) {
       dmgCategory: meleeCat,
       pierceBarrier: meleePierceBarrier
     });
+    if (dmg <= 0) return;
   }
 
   // Ответный шок цикличной электрической ауры Касимо при атаке в ближнем бою (пробивные удары игнорируют)
@@ -737,6 +738,9 @@ function updateStatusEffects(e, dt) {
 
   if (typeof updateJjkPack3StatusEffects === 'function') {
     updateJjkPack3StatusEffects(e, dt);
+  }
+  if (typeof updateJjkPack4StatusEffects === 'function') {
+    updateJjkPack4StatusEffects(e, dt);
   }
 }
 

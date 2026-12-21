@@ -406,7 +406,8 @@ function computeSteeredVelocity(fromX, fromY, targetDirX, targetDirY, speed, sel
 function pickEnemyTarget(e) {
   const alive = [
     ...players.filter((p) => p.state !== 'dead'),
-    ...archerClones.filter((c) => c.ownerIsPlayer && c.hp > 0 && c.life > 0)
+    ...archerClones.filter((c) => c.ownerIsPlayer && c.hp > 0 && c.life > 0),
+    ...enemies.filter((sp) => sp.isGetoSpirit && sp.state !== 'dead')
   ];
   if (alive.length === 0) return null;
   if (alive.length === 1) return alive[0];
@@ -568,6 +569,12 @@ function updateEnemy(e, dt) {
   }
 
   if (e.isTrainingDummy && typeof updatePassiveTrainingDummy === 'function' && updatePassiveTrainingDummy(e, dt)) {
+    return;
+  }
+
+  // Пакет 4 JJK: ИИ проклятых духов Сугуру Гето (атакуют PvE-мобов/боссов и вражеских игроков в PvP)
+  if (e.isGetoSpirit && typeof updateGetoSpiritAi === 'function') {
+    updateGetoSpiritAi(e, dt);
     return;
   }
 
@@ -877,6 +884,11 @@ function updateEnemy(e, dt) {
     }
     for (const p of players) {
       checkMeleeHit(e, p);
+    }
+    for (const sp of enemies) {
+      if (sp.isGetoSpirit && sp.state !== 'dead') {
+        checkMeleeHit(e, sp);
+      }
     }
     for (const cl of archerClones) {
       if (cl.hp > 0 && dist(e.x, e.y, cl.x, cl.y) <= e.attackReach + cl.radius && !e.hitTargets.has(cl.id)) {
