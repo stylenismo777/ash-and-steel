@@ -519,10 +519,6 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
   if (target.hp <= 0) {
     handleEntityDeath(target, attacker);
   }
-  // 5. Проклятый щит поглощения Хакари (1-1-1 Страховка: 160 ОЗ)
-  if (typeof absorbHakariShield === 'function') {
-    dmg = absorbHakariShield(defender, dmg);
-  }
 
   return dmg;
 }
