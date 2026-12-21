@@ -571,6 +571,29 @@ function updateEnemy(e, dt) {
     return;
   }
 
+  // Пакет 3 JJK: враг, превращённый Махито в Слизня (−65% скорости, без атак/скиллов)
+  if ((e.slimeTimer || 0) > 0) {
+    e.state = 'idle';
+    e.blocking = false;
+    e.aiLabel = 'СЛИЗЕНЬ';
+    e.aiLabelTone = 'stagger';
+    const targetSlime = pickEnemyTarget(e);
+    if (targetSlime) {
+      const angAway = Math.atan2(e.y - targetSlime.y, e.x - targetSlime.x);
+      const crawlSpd = (e.moveSpeed || 135) * 0.35;
+      e.vx = lerp(e.vx, Math.cos(angAway) * crawlSpd, 6 * dt);
+      e.vy = lerp(e.vy, Math.sin(angAway) * crawlSpd, 6 * dt);
+      e.angle = rotateToward(e.angle, angAway, 6 * dt);
+    } else {
+      e.vx *= Math.pow(0.08, dt);
+      e.vy *= Math.pow(0.08, dt);
+    }
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    resolveCircleRects(e);
+    return;
+  }
+
   const target = pickEnemyTarget(e);
   if (!target) {
     e.vx *= Math.pow(0.05, dt);

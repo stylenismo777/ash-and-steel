@@ -3,7 +3,7 @@
 
 
 function spendStamina(entity, amount) {
-  if (isDevInfStaminaFor(entity)) {
+  if (isDevInfStaminaFor(entity) || (typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(entity))) {
     entity.stamina = entity.maxStamina;
     entity.exhaustedTimer = 0;
     entity.staminaDelay = 0;
@@ -30,6 +30,7 @@ function spendStamina(entity, amount) {
 // ============================================================================
 function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   if (gameOver || p.state === 'dead') return;
+  if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerAttack === 'function' && tryJjkPlayerAttack(p, inp || { aim: aimAngle, aimDist: 160, atkHold: false, block: false }, isVolley)) {
     return;
   }
@@ -144,6 +145,7 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
 
 function tryPlayerDodge(p, ix, iy) {
   if (gameOver || p.state === 'dead') return;
+  if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if ((p.disorientTimer || 0) > 0) {
     emitText(p.x, p.y - 30, 'ДЕЗОРИЕНТАЦИЯ! НЕТ РЫВКА', '#ffd86b', 0.85);
     return;
@@ -183,6 +185,7 @@ function tryPlayerDodge(p, ix, iy) {
 
 function tryPlayerPotion(p) {
   if (gameOver || p.state !== 'idle') return;
+  if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (p.potions <= 0) {
     emitText(p.x, p.y - 28, 'ФЛЯГА ПУСТА', '#9e8f80', 0.85);
     return;
@@ -425,6 +428,7 @@ function updateArcherClones(dt) {
 
 function tryPlayerSkill(p, aimAngle) {
   if (gameOver || p.state === 'dead') return;
+  if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
@@ -610,7 +614,9 @@ function updatePlayer(p, inp, dt) {
   p.predatorStepTimer = Math.max(0, (p.predatorStepTimer || 0) - dt);
   p.counterReadyTimer = Math.max(0, (p.counterReadyTimer || 0) - dt);
   p.comboHitExpire = Math.max(0, (p.comboHitExpire || 0) - dt);
-  p.skillCooldown = Math.max(0, (p.skillCooldown || 0) - dt);
+  if (!(typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(p))) {
+    p.skillCooldown = Math.max(0, (p.skillCooldown || 0) - dt);
+  }
   p.rmbCooldown = Math.max(0, (p.rmbCooldown || 0) - dt);
   p.nauseaTimer = Math.max(0, (p.nauseaTimer || 0) - dt);
   p.invertTimer = Math.max(0, (p.invertTimer || 0) - dt);
@@ -634,10 +640,17 @@ function updatePlayer(p, inp, dt) {
     p.slowTimer = 0;
     p.nauseaTimer = 0;
     p.invertTimer = 0;
+    p.invertControlTimer = 0;
     p.disorientTimer = 0;
     p.flashBlindTimer = 0;
     p.blackFlashTimer = 0;
     p.armorPierceTimer = 0;
+    p.slimeTimer = 0;
+    p.mahitoCurseTimer = 0;
+    p.kashimoShockTimer = 0;
+    p.kashimoAuraSlowTimer = 0;
+    p.hakariWeakenTimer = 0;
+    p.hakariUnluckyTimer = 0;
   }
   if (isDevInfStaminaFor(p)) {
     p.stamina = p.maxStamina;
@@ -666,28 +679,34 @@ function updatePlayer(p, inp, dt) {
     p.stamina = Math.min(p.maxStamina, p.stamina);
   }
 
+  const isSlime = typeof isEntitySlime === 'function' && isEntitySlime(p);
+  const effectiveAim = (p.invertControlTimer || 0) > 0 ? inp.aim + Math.sin(gameTime * 34) * 0.14 : inp.aim;
+  const effInp = effectiveAim === inp.aim ? inp : { ...inp, aim: effectiveAim };
+
   if (inp.atkSeq > p.lastAtkSeq) {
     p.lastAtkSeq = inp.atkSeq;
-    tryPlayerAttack(p, inp.aim, false, inp);
+    tryPlayerAttack(p, effectiveAim, false, effInp);
   }
   if ((inp.altSeq || 0) > (p.lastAltSeq || 0)) {
     p.lastAltSeq = inp.altSeq;
-    if (hero.offhandKind === 'volley') {
-      tryPlayerAttack(p, inp.aim, true, inp);
-    } else if (hero.offhandKind === 'magma_wall') {
-      tryMageMagmaWall(p, inp.aim);
-    } else if (typeof tryJjkPlayerAlt === 'function') {
-      tryJjkPlayerAlt(p, inp);
+    if (!isSlime) {
+      if (hero.offhandKind === 'volley') {
+        tryPlayerAttack(p, effectiveAim, true, effInp);
+      } else if (hero.offhandKind === 'magma_wall') {
+        tryMageMagmaWall(p, effectiveAim);
+      } else if (typeof tryJjkPlayerAlt === 'function') {
+        tryJjkPlayerAlt(p, effInp);
+      }
     }
   }
   if ((inp.skillSeq || 0) > (p.lastSkillSeq || 0)) {
     p.lastSkillSeq = inp.skillSeq;
-    tryPlayerSkill(p, inp.aim);
+    tryPlayerSkill(p, effectiveAim);
   }
   if ((inp.extraSkillSeq || 0) > (p.lastExtraSkillSeq || 0)) {
     p.lastExtraSkillSeq = inp.extraSkillSeq;
-    if (typeof handleJjkExtraSkill === 'function') {
-      handleJjkExtraSkill(p, inp);
+    if (!isSlime && typeof handleJjkExtraSkill === 'function') {
+      handleJjkExtraSkill(p, effInp);
     }
   }
   if (inp.dodgeSeq > p.lastDodgeSeq) {
@@ -700,13 +719,17 @@ function updatePlayer(p, inp, dt) {
   }
 
   const canBlockClass =
+    !isSlime &&
     hero.offhandKind !== 'volley' &&
     hero.offhandKind !== 'magma_wall' &&
     hero.offhandKind !== 'gojo_red' &&
     hero.offhandKind !== 'maho_dash' &&
     hero.offhandKind !== 'sukuna_fuga' &&
     hero.offhandKind !== 'itadori_blood' &&
-    hero.offhandKind !== 'toji_swap';
+    hero.offhandKind !== 'toji_swap' &&
+    hero.offhandKind !== 'mahito_domain' &&
+    hero.offhandKind !== 'kashimo_bolt' &&
+    hero.offhandKind !== 'hakari_stance';
   const wantsBlock = canBlockClass && inp.block && p.state === 'idle' && p.exhaustedTimer <= 0 && p.stamina > 2;
   if (wantsBlock && !p.blocking) {
     p.blocking = true;
@@ -722,19 +745,20 @@ function updatePlayer(p, inp, dt) {
     p.staminaDelay -= dt;
   } else if (p.state === 'idle' || p.state === 'drinking') {
     const p2RegenMult = typeof getJjkPack2StaminaRegenMult === 'function' ? getJjkPack2StaminaRegenMult(p) : 1.0;
-    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * p2RegenMult;
+    const p3RegenMult = typeof getJjkPack3StaminaRegenMult === 'function' ? getJjkPack3StaminaRegenMult(p) : 1.0;
+    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * p2RegenMult * p3RegenMult;
     p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
   }
 
   if (p.state === 'idle' || p.state === 'drinking') {
-    p.angle = rotateToward(p.angle, inp.aim, 16 * dt);
+    p.angle = rotateToward(p.angle, effectiveAim, 16 * dt);
   } else if (p.state === 'windup') {
-    p.angle = rotateToward(p.angle, inp.aim, (hero.isRanged ? 10 : 4.5) * dt);
+    p.angle = rotateToward(p.angle, effectiveAim, (hero.isRanged ? 10 : 4.5) * dt);
     p.attackOriginAngle = p.angle;
   }
 
   const inputLen = Math.hypot(inp.ix, inp.iy);
-  const invSign = (p.invertTimer || 0) > 0 ? -1 : 1;
+  const invSign = (p.invertTimer || 0) > 0 || (p.invertControlTimer || 0) > 0 ? -1 : 1;
   const ix = inputLen > 0 ? (inp.ix / inputLen) * invSign : 0;
   const iy = inputLen > 0 ? (inp.iy / inputLen) * invSign : 0;
 
@@ -975,6 +999,7 @@ function updatePlayer(p, inp, dt) {
       (p.voidSlowTimer || 0) > 0 ? (gameMode === 'pvp' ? PVP_BALANCE.gojoVoidSlowMult : 0.55) : 1.0;
     const mahoSpeedMult = (p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0;
     const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
+    const p3SpeedMult = typeof getJjkPack3SpeedMult === 'function' ? getJjkPack3SpeedMult(p) : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const moveBase =
       (p.moveSpeed || hero.moveSpeed || 186) *
@@ -983,6 +1008,7 @@ function updatePlayer(p, inp, dt) {
       voidSlowMult *
       mahoSpeedMult *
       p2SpeedMult *
+      p3SpeedMult *
       moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);
@@ -1073,9 +1099,11 @@ function updatePlayer(p, inp, dt) {
               ? 0.07
               : p.attackType === 'toji_spear'
                 ? 0.10
-                : hero.id === 'itadori'
-                  ? 0.08
-                  : 0.11;
+                : hero.id === 'hakari' && (p.hakariJackpotTimer || 0) > 0
+                  ? 0.07
+                  : hero.id === 'itadori' || hero.id === 'mahito' || hero.id === 'kashimo' || hero.id === 'hakari'
+                    ? 0.08
+                    : 0.11;
         p.totemHitIds = new Set();
         const lungeSpd =
           p.attackType === 'samurai_ult'
@@ -1100,7 +1128,21 @@ function updatePlayer(p, inp, dt) {
                   ? 'rgba(128, 245, 224, 0.82)'
                   : hero.id === 'itadori'
                     ? 'rgba(255, 58, 86, 0.84)'
-                    : p.attackType === 'toji_spear'
+                    : hero.id === 'mahito'
+                      ? (p.mahitoTrueFormTimer || 0) > 0
+                        ? 'rgba(192, 132, 252, 0.92)'
+                        : 'rgba(168, 85, 247, 0.82)'
+                      : hero.id === 'kashimo'
+                        ? (p.kashimoAmberTimer || 0) > 0
+                          ? 'rgba(255, 216, 107, 0.92)'
+                          : 'rgba(96, 239, 255, 0.88)'
+                        : hero.id === 'hakari'
+                          ? p.hakariLastHitMode === 'pure'
+                            ? 'rgba(74, 222, 128, 0.9)'
+                            : p.hakariLastHitMode === 'mag'
+                              ? 'rgba(192, 132, 252, 0.88)'
+                              : 'rgba(251, 146, 60, 0.88)'
+                          : p.attackType === 'toji_spear'
                       ? 'rgba(120, 232, 255, 0.88)'
                       : p.attackType === 'toji_dagger'
                         ? 'rgba(220, 232, 245, 0.82)'
@@ -1173,7 +1215,9 @@ function updatePlayer(p, inp, dt) {
             ? 0.11
             : p.attackType === 'toji_spear'
               ? 0.19
-              : hero.recovery || 0.34;
+              : hero.id === 'hakari' && (p.hakariJackpotTimer || 0) > 0
+                ? 0.11
+                : hero.recovery || 0.34;
       p.whiffed = !p.hitConnected;
     }
   } else if (p.state === 'recovery') {

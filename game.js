@@ -378,6 +378,10 @@ function resetGame(overrideMode = null) {
 
 
 function handleEntityDeath(victim, killer) {
+  if (typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(victim)) {
+    victim.hp = Math.max(1, victim.hp);
+    return;
+  }
   if (gameMode === 'training' && typeof handleTrainingEntityDeath === 'function' && handleTrainingEntityDeath(victim, killer)) {
     return;
   }

@@ -32,6 +32,7 @@ function getJjkCategoryInfo(cat) {
 function clearJjkWorldState() {
   jjkDomains.length = 0;
   jjkSlashes.length = 0;
+  if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) jjkBolts.length = 0;
 }
 
 function resetJjkBattleTimers() {
@@ -253,7 +254,10 @@ function isMahoragaAdaptedToTarget(attacker, defender) {
       return getMahoragaAdaptStacks(attacker, 'geto_spirits') >= 4;
     }
     if (defender.heroClass === 'kashimo') {
-      return getMahoragaAdaptStacks(attacker, 'kashimo_elec') >= 4;
+      return (
+        getMahoragaAdaptStacks(attacker, 'kashimo_elec') >= 4 ||
+        getMahoragaAdaptStacks(attacker, 'kashimo_elec_ult') >= 4
+      );
     }
     if (defender.heroClass === 'hakari') {
       return getMahoragaAdaptStacks(attacker, 'hakari_pure') >= 4;
@@ -280,8 +284,8 @@ function resolveJjkDmgCategory(attacker, dmgType, explicitCategory) {
     if (hc === 'toji') return (attacker.tojiWeapon || 'dagger') === 'spear' ? 'heaven_spear' : 'blade';
     if (hc === 'mahito') return 'mahito_soul';
     if (hc === 'geto') return 'geto_spirits';
-    if (hc === 'kashimo') return 'kashimo_elec';
-    if (hc === 'hakari') return 'hakari_pure';
+    if (hc === 'kashimo') return (attacker.kashimoAmberTimer || 0) > 0 ? 'kashimo_elec_ult' : 'kashimo_elec';
+    if (hc === 'hakari') return (attacker.hakariLastHitMode || 'phys') === 'pure' ? 'hakari_pure' : 'fist';
     if (hc === 'mage') return 'hakari_pure';
     if (hc) return 'blade';
     const arch = attacker.archetype || '';
@@ -338,6 +342,14 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
     }
   }
 
+  // 0.6. Пакет 3 JJK: баффы/дебаффы исходящего урона (Ист. форма Махито, Янтарь Касимо, Куш/Ослабление/Неудача Хакари)
+  if (typeof getJjkPack3AttackDmgMult === 'function') {
+    const p3AttMult = getJjkPack3AttackDmgMult(attacker);
+    if (p3AttMult !== 1.0) {
+      dmg = Math.max(1, Math.round(dmg * p3AttMult));
+    }
+  }
+
   // 1. Бафф Махораги «Принудительная Адаптация»: +15% исходящего урона
   if (attacker && attacker.isPlayer && attacker.heroClass === 'mahoraga' && (attacker.mahoAdaptBuffTimer || 0) > 0) {
     dmg = Math.max(1, Math.round(dmg * 1.15));
@@ -353,6 +365,14 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
     const p2DefMult = getJjkPack2IncomingDmgMult(defender, opts);
     if (p2DefMult !== 1.0) {
       dmg = Math.max(1, Math.round(dmg * p2DefMult));
+    }
+  }
+
+  // 2.6. Пакет 3 JJK: защита Истинного обличья Махито (−20% входящего урона)
+  if (typeof getJjkPack3IncomingDmgMult === 'function') {
+    const p3DefMult = getJjkPack3IncomingDmgMult(defender);
+    if (p3DefMult !== 1.0) {
+      dmg = Math.max(1, Math.round(dmg * p3DefMult));
     }
   }
 
@@ -416,6 +436,11 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
         0.95
       );
     }
+  }
+
+  // 5. Проклятый щит поглощения Хакари (1-1-1 Страховка: 160 ОЗ)
+  if (typeof absorbHakariShield === 'function') {
+    dmg = absorbHakariShield(defender, dmg);
   }
 
   return dmg;
@@ -482,7 +507,8 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
   }
 
   const prevHp = target.hp;
-  target.hp = Math.max(0, target.hp - dmg);
+  const minHp = typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(target) ? 1 : 0;
+  target.hp = Math.max(minHp, target.hp - dmg);
   if (attacker && attacker.isPlayer) {
     recordPlayerDamage(attacker, target, prevHp - target.hp);
     onAltarSuccessfulHit(attacker, target);
@@ -493,6 +519,11 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
   if (target.hp <= 0) {
     handleEntityDeath(target, attacker);
   }
+  // 5. Проклятый щит поглощения Хакари (1-1-1 Страховка: 160 ОЗ)
+  if (typeof absorbHakariShield === 'function') {
+    dmg = absorbHakariShield(defender, dmg);
+  }
+
   return dmg;
 }
 
@@ -1025,6 +1056,9 @@ function tryJjkPlayerAttack(p, inp, isVolley) {
   if (typeof tryJjkPack2PlayerAttack === 'function' && tryJjkPack2PlayerAttack(p, inp)) {
     return true;
   }
+  if (typeof tryJjkPack3PlayerAttack === 'function' && tryJjkPack3PlayerAttack(p, inp)) {
+    return true;
+  }
   return false;
 }
 
@@ -1047,11 +1081,17 @@ function tryJjkPlayerAlt(p, inp) {
   if (typeof tryJjkPack2PlayerAlt === 'function' && tryJjkPack2PlayerAlt(p, inp)) {
     return true;
   }
+  if (typeof tryJjkPack3PlayerAlt === 'function' && tryJjkPack3PlayerAlt(p, inp)) {
+    return true;
+  }
   return false;
 }
 
 function tryJjkPlayerSkill(p, aimAngle) {
   if (typeof tryJjkPack2PlayerSkill === 'function' && tryJjkPack2PlayerSkill(p, aimAngle)) {
+    return true;
+  }
+  if (typeof tryJjkPack3PlayerSkill === 'function' && tryJjkPack3PlayerSkill(p, aimAngle)) {
     return true;
   }
   if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
@@ -1185,9 +1225,19 @@ function tryJjkPlayerSkill(p, aimAngle) {
     p.burnTimer = 0;
     p.nauseaTimer = 0;
     p.invertTimer = 0;
+    p.invertControlTimer = 0;
     p.disorientTimer = 0;
     p.flashBlindTimer = 0;
     p.blackFlashTimer = 0;
+    p.mahitoCurseTimer = 0;
+    p.kashimoShockTimer = 0;
+    p.kashimoAuraSlowTimer = 0;
+    p.hakariWeakenTimer = 0;
+    p.hakariUnluckyTimer = 0;
+    if ((p.slimeTimer || 0) > 0) {
+      p.slimeTimer = 0;
+      p.mahitoSlimeImmunity = 10.0;
+    }
     p.mahoWheelRot = (p.mahoWheelRot || 0) + PI * 0.25;
     p.mahoWheelFlash = 0.85;
     p.mahoAdaptBuffTimer = 4.5;
@@ -1313,6 +1363,9 @@ function updateJjkPlayerPreState(p, inp, dt) {
 
   if (typeof updateJjkPack2PlayerPreState === 'function') {
     updateJjkPack2PlayerPreState(p, inp, dt);
+  }
+  if (typeof updateJjkPack3PlayerPreState === 'function') {
+    updateJjkPack3PlayerPreState(p, inp, dt);
   }
 }
 
@@ -1817,7 +1870,10 @@ function updateJjkWorldEffects(dt) {
     }
   }
 
-  // 2. Таймеры визуальных разрезов
+  // 2. Таймеры визуальных разрезов и эффекты Пакета 3
+  if (typeof updateJjkPack3WorldEffects === 'function') {
+    updateJjkPack3WorldEffects(dt);
+  }
   for (let i = jjkSlashes.length - 1; i >= 0; i--) {
     jjkSlashes[i].timer -= dt;
     if (jjkSlashes[i].timer <= 0) jjkSlashes.splice(i, 1);
@@ -1859,6 +1915,10 @@ function drawJjkWorldFallback(ctx) {
       ctx.strokeStyle = `rgba(255, 136, 114, ${0.48 + pulse * 0.3})`;
       ctx.lineWidth = 4;
       ctx.strokeRect(TILE, TILE, WORLD_W - TILE * 2, WORLD_H - TILE * 2);
+    } else if ((dom.kind === 'mahito_domain' || dom.kind === 'hakari_domain') && typeof drawJjkPack3DomainFallback === 'function') {
+      ctx.restore();
+      drawJjkPack3DomainFallback(ctx, dom, gameTime);
+      continue;
     } else {
       g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
       g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');
@@ -1897,5 +1957,8 @@ function drawJjkOverlayFallback(ctx) {
     ctx.lineTo(half * 0.78, 0);
     ctx.stroke();
     ctx.restore();
+  }
+  if (typeof drawJjkPack3BoltsFallback === 'function') {
+    drawJjkPack3BoltsFallback(ctx);
   }
 }

@@ -321,12 +321,22 @@ function checkMeleeHit(attacker, defender) {
   }
 
   // Броня (Босса или закалённые латы Рыцаря/Стража) снижает обычные удары, но пробивается в оглушении или пробивающими выпадами Копейщика
+  const hakariHitMode = attacker.isPlayer && attacker.heroClass === 'hakari' ? attacker.hakariLastHitMode || 'phys' : '';
+  if (hakariHitMode === 'phys') {
+    dmg = Math.max(1, Math.round(dmg * 1.25));
+  }
+  const hakariPurePierce = hakariHitMode === 'pure';
   const piercesArmor =
     attacker.attackType === 'counter' ||
     attacker.attackType === 'enemy_spear_pierce' ||
-    attacker.attackType === 'samurai_ult';
+    attacker.attackType === 'samurai_ult' ||
+    hakariPurePierce;
   const hasPartialPierce = !piercesArmor && (attacker.armorPierceTimer || 0) > 0;
   const hasMahoPierce = !piercesArmor && !hasPartialPierce && attacker.isPlayer && attacker.heroClass === 'mahoraga';
+  if (hakariPurePierce && !tag) {
+    tag = 'ЧИСТЫЙ!';
+    tagColor = '#4ade80';
+  }
   if (piercesArmor && defender.armor > 0) {
     tag = 'ПРОБИТИЕ!';
     tagColor = '#f5d982';
@@ -382,6 +392,7 @@ function checkMeleeHit(attacker, defender) {
     tagColor = '#ff2e4c';
   }
 
+  let meleePierceBarrier = false;
   if (typeof applyJjkDamageModifiers === 'function') {
     const mahoBarrierPierce =
       attacker.isPlayer &&
@@ -393,11 +404,26 @@ function checkMeleeHit(attacker, defender) {
     }
     const p2BarrierPierce =
       typeof doesJjkPack2PierceBarrier === 'function' && doesJjkPack2PierceBarrier(attacker);
+    meleePierceBarrier = mahoBarrierPierce || p2BarrierPierce || hakariPurePierce;
+    let meleeCat;
+    if (isItadoriBlackFlash) meleeCat = 'black_flash';
+    else if (attacker.isPlayer && attacker.heroClass === 'kashimo') {
+      meleeCat = (attacker.kashimoAmberTimer || 0) > 0 ? 'kashimo_elec_ult' : 'kashimo_elec';
+    } else if (attacker.isPlayer && attacker.heroClass === 'hakari') {
+      meleeCat = hakariPurePierce ? 'hakari_pure' : 'fist';
+    } else if (attacker.isPlayer && attacker.heroClass === 'mahito') {
+      meleeCat = 'mahito_soul';
+    }
     dmg = applyJjkDamageModifiers(attacker, defender, dmg, {
       dmgType: 'melee',
-      dmgCategory: isItadoriBlackFlash ? 'black_flash' : undefined,
-      pierceBarrier: mahoBarrierPierce || p2BarrierPierce
+      dmgCategory: meleeCat,
+      pierceBarrier: meleePierceBarrier
     });
+  }
+
+  // Ответный шок цикличной электрической ауры Касимо при атаке в ближнем бою (пробивные удары игнорируют)
+  if (defender.isPlayer && defender.heroClass === 'kashimo' && typeof triggerKashimoAuraRetaliation === 'function') {
+    triggerKashimoAuraRetaliation(defender, attacker, true, meleePierceBarrier);
   }
 
   if (defender.archetype === 'miniboss_necro' || defender.archetype === 'miniboss_paladin' || defender.archetype === 'boss_knight') {
@@ -408,7 +434,8 @@ function checkMeleeHit(attacker, defender) {
   }
 
   const prevHp = defender.hp;
-  defender.hp = Math.max(0, defender.hp - dmg);
+  const minDefHp = typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(defender) ? 1 : 0;
+  defender.hp = Math.max(minDefHp, defender.hp - dmg);
   if (attacker.isPlayer) recordPlayerDamage(attacker, defender, prevHp - defender.hp);
   defender.hurtFlash = 0.24;
   const kbMult = defender.isBoss ? 0.35 : 1.0;
@@ -446,6 +473,10 @@ function checkMeleeHit(attacker, defender) {
       if (typeof onTojiSuccessfulHit === 'function') {
         onTojiSuccessfulHit(attacker);
       }
+    }
+    // Пакет 3 JJK: Махито (стаки души / Проклятие души), Касимо (шок / цепная молния / инверсия), Хакари (Магия)
+    if (typeof onJjkPack3MeleeHit === 'function') {
+      onJjkPack3MeleeHit(attacker, defender);
     }
     // Пассивка Ассасина: 2 быстрых попадания подряд накладывают Кровотечение
     if (attHero.hasBleedPassive && defender.hp > 0) {
@@ -702,6 +733,10 @@ function updateStatusEffects(e, dt) {
         size: 2.2
       });
     }
+  }
+
+  if (typeof updateJjkPack3StatusEffects === 'function') {
+    updateJjkPack3StatusEffects(e, dt);
   }
 }
 

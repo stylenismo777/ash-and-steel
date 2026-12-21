@@ -3599,6 +3599,11 @@
     const arch = !isP ? e.archetype : null;
     const heroId = isP && pHero ? pHero.id : null;
 
+    if ((e.slimeTimer || 0) > 0 && window.JjkPack3Renderer && window.JjkPack3Renderer.drawSlime) {
+      window.JjkPack3Renderer.drawSlime(ctx, e, opts);
+      return;
+    }
+
     if (isP && window.JjkRenderer && window.JjkRenderer.handles(e)) {
       window.JjkRenderer.drawModel(ctx, e, opts);
       return;

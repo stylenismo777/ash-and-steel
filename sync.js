@@ -282,6 +282,27 @@ function serializeEntity(e) {
     tjAw: e.tojiAwakened ? 1 : 0,
     tjLg: Math.round((e.tojiAwakenLinger || 0) * 10) / 10,
     tjHc: e.tojiHitCount || 0,
+    mhSt: e.mahitoStacks || 0,
+    slm: Math.round((e.slimeTimer || 0) * 10) / 10,
+    mhIm: Math.round((e.mahitoSlimeImmunity || 0) * 10) / 10,
+    mhTf: Math.round((e.mahitoTrueFormTimer || 0) * 10) / 10,
+    mhCr: (e.mahitoCurseTimer || 0) > 0 ? 1 : 0,
+    ksAu: e.kashimoAuraActive ? 1 : 0,
+    ksAm: Math.round((e.kashimoAmberTimer || 0) * 10) / 10,
+    ksEx: Math.round((e.kashimoExhaustTimer || 0) * 10) / 10,
+    ksSh: (e.kashimoShockTimer || 0) > 0 ? 1 : 0,
+    ksSl: (e.kashimoAuraSlowTimer || 0) > 0 ? 1 : 0,
+    invC: Math.round((e.invertControlTimer || 0) * 10) / 10,
+    hkSt: e.hakariStance || 'phys',
+    hkStT: Math.round((e.hakariStanceTimer || 0) * 10) / 10,
+    hkHm: e.hakariLastHitMode || 'phys',
+    hkJp: Math.round((e.hakariJackpotTimer || 0) * 10) / 10,
+    hkBf: Math.round((e.hakariBuffTimer || 0) * 10) / 10,
+    hkSh: Math.round(e.hakariShieldHp || 0),
+    hkShT: Math.round((e.hakariShieldTimer || 0) * 10) / 10,
+    hkPt: Math.round((e.hakariPity || 0) * 100) / 100,
+    hkWk: (e.hakariWeakenTimer || 0) > 0 ? 1 : 0,
+    hkUn: (e.hakariUnluckyTimer || 0) > 0 ? 1 : 0,
     jAdM:
       e.isPlayer && e.heroClass === 'mahoraga' && e.jjkAdaptMap
         ? Object.fromEntries(
@@ -461,7 +482,19 @@ function sendSnapshot() {
     cBl: colossusBlasters.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), a: Math.round(b.angle * 1000) / 1000, t: Math.round(b.timer * 100) / 100, ct: b.chargeTime, ft: b.fireTime, w: b.width })),
     cDb: colossusDarkBeams.map((d) => ({ x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, d: d.delay })),
     cCs: colossusCutscene ? { k: colossusCutscene.kind, x: Math.round(colossusCutscene.x), y: Math.round(colossusCutscene.y), t: Math.round(colossusCutscene.timer * 100) / 100, d: colossusCutscene.duration, ix: Math.round(colossusCutscene.impX), iy: Math.round(colossusCutscene.impY), iv: colossusCutscene.impVisible ? 1 : 0 } : null,
-    jjkD: jjkDomains.map((d) => ({ id: d.id, o: d.ownerId, k: d.kind, fm: d.fullMap ? 1 : 0, x: Math.round(d.x), y: Math.round(d.y), r: d.radius, t: Math.round(d.timer * 100) / 100, md: d.maxDuration })),
+    jjkD: jjkDomains.map((d) => ({
+      id: d.id,
+      o: d.ownerId,
+      k: d.kind,
+      fm: d.fullMap ? 1 : 0,
+      x: Math.round(d.x),
+      y: Math.round(d.y),
+      r: d.radius,
+      t: Math.round(d.timer * 100) / 100,
+      md: d.maxDuration,
+      csT: d.casinoSpinTimer ? Math.round(d.casinoSpinTimer * 100) / 100 : 0,
+      csR: d.casinoResult || ''
+    })),
     jjkS: jjkSlashes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), a: Math.round(s.angle * 1000) / 1000, l: s.len, t: Math.round(s.timer * 100) / 100, mt: s.maxTimer, h: s.heavy ? 1 : 0, c: s.color || '#ff2e4c' })),
     shop: shopState && shopState.open ? shopState : null,
     altar:
@@ -658,7 +691,19 @@ function applySnapshot(msg) {
   colossusBlasters = (Array.isArray(msg.cBl) ? msg.cBl : []).map((b) => ({ x: b.x, y: b.y, angle: b.a, timer: b.t, chargeTime: b.ct || 0.9, fireTime: b.ft || 0.46, width: b.w || 46 }));
   colossusDarkBeams = (Array.isArray(msg.cDb) ? msg.cDb : []).map((d) => ({ x: d.x, y: d.y, radius: d.r, timer: d.t, delay: d.d || 0.88 }));
   colossusCutscene = msg.cCs ? { kind: msg.cCs.k, x: msg.cCs.x, y: msg.cCs.y, timer: msg.cCs.t, duration: msg.cCs.d, impX: msg.cCs.ix, impY: msg.cCs.iy, impVisible: !!msg.cCs.iv } : null;
-  jjkDomains = (Array.isArray(msg.jjkD) ? msg.jjkD : []).map((d) => ({ id: d.id, ownerId: d.o, kind: d.k, fullMap: !!d.fm, x: d.x, y: d.y, radius: d.r, timer: d.t, maxDuration: d.md || 3.5 }));
+  jjkDomains = (Array.isArray(msg.jjkD) ? msg.jjkD : []).map((d) => ({
+    id: d.id,
+    ownerId: d.o,
+    kind: d.k,
+    fullMap: !!d.fm,
+    x: d.x,
+    y: d.y,
+    radius: d.r,
+    timer: d.t,
+    maxDuration: d.md || 3.5,
+    casinoSpinTimer: d.csT || 0,
+    casinoResult: d.csR || ''
+  }));
   jjkSlashes = (Array.isArray(msg.jjkS) ? msg.jjkS : []).map((s) => ({ x: s.x, y: s.y, angle: s.a, len: s.l, timer: s.t, maxTimer: s.mt || 0.22, heavy: !!s.h, color: s.c || '#ff2e4c' }));
 }
 
@@ -699,6 +744,27 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.tojiAwakened = !!s.tjAw;
     e.tojiAwakenLinger = s.tjLg || 0;
     e.tojiHitCount = s.tjHc || 0;
+    e.mahitoStacks = s.mhSt || 0;
+    e.slimeTimer = s.slm || 0;
+    e.mahitoSlimeImmunity = s.mhIm || 0;
+    e.mahitoTrueFormTimer = s.mhTf || 0;
+    e.mahitoCurseTimer = s.mhCr ? 0.5 : 0;
+    e.kashimoAuraActive = !!s.ksAu;
+    e.kashimoAmberTimer = s.ksAm || 0;
+    e.kashimoExhaustTimer = s.ksEx || 0;
+    e.kashimoShockTimer = s.ksSh ? 0.5 : 0;
+    e.kashimoAuraSlowTimer = s.ksSl ? 0.5 : 0;
+    e.invertControlTimer = s.invC || 0;
+    e.hakariStance = s.hkSt || 'phys';
+    e.hakariStanceTimer = s.hkStT || 0;
+    e.hakariLastHitMode = s.hkHm || 'phys';
+    e.hakariJackpotTimer = s.hkJp || 0;
+    e.hakariBuffTimer = s.hkBf || 0;
+    e.hakariShieldHp = s.hkSh || 0;
+    e.hakariShieldTimer = s.hkShT || 0;
+    e.hakariPity = s.hkPt || 0;
+    e.hakariWeakenTimer = s.hkWk ? 0.5 : 0;
+    e.hakariUnluckyTimer = s.hkUn ? 0.5 : 0;
     if (s.jAdM && typeof s.jAdM === 'object') {
       const rebuilt = {};
       for (const [k, st] of Object.entries(s.jAdM)) {
@@ -910,6 +976,11 @@ function handleNetworkEvent(ev) {
       break;
     case 'log':
       addLogLocal(ev.text, ev.tone);
+      break;
+    case 'kashimoBolt':
+      if (typeof spawnKashimoBoltLocal === 'function') {
+        spawnKashimoBoltLocal(ev.x1, ev.y1, ev.x2, ev.y2, ev.color || '#60efff', ev.width || 4.2, ev.life || 0.28);
+      }
       break;
     case 'reset':
       if (endOverlayTimer) {

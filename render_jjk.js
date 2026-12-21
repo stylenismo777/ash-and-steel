@@ -42,7 +42,8 @@
   function handles(e) {
     if (!e) return false;
     if (e.heroClass === 'gojo' || e.heroClass === 'sukuna' || e.heroClass === 'mahoraga') return true;
-    return !!(window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e));
+    if (window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e)) return true;
+    return !!(window.JjkPack3Renderer && window.JjkPack3Renderer.handles(e));
   }
 
   function getAnim(e, opts) {
@@ -1616,6 +1617,10 @@
       window.JjkPack2Renderer.drawModel(ctx, e, opts);
       return;
     }
+    if (window.JjkPack3Renderer && window.JjkPack3Renderer.handles(e)) {
+      window.JjkPack3Renderer.drawModel(ctx, e, opts);
+      return;
+    }
     const anim = getAnim(e, opts);
     if (e.heroClass === 'gojo') drawGojo(ctx, e, opts, anim);
     else if (e.heroClass === 'sukuna') drawSukuna(ctx, e, opts, anim);
@@ -1626,6 +1631,10 @@
     if (!handles(e)) return;
     if (window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e)) {
       window.JjkPack2Renderer.drawDead(ctx, e, opts);
+      return;
+    }
+    if (window.JjkPack3Renderer && window.JjkPack3Renderer.handles(e)) {
+      window.JjkPack3Renderer.drawDead(ctx, e, opts);
       return;
     }
     const s = ((opts && opts.bodyScale) || 1.0) * (e.heroClass === 'mahoraga' ? 1.14 : 1.0);
@@ -2333,6 +2342,12 @@
       else if (dom.kind === 'shrine') drawShrineDomain(ctx, dom, gameTime || 0);
       else if (dom.kind === 'itadori_domain' && window.JjkPack2Renderer && window.JjkPack2Renderer.drawDomain) {
         window.JjkPack2Renderer.drawDomain(ctx, dom, gameTime || 0);
+      } else if (dom.kind === 'mahito_domain' || dom.kind === 'hakari_domain') {
+        if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawDomain) {
+          window.JjkPack3Renderer.drawDomain(ctx, dom, gameTime || 0);
+        } else if (typeof drawJjkPack3DomainFallback === 'function') {
+          drawJjkPack3DomainFallback(ctx, dom, gameTime || 0);
+        }
       }
     }
   }
@@ -2341,6 +2356,11 @@
   // 5. ПОВЕРХНОСТНЫЕ ЭФФЕКТЫ (РАЗРЕЗЫ СУКУНЫ ПОВЕРХ БОЙЦОВ)
   // =========================================================================
   function drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
+    if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawOverlayEffects) {
+      window.JjkPack3Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime || 0);
+    } else if (typeof drawJjkPack3BoltsFallback === 'function') {
+      drawJjkPack3BoltsFallback(ctx);
+    }
     if (!jjkSlashes || jjkSlashes.length === 0) return;
     for (let i = 0; i < jjkSlashes.length; i++) {
       const sl = jjkSlashes[i];
@@ -2414,6 +2434,9 @@
   function drawProjectile(ctx, pr, gameTime) {
     if (!pr || !pr.kind) return false;
     if (window.JjkPack2Renderer && window.JjkPack2Renderer.drawProjectile && window.JjkPack2Renderer.drawProjectile(ctx, pr, gameTime)) {
+      return true;
+    }
+    if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawProjectile && window.JjkPack3Renderer.drawProjectile(ctx, pr, gameTime)) {
       return true;
     }
     const t = gameTime || 0;

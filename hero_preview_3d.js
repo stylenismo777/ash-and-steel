@@ -25,7 +25,10 @@
       sukuna: { bg: 'rgba(138, 16, 36, 0.34)', glow: 'rgba(255, 42, 74, 0.58)', spark: '255, 74, 98' },
       mahoraga: { bg: 'rgba(128, 98, 28, 0.32)', glow: 'rgba(238, 192, 68, 0.56)', spark: '255, 224, 118' },
       itadori: { bg: 'rgba(136, 26, 48, 0.34)', glow: 'rgba(255, 86, 112, 0.56)', spark: '255, 134, 152' },
-      toji: { bg: 'rgba(66, 36, 98, 0.34)', glow: 'rgba(134, 212, 255, 0.54)', spark: '164, 146, 255' }
+      toji: { bg: 'rgba(66, 36, 98, 0.34)', glow: 'rgba(134, 212, 255, 0.54)', spark: '164, 146, 255' },
+      mahito: { bg: 'rgba(84, 34, 132, 0.36)', glow: 'rgba(192, 132, 252, 0.56)', spark: '216, 180, 254' },
+      kashimo: { bg: 'rgba(22, 92, 124, 0.36)', glow: 'rgba(96, 239, 255, 0.60)', spark: '125, 245, 255' },
+      hakari: { bg: 'rgba(20, 96, 56, 0.36)', glow: 'rgba(74, 222, 128, 0.60)', spark: '250, 204, 21' }
     };
     const aura = auraMap[hero.id] || auraMap.knight;
 
@@ -73,9 +76,11 @@
             ? 1.03
             : hero.id === 'gojo'
               ? 1.02
-              : hero.id === 'itadori'
+              : hero.id === 'itadori' || hero.id === 'mahito' || hero.id === 'kashimo'
                 ? 1.01
-                : isBerserkerHero
+                : hero.id === 'hakari'
+                  ? 1.04
+                  : isBerserkerHero
                   ? 1.09
                   : isAssassinHero
                     ? 0.94
@@ -221,13 +226,16 @@
       ctx.fill();
     }
 
-    // 360°-модели секретных героев «Магической битвы» (Годжо, Сукуна, Махорага, Итадори, Тодзи)
+    // 360°-модели секретных героев «Магической битвы» (Пакеты 1–3)
     if (
       hero.id === 'gojo' ||
       hero.id === 'sukuna' ||
       hero.id === 'mahoraga' ||
       hero.id === 'itadori' ||
-      hero.id === 'toji'
+      hero.id === 'toji' ||
+      hero.id === 'mahito' ||
+      hero.id === 'kashimo' ||
+      hero.id === 'hakari'
     ) {
       drawJjkHeroFullBody(ctx, hero.id, cx, baseY, scale, yaw, sinY, cosY, time, proj);
       return;
@@ -6015,6 +6023,669 @@
       drawWormHalf(true);
       drawTojiHead();
       drawTojiArm(armLZ <= armRZ);
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ МАХИТО (mahito, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'mahito') {
+      const mBreath = Math.sin(time * 2.2) * 2.1;
+      const mSway = Math.sin(time * 1.45) * 1.8;
+      const mHipY = -66 + mBreath * 0.25;
+      const mWaistY = -81 + mBreath * 0.45;
+      const mChestY = -124 + mBreath * 0.9;
+      const mHeadY = -160 + mBreath * 1.05;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      const drawMahitoLeg = (side) => {
+        const hip = proj(side * 10.2 + mSway * 0.1, mHipY - 6, 0);
+        const knee = proj(side * 11.6 + mSway * 0.05, -34, 3);
+        const ankle = proj(side * 12.2, -7, 3.5);
+        const foot = proj(side * 12.4, -3.5, 4.5);
+        const toe = proj(side * 12.8, -2.5, 14.5);
+
+        drawSeg(hip, knee, 14.8, '#171b29', 3.4);
+        drawSeg(knee, ankle, 13.0, '#121521', 3.2);
+        // Бледная ступня / тёмные бинты
+        drawSeg(foot, toe, 8.6, '#23202d', 2.6);
+      };
+
+      const drawMahitoTorso = () => {
+        ctx.save();
+        const cNeck = proj(mSway * 0.34, mHeadY + 12, 0);
+        const cChest = proj(mSway * 0.28, mChestY + 4, 0);
+        const cWaist = proj(mSway * 0.20, mWaistY, 0);
+        const cHip = proj(mSway * 0.14, mHipY + 12, 0);
+
+        const wNeck = halfW(11.0, 9.8);
+        const wChest = halfW(21.2, 13.2);
+        const wWaist = halfW(18.5, 12.2);
+        const wHip = halfW(21.5, 13.8);
+
+        const tg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        tg.addColorStop(0, '#2a3146');
+        tg.addColorStop(0.55, '#191e2e');
+        tg.addColorStop(1, '#0e111b');
+        ctx.fillStyle = tg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Просторный вырез горловины и бледная шея со швом
+        if (cosY > -0.15) {
+          const neckTop = proj(mSway * 0.32, mHeadY + 13, 8);
+          const neckBot = proj(mSway * 0.28, mChestY + 12, 11);
+          ctx.fillStyle = '#ece6f2';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(neckTop.x - 7 * scale * Math.max(0.3, cosY), neckTop.y);
+          ctx.lineTo(neckTop.x + 7 * scale * Math.max(0.3, cosY), neckTop.y);
+          ctx.lineTo(neckBot.x, neckBot.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      const drawMahitoArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.5 + (isRight ? 0 : _PI)) * 2.4;
+        const sh = proj(side * 20.0 + mSway * 0.28, mChestY + 5, 0);
+        const elb = proj(side * 25.0 + mSway * 0.22, mChestY + 30 + bob * 0.5, 6);
+        const hand = proj(side * (isRight ? 18.5 : 22.0) + mSway * 0.2, mChestY + (isRight ? 20 : 32) + bob, isRight ? 24 : 14);
+
+        drawSeg(sh, elb, 11.4, '#1d2234', 3.0);
+        drawSeg(elb, hand, 9.8, '#171b2a', 2.8);
+
+        ctx.save();
+        const pulse = 0.86 + 0.14 * Math.sin(time * 6.5 + side * 1.8);
+        drawGlow(
+          hand.x,
+          hand.y,
+          20 * scale * pulse,
+          'rgba(238, 224, 255, 0.85)',
+          'rgba(168, 85, 247, 0.45)',
+          'rgba(88, 28, 135, 0)'
+        );
+        ctx.fillStyle = '#eee8f4';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 5.4 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Шов-стежок на запястье
+        ctx.strokeStyle = '#181222';
+        ctx.lineWidth = 1.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hand.x - 4.5 * scale, hand.y - 3.0 * scale);
+        ctx.lineTo(hand.x + 4.5 * scale, hand.y - 3.0 * scale);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const drawMahitoHead = () => {
+        const hc = proj(mSway * 0.34, mHeadY, 1.5);
+        const hr = 14.2 * scale;
+        ctx.save();
+
+        // Длинные растрёпанные светло-пепельные / голубовато-серые пряди сзади
+        const backHair = proj(mSway * 0.26, mChestY + 12, -13);
+        const bhG = ctx.createLinearGradient(hc.x, hc.y - hr, backHair.x, backHair.y + 18 * scale);
+        bhG.addColorStop(0, '#c8d6e6');
+        bhG.addColorStop(0.55, '#8fa4bc');
+        bhG.addColorStop(1, '#55677e');
+        ctx.fillStyle = bhG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.7;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.15, hc.y - hr * 0.2);
+        ctx.lineTo(backHair.x - 20 * scale, backHair.y + 8 * scale);
+        ctx.lineTo(backHair.x - 10 * scale, backHair.y + 16 * scale);
+        ctx.lineTo(backHair.x, backHair.y + 6 * scale);
+        ctx.lineTo(backHair.x + 10 * scale, backHair.y + 16 * scale);
+        ctx.lineTo(backHair.x + 20 * scale, backHair.y + 8 * scale);
+        ctx.lineTo(hc.x + hr * 1.15, hc.y - hr * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Бледное лицо
+        ctx.fillStyle = '#f2edf8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Лицо, глаза и фирменные тёмные стежки-швы (спереди)
+        if (cosY > -0.05) {
+          const fx = proj(mSway * 0.34, mHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          // Вертикально-диагональный шов через лицо
+          ctx.strokeStyle = '#1d1428';
+          ctx.lineWidth = 1.45 * scale;
+          ctx.beginPath();
+          ctx.moveTo(fx - 3.5 * es * scale, hc.y - 8.5 * scale);
+          ctx.quadraticCurveTo(fx + 1.5 * es * scale, hc.y, fx + 5.2 * es * scale, hc.y + 9.2 * scale);
+          ctx.stroke();
+          for (const sy of [-5.2, -1.5, 2.2, 5.8]) {
+            const sx = fx + (sy * 0.4) * es * scale;
+            ctx.beginPath();
+            ctx.moveTo(sx - 2.2 * scale, hc.y + sy * scale);
+            ctx.lineTo(sx + 2.2 * scale, hc.y + sy * scale);
+            ctx.stroke();
+          }
+          // Глаза (гетерохромия / серо-жёлтый и сине-серый)
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.7 * es * scale;
+            const ey = hc.y - 0.8 * scale;
+            ctx.fillStyle = '#1b1424';
+            ctx.fillRect(ex - 1.7 * scale, ey - 1.1 * scale, 3.4 * scale, 2.2 * scale);
+            ctx.fillStyle = sgn < 0 ? '#9ab6d4' : '#d8c48a';
+            ctx.fillRect(ex - 0.9 * scale, ey - 0.5 * scale, 1.8 * scale, 1.1 * scale);
+          }
+        }
+
+        // Верхняя шапка растрёпанных пепельно-голубых волос
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.7, 2, hc.x, hc.y - hr * 0.2, hr * 1.7);
+        hg.addColorStop(0, '#dce8f4');
+        hg.addColorStop(0.55, '#9cb2ca');
+        hg.addColorStop(1, '#5d7088');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.12, hc.y + hr * 0.05);
+        ctx.lineTo(hc.x - hr * 1.38, hc.y - hr * 0.72);
+        ctx.lineTo(hc.x - hr * 0.78, hc.y - hr * 0.92);
+        ctx.lineTo(hc.x - hr * 0.72, hc.y - hr * 1.48);
+        ctx.lineTo(hc.x - hr * 0.16, hc.y - hr * 1.12);
+        ctx.lineTo(hc.x + hr * 0.16, hc.y - hr * 1.56);
+        ctx.lineTo(hc.x + hr * 0.48, hc.y - hr * 1.08);
+        ctx.lineTo(hc.x + hr * 0.98, hc.y - hr * 1.38);
+        ctx.lineTo(hc.x + hr * 1.36, hc.y - hr * 0.65);
+        ctx.lineTo(hc.x + hr * 1.12, hc.y + hr * 0.05);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.48, hc.x - hr * 1.12, hc.y + hr * 0.05);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const legLZ = proj(-10.2, mHipY, 0).z;
+      const legRZ = proj(10.2, mHipY, 0).z;
+      const armLZ = proj(-22, mChestY + 26, 12).z;
+      const armRZ = proj(22, mChestY + 20, 20).z;
+
+      drawMahitoArm(armLZ > armRZ);
+      drawMahitoLeg(legLZ < legRZ ? -1 : 1);
+      drawMahitoLeg(legLZ < legRZ ? 1 : -1);
+      drawMahitoTorso();
+      drawMahitoHead();
+      drawMahitoArm(armLZ <= armRZ);
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ ХАДЗИМЭ КАСИМО (kashimo, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'kashimo') {
+      const kBreath = Math.sin(time * 2.4) * 2.0;
+      const kSway = Math.sin(time * 1.5) * 1.6;
+      const kHipY = -66 + kBreath * 0.25;
+      const kWaistY = -82 + kBreath * 0.45;
+      const kChestY = -124 + kBreath * 0.9;
+      const kHeadY = -160 + kBreath * 1.05;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      const drawKashimoLeg = (side) => {
+        const hip = proj(side * 10.5 + kSway * 0.1, kHipY - 6, 0);
+        const knee = proj(side * 12.0 + kSway * 0.05, -34, 3.5);
+        const ankle = proj(side * 12.6, -7, 4.0);
+        const foot = proj(side * 12.8, -3.5, 5.0);
+        const toe = proj(side * 13.2, -2.5, 15.5);
+
+        // Тёмные традиционные штаны + светлые сандалии/обмотки
+        drawSeg(hip, knee, 14.6, '#1a1c28', 3.4);
+        drawSeg(knee, ankle, 12.4, '#141620', 3.2);
+        drawSeg(foot, toe, 8.8, '#3b3342', 2.6);
+      };
+
+      const drawKashimoTorso = () => {
+        ctx.save();
+        const cNeck = proj(kSway * 0.34, kHeadY + 12, 0);
+        const cChest = proj(kSway * 0.28, kChestY + 4, 0);
+        const cWaist = proj(kSway * 0.20, kWaistY, 0);
+        const cHip = proj(kSway * 0.14, kHipY + 14, 0);
+
+        const wNeck = halfW(11.5, 10.0);
+        const wChest = halfW(21.6, 13.6);
+        const wWaist = halfW(17.5, 11.8);
+        const wHip = halfW(21.0, 13.6);
+
+        // Белое хаори
+        const hg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        hg.addColorStop(0, '#f4f7fc');
+        hg.addColorStop(0.55, '#d8e1ec');
+        hg.addColorStop(1, '#98a7ba');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Фиолетовые отвороты хаори спереди
+        if (cosY > -0.15) {
+          const lapTopL = proj(-8 * cosY + kSway * 0.3, kChestY - 6, 11);
+          const lapTopR = proj(8 * cosY + kSway * 0.3, kChestY - 6, 11);
+          const lapMid = proj(kSway * 0.22, kWaistY + 2, 12);
+          ctx.strokeStyle = '#5e348a';
+          ctx.lineWidth = 4.6 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(lapTopL.x, lapTopL.y);
+          ctx.lineTo(lapMid.x, lapMid.y);
+          ctx.lineTo(lapTopR.x, lapTopR.y);
+          ctx.stroke();
+        }
+
+        // Тёмный пояс-оби на талии
+        ctx.fillStyle = '#1b1826';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(cWaist.x - wWaist * 1.03, cWaist.y - 6.5 * scale, wWaist * 2.06, 13.0 * scale, 3 * scale);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const drawKashimoArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.7 + (isRight ? 0 : _PI)) * 2.2;
+        const sh = proj(side * 20.5 + kSway * 0.28, kChestY + 5, 0);
+        const elb = proj(side * 25.5 + kSway * 0.22, kChestY + 28 + bob * 0.5, 7);
+        const hand = proj(
+          side * (isRight ? 23.0 : 20.5) + kSway * 0.2,
+          kChestY + (isRight ? 26 : 32) + bob,
+          isRight ? 20 : 12
+        );
+
+        drawSeg(sh, elb, 11.4, '#e6edf5', 3.0);
+        drawSeg(elb, hand, 10.2, '#d5dfe9', 2.8);
+
+        ctx.save();
+        // Металлический Боевой посох Нёи в правой руке с голубыми искрами!
+        if (isRight) {
+          const stTop = proj(27 + kSway * 0.25, kHeadY - 30 + bob, 24);
+          const stBot = proj(19 + kSway * 0.15, -4 + bob * 0.4, 14);
+
+          drawGlow(stTop.x, stTop.y, 24 * scale, 'rgba(200, 252, 255, 0.85)', 'rgba(96, 239, 255, 0.42)', 'rgba(20, 80, 160, 0)');
+          drawSeg(stBot, stTop, 5.2, '#8fa8be', 2.2);
+
+          // Кольца на посохе
+          ctx.fillStyle = '#c8e6f5';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          for (const p of [stTop, stBot]) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4.2 * scale, 0, _TAU);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Трескучая бирюзовая дуга молнии вдоль посоха
+          ctx.strokeStyle = '#60efff';
+          ctx.lineWidth = 2.0 * scale;
+          ctx.beginPath();
+          ctx.moveTo(stTop.x, stTop.y);
+          for (let i = 1; i < 6; i++) {
+            const f = i / 6;
+            const jag = Math.sin(time * 18 + i * 7.3) * 8.5 * scale * Math.sin(f * _PI);
+            ctx.lineTo(stTop.x + (stBot.x - stTop.x) * f + jag, stTop.y + (stBot.y - stTop.y) * f);
+          }
+          ctx.lineTo(stBot.x, stBot.y);
+          ctx.stroke();
+        }
+
+        // Кисть
+        ctx.fillStyle = '#f4ded0';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 5.2 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const drawKashimoHead = () => {
+        const hc = proj(kSway * 0.34, kHeadY, 1.5);
+        const hr = 14.0 * scale;
+        ctx.save();
+
+        // Два культовых бирюзовых пучка по бокам (в 3D-проекции!)
+        const hairG = ctx.createRadialGradient(hc.x, hc.y - hr * 0.7, 2, hc.x, hc.y - hr * 0.2, hr * 1.7);
+        hairG.addColorStop(0, '#a6f6ff');
+        hairG.addColorStop(0.55, '#4ad0e8');
+        hairG.addColorStop(1, '#1e7894');
+
+        const drawBun = (side) => {
+          const bp = proj(side * 16.5 + kSway * 0.34, kHeadY - 12, -1);
+          ctx.fillStyle = hairG;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.65;
+          ctx.beginPath();
+          ctx.ellipse(bp.x, bp.y, 7.2 * scale, 8.6 * scale, side * 0.28, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+          // Тёмная лента
+          ctx.strokeStyle = '#1b1824';
+          ctx.lineWidth = 2.0 * scale;
+          ctx.beginPath();
+          ctx.moveTo(bp.x - 5 * scale, bp.y + 4 * scale);
+          ctx.lineTo(bp.x + 5 * scale, bp.y + 4 * scale);
+          ctx.stroke();
+        };
+
+        const bunLZ = proj(-16.5, kHeadY - 12, -1).z;
+        const bunRZ = proj(16.5, kHeadY - 12, -1).z;
+        if (bunLZ < 0) drawBun(-1);
+        if (bunRZ < 0) drawBun(1);
+
+        // Лицо
+        ctx.fillStyle = '#f6dfd2';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Глаза спереди
+        if (cosY > -0.05) {
+          const fx = proj(kSway * 0.34, kHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.6 * es * scale;
+            const ey = hc.y - 0.8 * scale;
+            ctx.fillStyle = '#16202c';
+            ctx.fillRect(ex - 1.7 * scale, ey - 1.1 * scale, 3.4 * scale, 2.2 * scale);
+            ctx.fillStyle = '#60efff';
+            ctx.fillRect(ex - 0.9 * scale, ey - 0.5 * scale, 1.8 * scale, 1.1 * scale);
+          }
+        }
+
+        // Шапка бирюзовых волос
+        ctx.fillStyle = hairG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.06, hc.y - hr * 0.08);
+        ctx.lineTo(hc.x - hr * 1.24, hc.y - hr * 0.82);
+        ctx.lineTo(hc.x - hr * 0.55, hc.y - hr * 1.38);
+        ctx.lineTo(hc.x, hc.y - hr * 1.18);
+        ctx.lineTo(hc.x + hr * 0.55, hc.y - hr * 1.38);
+        ctx.lineTo(hc.x + hr * 1.24, hc.y - hr * 0.82);
+        ctx.lineTo(hc.x + hr * 1.06, hc.y - hr * 0.08);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.52, hc.x - hr * 1.06, hc.y - hr * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (bunLZ >= 0) drawBun(-1);
+        if (bunRZ >= 0) drawBun(1);
+        ctx.restore();
+      };
+
+      const legLZ = proj(-10.5, kHipY, 0).z;
+      const legRZ = proj(10.5, kHipY, 0).z;
+      const armLZ = proj(-22, kChestY + 26, 10).z;
+      const armRZ = proj(24, kChestY + 24, 18).z;
+
+      drawKashimoArm(armLZ > armRZ);
+      drawKashimoLeg(legLZ < legRZ ? -1 : 1);
+      drawKashimoLeg(legLZ < legRZ ? 1 : -1);
+      drawKashimoTorso();
+      drawKashimoHead();
+      drawKashimoArm(armLZ <= armRZ);
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ КИНДЗИ ХАКАРИ (hakari, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'hakari') {
+      const hBreath = Math.sin(time * 2.5) * 2.1;
+      const hSway = Math.sin(time * 1.6) * 1.6;
+      const hHipY = -66 + hBreath * 0.25;
+      const hWaistY = -82 + hBreath * 0.45;
+      const hChestY = -125 + hBreath * 0.9;
+      const hHeadY = -161 + hBreath * 1.05;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      const drawHakariLeg = (side) => {
+        const hip = proj(side * 11.0 + hSway * 0.1, hHipY - 6, 0);
+        const knee = proj(side * 12.6 + hSway * 0.05, -34, 4);
+        const ankle = proj(side * 13.2, -7, 4.5);
+        const foot = proj(side * 13.4, -3.5, 5.5);
+        const toe = proj(side * 13.8, -2.5, 16.5);
+
+        drawSeg(hip, knee, 14.8, '#1b1f2c', 3.4);
+        drawSeg(knee, ankle, 13.0, '#141722', 3.2);
+        drawSeg(foot, toe, 9.6, '#26242a', 2.8);
+      };
+
+      const drawHakariTorso = () => {
+        ctx.save();
+        const cNeck = proj(hSway * 0.34, hHeadY + 12, 0);
+        const cChest = proj(hSway * 0.28, hChestY + 4, 0);
+        const cWaist = proj(hSway * 0.20, hWaistY, 0);
+        const cHip = proj(hSway * 0.14, hHipY + 10, 0);
+
+        const wNeck = halfW(12.0, 10.2);
+        const wChest = halfW(23.0, 14.4);
+        const wWaist = halfW(18.0, 12.0);
+        const wHip = halfW(20.4, 13.2);
+
+        // Тёмный пиджак/куртка нараспашку
+        const jg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        jg.addColorStop(0, '#303648');
+        jg.addColorStop(0.55, '#1d212e');
+        jg.addColorStop(1, '#10131c');
+        ctx.fillStyle = jg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Светлая рубашка в расстёгнутом пиджаке + золотая пряжка ремня (спереди)
+        if (cosY > -0.15) {
+          const shTop = proj(hSway * 0.3, hChestY - 6, 12);
+          const shBot = proj(hSway * 0.18, hHipY + 8, 12);
+          const sw = 8.5 * Math.max(0.25, cosY) * scale;
+          ctx.fillStyle = '#ece9e4';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.rect(shTop.x - sw, shTop.y, sw * 2, shBot.y - shTop.y);
+          ctx.fill();
+          ctx.stroke();
+
+          // Золотая пряжка на поясе
+          const buckle = proj(hSway * 0.2, hWaistY + 2, 13);
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.roundRect(buckle.x - 4.8 * scale, buckle.y - 3.6 * scale, 9.6 * scale, 7.2 * scale, 1.5 * scale);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      const drawHakariArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.9 + (isRight ? 0 : _PI)) * 2.5;
+        const sh = proj(side * 22.0 + hSway * 0.28, hChestY + 5, 0);
+        const elb = proj(side * 27.0 + hSway * 0.22, hChestY + 29 + bob * 0.5, 8);
+        const hand = proj(
+          side * (isRight ? 20.5 : 23.0) + hSway * 0.2,
+          hChestY + (isRight ? 16 : 24) + bob,
+          isRight ? 26 : 20
+        );
+
+        drawSeg(sh, elb, 11.2, '#222634', 3.0);
+        drawSeg(elb, hand, 10.0, '#1b1f2c', 2.8);
+
+        // Изумрудно-золотая аура Джекпота вокруг кулаков!
+        ctx.save();
+        const pulse = 0.88 + 0.12 * Math.sin(time * 8.0 + side * 1.7);
+        drawGlow(
+          hand.x,
+          hand.y,
+          24 * scale * pulse,
+          'rgba(220, 255, 232, 0.90)',
+          'rgba(74, 222, 128, 0.52)',
+          'rgba(20, 100, 50, 0)'
+        );
+        drawGlow(
+          hand.x,
+          hand.y,
+          14 * scale * pulse,
+          'rgba(254, 240, 138, 0.72)',
+          'rgba(250, 204, 21, 0.34)',
+          'rgba(120, 80, 10, 0)'
+        );
+
+        ctx.fillStyle = '#f5ddd0';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 5.8 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Вращающееся изумрудно-золотое кольцо вокруг кулака
+        ctx.translate(hand.x, hand.y);
+        ctx.rotate(time * 5.0 * side);
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 1.7 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.2 * scale, 0, 2.2);
+        ctx.stroke();
+        ctx.strokeStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.6 * scale, _PI, _PI + 1.9);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const drawHakariHead = () => {
+        const hc = proj(hSway * 0.34, hHeadY, 1.5);
+        const hr = 14.3 * scale;
+        ctx.save();
+
+        ctx.fillStyle = '#f5ddd0';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Глаза и дерзкая ухмылка (спереди)
+        if (cosY > -0.05) {
+          const fx = proj(hSway * 0.34, hHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.6 * es * scale;
+            const ey = hc.y - 0.8 * scale;
+            ctx.fillStyle = '#1f181c';
+            ctx.fillRect(ex - 1.7 * scale, ey - 1.1 * scale, 3.4 * scale, 2.2 * scale);
+            ctx.fillStyle = '#8a68a8';
+            ctx.fillRect(ex - 0.9 * scale, ey - 0.5 * scale, 1.8 * scale, 1.1 * scale);
+          }
+        }
+
+        // Короткие светлые / золотисто-пепельные волосы с начёсом
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.7, 2, hc.x, hc.y - hr * 0.2, hr * 1.5);
+        hg.addColorStop(0, '#f6e7c2');
+        hg.addColorStop(0.55, '#d6be86');
+        hg.addColorStop(1, '#8c7446');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.02, hc.y - hr * 0.14);
+        ctx.lineTo(hc.x - hr * 1.14, hc.y - hr * 0.78);
+        ctx.lineTo(hc.x - hr * 0.62, hc.y - hr * 1.32);
+        ctx.lineTo(hc.x, hc.y - hr * 1.44);
+        ctx.lineTo(hc.x + hr * 0.62, hc.y - hr * 1.32);
+        ctx.lineTo(hc.x + hr * 1.14, hc.y - hr * 0.78);
+        ctx.lineTo(hc.x + hr * 1.02, hc.y - hr * 0.14);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.56, hc.x - hr * 1.02, hc.y - hr * 0.14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const legLZ = proj(-11.0, hHipY, 0).z;
+      const legRZ = proj(11.0, hHipY, 0).z;
+      const armLZ = proj(-23, hChestY + 22, 16).z;
+      const armRZ = proj(23, hChestY + 18, 22).z;
+
+      drawHakariArm(armLZ > armRZ);
+      drawHakariLeg(legLZ < legRZ ? -1 : 1);
+      drawHakariLeg(legLZ < legRZ ? 1 : -1);
+      drawHakariTorso();
+      drawHakariHead();
+      drawHakariArm(armLZ <= armRZ);
       return;
     }
 

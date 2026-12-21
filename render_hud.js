@@ -179,6 +179,69 @@ function drawFighter(e) {
       ctx.stroke();
       ctx.restore();
     }
+    if (e.heroClass === 'mahito' && (e.mahitoTrueFormTimer || 0) > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(gameTime * 15);
+      ctx.save();
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.6 + pulse * 0.35})`;
+      ctx.lineWidth = 3.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 9 + pulse * 3, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (e.heroClass === 'kashimo' && (e.kashimoAuraActive || (e.kashimoAmberTimer || 0) > 0)) {
+      const pulse = 0.5 + 0.5 * Math.sin(gameTime * 22);
+      const isUlt = (e.kashimoAmberTimer || 0) > 0;
+      ctx.save();
+      ctx.strokeStyle = isUlt
+        ? `rgba(255, 216, 107, ${0.65 + pulse * 0.32})`
+        : `rgba(96, 239, 255, ${0.55 + pulse * 0.35})`;
+      ctx.lineWidth = isUlt ? 3.0 : 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 10 + pulse * 2.5, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (e.heroClass === 'hakari') {
+      if ((e.hakariJackpotTimer || 0) > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(gameTime * 20);
+        ctx.save();
+        ctx.fillStyle = `rgba(74, 222, 128, ${0.14 + pulse * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 12, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.72 + pulse * 0.28})`;
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 12 + pulse * 2.5, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      } else if ((e.hakariShieldHp || 0) > 0 && (e.hakariShieldTimer || 0) > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(134, 239, 172, 0.78)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 10, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Форма Слизня Махито (визуальный фоллбэк поверх любого бойца)
+  if ((e.slimeTimer || 0) > 0) {
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 10);
+    ctx.save();
+    ctx.fillStyle = `rgba(147, 51, 234, ${0.32 + pulse * 0.14})`;
+    ctx.strokeStyle = '#d8b4fe';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, e.radius + 4 + pulse * 2, e.radius * 0.85, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Сияние готовности быстрой контратаки Копейщика
@@ -867,14 +930,24 @@ function drawFighter(e) {
         ctx.fillRect(e.x - bw * 0.5 + 1, e.y - yOff + 8, (bw - 2) * shPct, 2);
       }
     }
-    if (isP && (e.invertTimer || 0) > 0) {
+    if ((e.slimeTimer || 0) > 0) {
+      const pulse = 0.65 + 0.35 * Math.sin(gameTime * 16);
+      ctx.fillStyle = `rgba(216, 180, 254, ${pulse})`;
+      ctx.fillText(`СЛИЗЕНЬ (${e.slimeTimer.toFixed(1)}с)`, e.x, e.y - 48);
+    } else if (isP && ((e.invertTimer || 0) > 0 || (e.invertControlTimer || 0) > 0)) {
       const pulse = 0.65 + 0.35 * Math.sin(gameTime * 22);
-      ctx.fillStyle = `rgba(214, 134, 255, ${pulse})`;
+      ctx.fillStyle = (e.invertControlTimer || 0) > 0 ? `rgba(96, 239, 255, ${pulse})` : `rgba(214, 134, 255, ${pulse})`;
       ctx.fillText('ИНВЕРСИЯ!', e.x, e.y - 46);
     } else if (isP && (e.disorientTimer || 0) > 0) {
       const pulse = 0.65 + 0.35 * Math.sin(gameTime * 18);
       ctx.fillStyle = `rgba(255, 224, 102, ${pulse})`;
       ctx.fillText('ДЕЗОРИЕНТАЦИЯ!', e.x, e.y - 46);
+    }
+    // Стаки души Махито (1..6/7) — фиолетовые метки над целью
+    if ((e.mahitoStacks || 0) > 0) {
+      const my = isBoss || e.archetype === 'bone_golem' ? e.y - 60 : e.y - 46;
+      ctx.fillStyle = '#d8b4fe';
+      ctx.fillText(`ДУША ${e.mahitoStacks}/7`, e.x, my);
     }
     // Стаки «Раны» Самурая (1/3, 2/3) — бирюзовые метки над целью
     if ((e.samuraiStacks || 0) > 0) {
@@ -1133,6 +1206,50 @@ const HERO_HUD_ICONS = {
       '<path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M3 16.5 L19.5 6.5"/>' +
       '<path fill="currentColor" d="M21.4 5.4 L15.8 5.2 L18.4 10.2 Z"/>' +
       '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.72" d="M3.5 11.5 L11.5 7.5 M7.5 18.5 L15.5 14.5"/>'
+  },
+  mahito: {
+    // Ладонь трансфигурации души
+    lmb:
+      '<path fill="currentColor" d="M12 3.2 C13 3.2 13.7 4 13.7 5.2 V10.2 L15 6.4 C15.4 5.3 16.5 5 17.3 5.5 C18 6 18.2 7 17.8 8 L16.2 12.8 L17.6 10.8 C18.2 10 19.3 10 19.8 10.7 C20.3 11.4 20.1 12.4 19.5 13.2 L15.8 18.2 C14.6 19.8 13.1 20.6 11.2 20.6 C8.4 20.6 6.2 18.6 6 15.6 L5.6 10.2 C5.5 9.1 6.2 8.2 7.2 8.2 C8.1 8.2 8.8 8.9 8.9 9.8 L9.1 11.6 L9.3 5.6 C9.3 4.4 10.1 3.6 11 3.6 C11.4 3.6 11.7 3.4 12 3.2 Z"/>',
+    // Территория «Самовоплощение совершенства» (сплетение рук / купол)
+    rmb:
+      '<circle cx="12" cy="12" r="8.8" stroke="currentColor" stroke-width="1.8" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" d="M7.5 15.5 C8.5 11.5 10.2 8.5 12 7.2 C13.8 8.5 15.5 11.5 16.5 15.5 M9.5 12.5 H14.5"/>' +
+      '<circle cx="12" cy="12" r="2.1" fill="currentColor"/>',
+    // Истинное обличье мгновенного убийства души (маска / швы)
+    skill:
+      '<path fill="currentColor" d="M12 2.8 C16.6 2.8 19.6 6.2 19.6 11.2 C19.6 15.8 16.4 20.2 12 21.4 C7.6 20.2 4.4 15.8 4.4 11.2 C4.4 6.2 7.4 2.8 12 2.8 Z M8.8 10.2 L10.8 11.6 L8.8 12.6 Z M15.2 10.2 L13.2 11.6 L15.2 12.6 Z"/>' +
+      '<path stroke="#121012" stroke-width="1.4" stroke-linecap="round" d="M7.5 16.2 H16.5 M9.5 14.8 V17.6 M12 14.8 V17.6 M14.5 14.8 V17.6"/>'
+  },
+  kashimo: {
+    // Посох Нёи с искрами молнии
+    lmb:
+      '<path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4.2 19.8 L19.8 4.2"/>' +
+      '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" d="M7.2 6.5 L10.2 9.5 L8.2 11.5 L11.5 14.5 M13.5 9.5 L16.8 12.5 L14.8 14.5 L17.5 17.5"/>',
+    // Разряд молнии (зигзаг)
+    rmb:
+      '<path fill="currentColor" d="M13.8 2.4 L5.4 13.2 H11.4 L9.8 21.6 L18.6 10.6 H12.6 Z"/>',
+    // Мифический зверь: Янтарь (грозовая корона / разряд)
+    skill:
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" d="M3.5 12 L7.5 6.5 L12 10.5 L16.5 6.5 L20.5 12 L16.5 17.5 L12 13.5 L7.5 17.5 Z"/>' +
+      '<circle cx="12" cy="12" r="2.6" fill="currentColor"/>'
+  },
+  hakari: {
+    // Азартные кулаки
+    lmb:
+      '<path fill="currentColor" d="M6.8 9.4 C6.8 7.6 8.2 6.4 9.8 6.4 C10.6 6.4 11.2 6.7 11.6 7.2 C12.1 6.5 12.9 6.3 13.8 6.5 C14.5 6.7 15.1 7.2 15.4 7.8 C16.3 7.5 17.4 8.2 17.6 9.4 L17.8 14.2 C17.8 16.8 15.9 19 13.3 19.4 H9.6 C7.5 19.4 6.2 17.6 6.2 15.3 V11.4 C6.2 10.4 6.4 9.9 6.8 9.4 Z"/>' +
+      '<path stroke="#121012" stroke-width="1.4" stroke-linecap="round" d="M9.5 12.5 H14.5"/>',
+    // Смена стойки (3 игральные кости / цикл)
+    rmb:
+      '<rect x="4.5" y="4.5" width="15" height="15" rx="3" stroke="currentColor" stroke-width="2" fill="none"/>' +
+      '<circle cx="8.8" cy="8.8" r="1.4" fill="currentColor"/>' +
+      '<circle cx="12" cy="12" r="1.4" fill="currentColor"/>' +
+      '<circle cx="15.2" cy="15.2" r="1.4" fill="currentColor"/>',
+    // Казино «7-7-7» (слот-машина)
+    skill:
+      '<rect x="3" y="5.5" width="18" height="13" rx="2.4" stroke="currentColor" stroke-width="1.9" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.5" d="M9 5.5 V18.5 M15 5.5 V18.5"/>' +
+      '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" d="M5 9.5 H7.2 L5.6 14.5 M11 9.5 H13.2 L11.6 14.5 M17 9.5 H19.2 L17.6 14.5"/>'
   }
 };
 
@@ -1407,6 +1524,27 @@ function syncHud() {
     } else {
       ui.slotWeaponMeta.textContent = (me.tojiWeapon || 'dagger') === 'spear' ? '33 ур.' : '23 ур.';
     }
+  } else if (meHero.id === 'mahito') {
+    ui.slotWeaponMeta.textContent =
+      (me.mahitoTrueFormTimer || 0) > 0 ? `ИСТ. ${me.mahitoTrueFormTimer.toFixed(0)}с` : 'СЛИЗЕНЬ ×7';
+  } else if (meHero.id === 'kashimo') {
+    if ((me.kashimoAmberTimer || 0) > 0) {
+      ui.slotWeaponMeta.textContent = `ЯНТАРЬ ${me.kashimoAmberTimer.toFixed(0)}с`;
+    } else if ((me.kashimoExhaustTimer || 0) > 0) {
+      ui.slotWeaponMeta.textContent = `ИСТОЩ. ${me.kashimoExhaustTimer.toFixed(1)}с`;
+    } else {
+      ui.slotWeaponMeta.textContent = me.kashimoAuraActive ? 'АУРА ВКЛ!' : '26 ур.';
+    }
+  } else if (meHero.id === 'hakari') {
+    if ((me.hakariJackpotTimer || 0) > 0) {
+      ui.slotWeaponMeta.textContent = `7-7-7 ${me.hakariJackpotTimer.toFixed(0)}с`;
+    } else if ((me.hakariBuffTimer || 0) > 0) {
+      ui.slotWeaponMeta.textContent = `КУШ ${me.hakariBuffTimer.toFixed(0)}с`;
+    } else if ((me.hakariShieldHp || 0) > 0 && (me.hakariShieldTimer || 0) > 0) {
+      ui.slotWeaponMeta.textContent = `ЩИТ ${Math.round(me.hakariShieldHp)}`;
+    } else {
+      ui.slotWeaponMeta.textContent = meHero.weaponMeta;
+    }
   } else {
     ui.slotWeaponMeta.textContent = meHero.weaponMeta;
   }
@@ -1415,18 +1553,33 @@ function syncHud() {
       ? (me.tojiWeapon || 'dagger') === 'spear'
         ? 'КОПЬЁ НЕБЕС'
         : 'КИНЖАЛ'
-      : meHero.offhandName;
+      : meHero.id === 'hakari'
+        ? (me.hakariStanceTimer || 0) > 0
+          ? me.hakariStance === 'pure'
+            ? 'ЧИСТЫЙ'
+            : me.hakariStance === 'mag'
+              ? 'МАГИЯ'
+              : 'ФИЗИКА'
+          : 'СЛУЧ. СТОЙКА'
+        : meHero.offhandName;
   const isMagmaSlot = meHero.offhandKind === 'magma_wall';
   const isVolleySlot = meHero.offhandKind === 'volley';
   const isTojiSwapSlot = meHero.offhandKind === 'toji_swap';
+  const isHakariStanceSlot = meHero.offhandKind === 'hakari_stance';
   const isJjkRmbCdSlot =
     meHero.offhandKind === 'gojo_red' ||
     meHero.offhandKind === 'maho_dash' ||
     meHero.offhandKind === 'sukuna_fuga' ||
-    meHero.offhandKind === 'itadori_blood';
-  const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot || isTojiSwapSlot;
+    meHero.offhandKind === 'itadori_blood' ||
+    meHero.offhandKind === 'mahito_domain' ||
+    meHero.offhandKind === 'kashimo_bolt';
+  const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot || isTojiSwapSlot || isHakariStanceSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
-  if (hasRmbCd && (me.rmbCooldown || 0) > 0) {
+  if (meHero.id === 'kashimo' && (me.kashimoExhaustTimer || 0) > 0) {
+    ui.slotShieldMeta.textContent = `ИСТОЩ ${me.kashimoExhaustTimer.toFixed(1)}с`;
+    ui.slotShield.classList.add('on-cd');
+    ui.slotShield.classList.remove('skill-special-ready', 'skill-ready');
+  } else if (hasRmbCd && (me.rmbCooldown || 0) > 0) {
     ui.slotShieldMeta.textContent = `${me.rmbCooldown.toFixed(1)}с`;
     ui.slotShield.classList.add('on-cd');
     ui.slotShield.classList.remove('skill-special-ready', 'skill-ready');
@@ -1435,6 +1588,12 @@ function syncHud() {
     ui.slotShield.classList.remove('on-cd');
     ui.slotShield.classList.toggle('skill-special-ready', !!me.tojiAwakened);
     ui.slotShield.classList.toggle('skill-ready', !me.tojiAwakened);
+  } else if (isHakariStanceSlot) {
+    ui.slotShieldMeta.textContent =
+      (me.hakariStanceTimer || 0) > 0 ? `${me.hakariStanceTimer.toFixed(1)}с` : 'ПКМ: СМЕНА';
+    ui.slotShield.classList.remove('on-cd');
+    ui.slotShield.classList.toggle('skill-special-ready', (me.hakariStanceTimer || 0) > 0);
+    ui.slotShield.classList.toggle('skill-ready', (me.hakariStanceTimer || 0) <= 0);
   } else {
     ui.slotShieldMeta.textContent = isVolleySlot || isJjkRmbCdSlot ? 'Готово' : meHero.offhandMeta;
     ui.slotShield.classList.remove('on-cd');
@@ -1454,12 +1613,27 @@ function syncHud() {
       ui.slotSkillMeta.textContent = 'НАЖМИ!';
       ui.slotSkill.classList.remove('on-cd', 'skill-ready');
       ui.slotSkill.classList.add('skill-swap');
+    } else if (meHero.id === 'hakari' && (me.hakariJackpotTimer || 0) > 0) {
+      ui.slotSkillMeta.textContent = `7-7-7 ${me.hakariJackpotTimer.toFixed(1)}с`;
+      ui.slotSkill.classList.remove('on-cd', 'skill-ready');
+      ui.slotSkill.classList.add('skill-swap');
+    } else if (meHero.id === 'kashimo' && (me.kashimoAmberTimer || 0) > 0) {
+      ui.slotSkillMeta.textContent = `ЯНТАРЬ ${me.kashimoAmberTimer.toFixed(1)}с`;
+      ui.slotSkill.classList.remove('on-cd', 'skill-ready');
+      ui.slotSkill.classList.add('skill-swap');
+    } else if (meHero.id === 'mahito' && (me.mahitoTrueFormTimer || 0) > 0) {
+      ui.slotSkillMeta.textContent = `ФОРМА ${me.mahitoTrueFormTimer.toFixed(1)}с`;
+      ui.slotSkill.classList.remove('on-cd', 'skill-ready');
+      ui.slotSkill.classList.add('skill-swap');
     } else if (skCd > 0) {
       ui.slotSkillMeta.textContent = `${skCd.toFixed(1)}с`;
       ui.slotSkill.classList.add('on-cd');
       ui.slotSkill.classList.remove('skill-ready', 'skill-swap');
     } else {
-      ui.slotSkillMeta.textContent = 'Готово';
+      ui.slotSkillMeta.textContent =
+        meHero.id === 'hakari' && (me.hakariPity || 0) > 0
+          ? `ШАНС ${Math.round((0.22 + me.hakariPity) * 100)}%`
+          : 'Готово';
       ui.slotSkill.classList.remove('on-cd', 'skill-swap');
       ui.slotSkill.classList.add('skill-ready');
     }
