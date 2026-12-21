@@ -1160,10 +1160,11 @@ function isFriendly(a, b) {
   const aSpirit = !!a.isGetoSpirit;
   const bSpirit = !!b.isGetoSpirit;
   if (aSpirit || bSpirit) {
-    const aOwnerId = aSpirit ? a.ownerId : a.isPlayer ? a.id : '';
-    const bOwnerId = bSpirit ? b.ownerId : b.isPlayer ? b.id : '';
+    const aOwnerId = aSpirit ? a.ownerId : a.isPlayer || a.isHeroDummy ? a.id : '';
+    const bOwnerId = bSpirit ? b.ownerId : b.isPlayer || b.isHeroDummy ? b.id : '';
     if (aOwnerId && bOwnerId) {
       if (aOwnerId === bOwnerId) return true;
+      if (aOwnerId === 'training_dummy' || bOwnerId === 'training_dummy') return false;
       if (gameMode === 'coop' || gameMode === 'solo' || gameMode === 'training') return true;
       return false;
     }

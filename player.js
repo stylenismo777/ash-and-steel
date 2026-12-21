@@ -517,7 +517,7 @@ function tryPlayerSkill(p, aimAngle) {
       id: `cl${clSeqId}`,
       ownerId: p.id,
       ownerName: p.name,
-      ownerIsPlayer: true,
+      ownerIsPlayer: !!p.isPlayer,
       team: p.team,
       x: cx,
       y: cy,

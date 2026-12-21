@@ -258,7 +258,7 @@ function tryItadoriDomain(p, aimAngle) {
     id: `dom${jjkDomSeqId}`,
     ownerId: p.id,
     ownerName: p.name,
-    ownerIsPlayer: true,
+    ownerIsPlayer: !!p.isPlayer,
     team: p.team,
     kind: 'itadori_domain',
     fullMap: true,

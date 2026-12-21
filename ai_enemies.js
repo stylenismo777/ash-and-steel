@@ -571,6 +571,9 @@ function updateEnemy(e, dt) {
   if (e.isTrainingDummy && typeof updatePassiveTrainingDummy === 'function' && updatePassiveTrainingDummy(e, dt)) {
     return;
   }
+  if (e.isTrainingDummy && typeof updateHeroDummySparring === 'function' && updateHeroDummySparring(e, dt)) {
+    return;
+  }
 
   // Пакет 4 JJK: ИИ проклятых духов Сугуру Гето (атакуют PvE-мобов/боссов и вражеских игроков в PvP)
   if (e.isGetoSpirit && typeof updateGetoSpiritAi === 'function') {

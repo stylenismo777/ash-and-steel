@@ -92,34 +92,45 @@ function createTrainingDummy(posX, posY) {
   const isCustomHero =
     heroId !== 'guard' && window.HeroCatalog && !!window.HeroCatalog.HERO_CLASSES[heroId];
   const arch = isCustomHero ? getTrainingDummyArchetypeForHero(heroId) : 'guard';
-  const e = createEnemy('training_dummy', x, y, arch, 1.0);
-  e.isTrainingDummy = true;
-  e.hp = TRAINING_DUMMY_HP;
-  e.maxHp = TRAINING_DUMMY_HP;
-  e.potions = 0;
-  e.armor = 0;
-  e.angle = PI * 0.5;
-  e.targetAngle = PI * 0.5;
 
+  let e;
   if (isCustomHero) {
-    const hero = window.HeroCatalog.getHero(heroId);
+    // Создаём полноценного героя на базе createPlayer, чтобы работали ВСЕ его умения, техники и Территории!
+    e = createPlayer('training_dummy', x, y, PI * 0.5, null, heroId);
+    e.isPlayer = false;
+    e.isTrainingDummy = true;
     e.isHeroDummy = true;
-    e.heroClass = hero.id;
-    e.weaponKind = hero.weaponKind || e.weaponKind;
-    e.offhandKind = hero.offhandKind || e.offhandKind;
-    e.attackDamage = Math.max(12, Math.round((hero.attackDamage || 22) * 0.85));
-    e.attackReach = Math.max(54, Math.min(96, hero.attackReach || e.attackReach));
-    e.moveSpeed = Math.round((hero.moveSpeed || 190) * 0.85);
-    e.armor = hero.armor || 0;
-    if (hero.id === 'toji') {
+    e.archetype = arch;
+    e.team = 'enemies';
+    e.hp = TRAINING_DUMMY_HP;
+    e.maxHp = TRAINING_DUMMY_HP;
+    e.potions = 0;
+    e.botInput = makeEmptyInput(PI * 0.5);
+    e.botStrafeDir = Math.random() < 0.5 ? -1 : 1;
+    e.botStrafeTimer = 1.4;
+    e.botAttackCd = 0.65;
+    e.botAltCd = 2.4;
+    e.botSkillCd = 4.2;
+    e.botExtraCd = 3.2;
+    e.botDodgeCd = 2.5;
+    e.botBlockTimer = 0;
+    if (heroId === 'toji') {
       e.tojiWeapon = 'spear';
       e.weaponKind = 'toji_spear';
     }
-    if (typeof YUTA_DEFAULT_TECH_BY_CLASS !== 'undefined' && YUTA_DEFAULT_TECH_BY_CLASS[hero.id]) {
-      e.jjkLastTech = YUTA_DEFAULT_TECH_BY_CLASS[hero.id];
+    if (typeof YUTA_DEFAULT_TECH_BY_CLASS !== 'undefined' && YUTA_DEFAULT_TECH_BY_CLASS[heroId]) {
+      e.jjkLastTech = YUTA_DEFAULT_TECH_BY_CLASS[heroId];
     }
   } else {
+    e = createEnemy('training_dummy', x, y, 'guard', 1.0);
+    e.isTrainingDummy = true;
     e.isHeroDummy = false;
+    e.hp = TRAINING_DUMMY_HP;
+    e.maxHp = TRAINING_DUMMY_HP;
+    e.potions = 0;
+    e.armor = 0;
+    e.angle = PI * 0.5;
+    e.targetAngle = PI * 0.5;
   }
 
   e.name = getTrainingDummyDisplayName(heroId, trainingState.dummyMode);
@@ -444,6 +455,125 @@ function updatePassiveTrainingDummy(e, dt) {
   e.x += e.vx * dt;
   e.y += e.vy * dt;
   resolveCircleRects(e);
+  return true;
+}
+
+// Спарринг-ИИ для манекена в образе любого из 17 героев: использует настоящие атаки, ПКМ, E (Территории) и Q!
+function updateHeroDummySparring(e, dt) {
+  if (!isTrainingMode() || !e || !e.isTrainingDummy || !e.isHeroDummy) return false;
+  if (trainingState.dummyMode !== 'sparring') return false;
+
+  if (e.hp <= 0) {
+    handleTrainingEntityDeath(e);
+  }
+
+  const target = getMyPlayer();
+  if (!e.botInput) e.botInput = makeEmptyInput(e.angle || PI * 0.5);
+  const inp = e.botInput;
+  inp.ix = 0;
+  inp.iy = 0;
+  inp.atkHold = false;
+  inp.block = false;
+
+  if (!target || target.state === 'dead') {
+    updatePlayer(e, inp, dt);
+    return true;
+  }
+
+  const hero = window.HeroCatalog.getHero(e.heroClass);
+  const dx = target.x - e.x;
+  const dy = target.y - e.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const aim = Math.atan2(dy, dx);
+  inp.aim = aim;
+  inp.aimDist = d;
+
+  const isRangedCls =
+    e.heroClass === 'gojo' ||
+    e.heroClass === 'sukuna' ||
+    e.heroClass === 'mage' ||
+    e.heroClass === 'archer' ||
+    e.heroClass === 'geto';
+  const prefMin = isRangedCls ? 185 : Math.max(44, (hero.attackReach || 64) * 0.65);
+  const prefMax = isRangedCls ? 310 : Math.max(58, (hero.attackReach || 64) * 0.96);
+
+  e.botStrafeTimer = (e.botStrafeTimer || 0) - dt;
+  if (e.botStrafeTimer <= 0) {
+    e.botStrafeTimer = 1.1 + Math.random() * 1.3;
+    e.botStrafeDir = Math.random() < 0.5 ? -1 : 1;
+  }
+
+  // Движение + стрейф на комфортной дистанции класса
+  let moveX = 0;
+  let moveY = 0;
+  const dirX = dx / d;
+  const dirY = dy / d;
+  const strafeX = -dirY * (e.botStrafeDir || 1);
+  const strafeY = dirX * (e.botStrafeDir || 1);
+  if (d > prefMax) {
+    moveX = dirX * 0.85 + strafeX * 0.35;
+    moveY = dirY * 0.85 + strafeY * 0.35;
+  } else if (d < prefMin) {
+    moveX = -dirX * 0.78 + strafeX * 0.55;
+    moveY = -dirY * 0.78 + strafeY * 0.55;
+  } else {
+    moveX = strafeX * 0.8;
+    moveY = strafeY * 0.8;
+  }
+  const mLen = Math.hypot(moveX, moveY) || 1;
+  inp.ix = moveX / mLen;
+  inp.iy = moveY / mLen;
+
+  e.botAttackCd = Math.max(0, (e.botAttackCd || 0) - dt);
+  e.botAltCd = Math.max(0, (e.botAltCd || 0) - dt);
+  e.botSkillCd = Math.max(0, (e.botSkillCd || 0) - dt);
+  e.botExtraCd = Math.max(0, (e.botExtraCd || 0) - dt);
+  e.botDodgeCd = Math.max(0, (e.botDodgeCd || 0) - dt);
+  e.botBlockTimer = Math.max(0, (e.botBlockTimer || 0) - dt);
+
+  const canBlockCls =
+    hero.offhandKind === 'shield' ||
+    hero.offhandKind === 'parry_blade' ||
+    hero.offhandKind === 'counter_block' ||
+    hero.offhandKind === 'guard_only';
+
+  // Реакция на атаку игрока: блок или перекат
+  if ((target.state === 'windup' || target.state === 'active') && d < 125) {
+    if (canBlockCls && e.botBlockTimer <= 0 && Math.random() < 0.35) {
+      e.botBlockTimer = 0.45;
+    } else if (e.botDodgeCd <= 0 && e.stamina >= (hero.dodgeCost || 24) && Math.random() < 0.25) {
+      e.botDodgeCd = 2.8 + Math.random() * 1.4;
+      inp.dodgeSeq = (inp.dodgeSeq || 0) + 1;
+    }
+  }
+  if (e.botBlockTimer > 0 && canBlockCls) {
+    inp.block = true;
+  }
+
+  // E — Умение / Расширение территории (раз в несколько секунд, когда нет КД)
+  if (e.botSkillCd <= 0 && (e.skillCooldown || 0) <= 0 && d < (isRangedCls ? 460 : 280)) {
+    e.botSkillCd = 4.5 + Math.random() * 2.5;
+    inp.skillSeq = (inp.skillSeq || 0) + 1;
+  }
+  // ПКМ — Фирменная техника (Красный, Фуга, Кровавые копья, Молния, Призыв духа, Удар Рики, Смена оружия/стойки и т.д.)
+  else if (!canBlockCls && e.botAltCd <= 0 && (e.rmbCooldown || 0) <= 0 && d < (isRangedCls ? 460 : 260)) {
+    e.botAltCd = e.heroClass === 'toji' || e.heroClass === 'hakari' ? 4.2 + Math.random() * 2.5 : 2.6 + Math.random() * 1.6;
+    inp.altSeq = (inp.altSeq || 0) + 1;
+  }
+  // Q — Доп. умение (Юта кастует украденную технику, Гето меняет духа)
+  else if ((e.heroClass === 'yuta' || e.heroClass === 'geto') && e.botExtraCd <= 0) {
+    e.botExtraCd = e.heroClass === 'geto' ? 4.0 + Math.random() * 2.0 : 3.2 + Math.random() * 1.8;
+    inp.extraSkillSeq = (inp.extraSkillSeq || 0) + 1;
+  }
+  // ЛКМ — Основная атака (Синий Годжо, Разрез Сукуны, выстрелы, ближний бой)
+  else if (e.botAttackCd <= 0 && (isRangedCls ? d < 460 : d <= prefMax + 32)) {
+    e.botAttackCd = isRangedCls ? 0.72 + Math.random() * 0.4 : 0.45 + Math.random() * 0.28;
+    inp.atkSeq = (inp.atkSeq || 0) + 1;
+  }
+
+  e.aiLabel = 'СПАРРИНГ';
+  e.aiLabelTone = 'warn';
+  updatePlayer(e, inp, dt);
   return true;
 }
 
