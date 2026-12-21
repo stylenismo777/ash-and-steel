@@ -23,7 +23,9 @@
       samurai: { bg: 'rgba(30, 107, 123, 0.32)', glow: 'rgba(72, 218, 224, 0.52)', spark: '88, 228, 232' },
       gojo: { bg: 'rgba(26, 78, 138, 0.34)', glow: 'rgba(90, 200, 255, 0.58)', spark: '122, 230, 255' },
       sukuna: { bg: 'rgba(138, 16, 36, 0.34)', glow: 'rgba(255, 42, 74, 0.58)', spark: '255, 74, 98' },
-      mahoraga: { bg: 'rgba(128, 98, 28, 0.32)', glow: 'rgba(238, 192, 68, 0.56)', spark: '255, 224, 118' }
+      mahoraga: { bg: 'rgba(128, 98, 28, 0.32)', glow: 'rgba(238, 192, 68, 0.56)', spark: '255, 224, 118' },
+      itadori: { bg: 'rgba(136, 26, 48, 0.34)', glow: 'rgba(255, 86, 112, 0.56)', spark: '255, 134, 152' },
+      toji: { bg: 'rgba(66, 36, 98, 0.34)', glow: 'rgba(134, 212, 255, 0.54)', spark: '164, 146, 255' }
     };
     const aura = auraMap[hero.id] || auraMap.knight;
 
@@ -65,17 +67,21 @@
     const scale =
       hero.id === 'mahoraga'
         ? 1.1
-        : hero.id === 'sukuna'
-          ? 1.03
-          : hero.id === 'gojo'
-            ? 1.02
-            : isBerserkerHero
-              ? 1.09
-              : isAssassinHero
-                ? 0.94
-                : isArcherHero
-                  ? 0.97
-                  : 1.0;
+        : hero.id === 'toji'
+          ? 1.04
+          : hero.id === 'sukuna'
+            ? 1.03
+            : hero.id === 'gojo'
+              ? 1.02
+              : hero.id === 'itadori'
+                ? 1.01
+                : isBerserkerHero
+                  ? 1.09
+                  : isAssassinHero
+                    ? 0.94
+                    : isArcherHero
+                      ? 0.97
+                      : 1.0;
     const breath = isAssassinHero
       ? Math.sin(time * 3.1) * 3.0
       : isMageHero
@@ -215,8 +221,14 @@
       ctx.fill();
     }
 
-    // 360°-модели 3 секретных героев «Магической битвы» (Годжо, Сукуна, Махорага)
-    if (hero.id === 'gojo' || hero.id === 'sukuna' || hero.id === 'mahoraga') {
+    // 360°-модели секретных героев «Магической битвы» (Годжо, Сукуна, Махорага, Итадори, Тодзи)
+    if (
+      hero.id === 'gojo' ||
+      hero.id === 'sukuna' ||
+      hero.id === 'mahoraga' ||
+      hero.id === 'itadori' ||
+      hero.id === 'toji'
+    ) {
       drawJjkHeroFullBody(ctx, hero.id, cx, baseY, scale, yaw, sinY, cosY, time, proj);
       return;
     }
@@ -5315,6 +5327,694 @@
       drawMahoHead();
       drawMahoArm(armLZ <= armRZ); // ближняя рука
       if (wheelZ >= 0) drawMahoWheel();
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ ЮДЗИ ИТАДОРИ (itadori, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'itadori') {
+      const iBreath = Math.sin(time * 2.5) * 2.2;
+      const iSway = Math.sin(time * 1.6) * 1.7;
+      const iHipY = -66 + iBreath * 0.25;
+      const iWaistY = -80 + iBreath * 0.45;
+      const iChestY = -124 + iBreath * 0.9;
+      const iHeadY = -160 + iBreath * 1.05;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      // 1. Ноги в тёмно-синих брюках техникума + яркие красные кроссовки
+      const drawItadoriLeg = (side) => {
+        const hip = proj(side * 10.5 + iSway * 0.1, iHipY - 7, 0);
+        const knee = proj(side * 12.0 + iSway * 0.05, -34, 4);
+        const ankle = proj(side * 12.8, -7, 4.5);
+        const foot = proj(side * 13.0, -3.5, 5.5);
+        const toe = proj(side * 13.5, -2.5, 16.5);
+
+        drawSeg(hip, knee, 14.0, '#162038', 3.4);
+        drawSeg(knee, ankle, 12.2, '#121a2e', 3.2);
+
+        // Красные кроссовки с белой подошвой
+        drawSeg(foot, toe, 9.8, '#c91f34', 2.8);
+        ctx.save();
+        ctx.strokeStyle = '#f2edf0';
+        ctx.lineWidth = 2.4 * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(foot.x - 2 * scale, foot.y + 3.2 * scale);
+        ctx.lineTo(toe.x, toe.y + 3.0 * scale);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 2. Красная складка капюшона на спине (честно проецируется в 360°)
+      const drawItadoriHoodBack = () => {
+        const hTop = proj(iSway * 0.3, iChestY - 12, -8);
+        const hMid = proj(iSway * 0.28, iChestY + 10, -17);
+        const hBot = proj(iSway * 0.24, iChestY + 24, -15);
+        const hw = halfW(16.5, 10.5);
+
+        ctx.save();
+        const hg = ctx.createLinearGradient(hTop.x - hw, hTop.y, hTop.x + hw, hBot.y);
+        hg.addColorStop(0, '#e63246');
+        hg.addColorStop(0.55, '#b81a2c');
+        hg.addColorStop(1, '#750e1c');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.0;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hTop.x - hw * 0.72, hTop.y);
+        ctx.lineTo(hTop.x + hw * 0.72, hTop.y);
+        ctx.quadraticCurveTo(hMid.x + hw * 1.08, hMid.y, hBot.x + hw * 0.55, hBot.y);
+        ctx.quadraticCurveTo(hBot.x, hBot.y + 6 * scale, hBot.x - hw * 0.55, hBot.y);
+        ctx.quadraticCurveTo(hMid.x - hw * 1.08, hMid.y, hTop.x - hw * 0.72, hTop.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Складки на ткани капюшона
+        ctx.strokeStyle = 'rgba(46, 6, 12, 0.5)';
+        ctx.lineWidth = 1.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hTop.x - hw * 0.35, hTop.y + 4 * scale);
+        ctx.quadraticCurveTo(hMid.x - hw * 0.22, hMid.y, hBot.x - hw * 0.12, hBot.y - 2 * scale);
+        ctx.moveTo(hTop.x + hw * 0.35, hTop.y + 4 * scale);
+        ctx.quadraticCurveTo(hMid.x + hw * 0.22, hMid.y, hBot.x + hw * 0.12, hBot.y - 2 * scale);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 3. Монолитный торс в тёмно-синей куртке техникума + красный воротник капюшона
+      const drawItadoriTorso = () => {
+        ctx.save();
+        const cNeck = proj(iSway * 0.34, iHeadY + 12, 0);
+        const cChest = proj(iSway * 0.28, iChestY + 4, 0);
+        const cWaist = proj(iSway * 0.20, iWaistY, 0);
+        const cHip = proj(iSway * 0.14, iHipY + 8, 0);
+
+        const wNeck = halfW(11.5, 10.0);
+        const wChest = halfW(21.5, 13.5);
+        const wWaist = halfW(16.8, 11.5);
+        const wHip = halfW(18.8, 12.5);
+
+        const jg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cHip.y);
+        jg.addColorStop(0, '#26375e');
+        jg.addColorStop(0.55, '#162038');
+        jg.addColorStop(1, '#0b101e');
+        ctx.fillStyle = jg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Центральная планка и золотые пуговицы куртки техникума спереди
+        if (cosY > -0.15) {
+          const seamTop = proj(iSway * 0.26, iChestY + 2, 12);
+          const seamBot = proj(iSway * 0.16, iHipY + 6, 11);
+          ctx.strokeStyle = 'rgba(130, 168, 224, 0.36)';
+          ctx.lineWidth = 1.4 * scale;
+          ctx.beginPath();
+          ctx.moveTo(seamTop.x, seamTop.y);
+          ctx.lineTo(seamBot.x, seamBot.y);
+          ctx.stroke();
+
+          for (const py of [iChestY + 10, iChestY + 24, iChestY + 38]) {
+            const btn = proj(3.2 * cosY + iSway * 0.24, py, 12.2);
+            ctx.fillStyle = '#e2be6e';
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(btn.x, btn.y, 2.0 * scale, 0, _TAU);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // Объёмный красный воротник-капюшон вокруг шеи
+        const collarG = ctx.createLinearGradient(cNeck.x - wNeck * 1.2, cNeck.y - 4 * scale, cNeck.x + wNeck * 1.2, cNeck.y + 12 * scale);
+        collarG.addColorStop(0, '#eb364a');
+        collarG.addColorStop(0.55, '#c41d30');
+        collarG.addColorStop(1, '#7a0f1d');
+        ctx.fillStyle = collarG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.ellipse(cNeck.x, cNeck.y + 4 * scale, halfW(15.5, 12.5), 8.2 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Шнурки красного капюшона спереди
+        if (cosY > -0.1) {
+          const sL = proj(-4.2 + iSway * 0.28, iChestY - 4, 12.5);
+          const sR = proj(4.2 + iSway * 0.28, iChestY - 4, 12.5);
+          ctx.strokeStyle = '#f5e4e6';
+          ctx.lineWidth = 1.5 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sL.x, sL.y);
+          ctx.lineTo(sL.x - 1.5 * scale, sL.y + 12 * scale);
+          ctx.moveTo(sR.x, sR.y);
+          ctx.lineTo(sR.x + 1.5 * scale, sR.y + 12 * scale);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      // 4. Руки в боевой стойке + лазурная аура проклятой энергии на кулаках!
+      const drawItadoriArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.8 + (isRight ? 0 : _PI)) * 2.6;
+        const sh = proj(side * 20.5 + iSway * 0.28, iChestY + 5, 0);
+        const elb = proj(side * 25.5 + iSway * 0.22, iChestY + 29 + bob * 0.5, 8);
+        const hand = proj(
+          side * (isRight ? 19.5 : 22.5) + iSway * 0.2,
+          iChestY + (isRight ? 16 : 24) + bob,
+          isRight ? 26 : 20
+        );
+
+        drawSeg(sh, elb, 10.2, '#182440', 3.0);
+        drawSeg(elb, hand, 9.2, '#151f36', 2.8);
+
+        // Красная кромка манжеты
+        const wrist = { x: elb.x + (hand.x - elb.x) * 0.82, y: elb.y + (hand.y - elb.y) * 0.82 };
+        ctx.save();
+        ctx.fillStyle = '#c91f34';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(wrist.x, wrist.y, 4.9 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Лазурный ореол проклятой энергии вокруг кулака
+        const pulse = 0.88 + 0.12 * Math.sin(time * 7.5 + side * 1.6);
+        drawGlow(
+          hand.x,
+          hand.y,
+          21 * scale * pulse,
+          'rgba(185, 250, 255, 0.88)',
+          'rgba(52, 206, 255, 0.48)',
+          'rgba(20, 92, 210, 0)'
+        );
+
+        // Сжатый кулак
+        ctx.fillStyle = '#f4dacb';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 5.6 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Вращающиеся лазурные дуги проклятой энергии
+        ctx.translate(hand.x, hand.y);
+        ctx.rotate(time * 4.8 * side);
+        ctx.strokeStyle = 'rgba(138, 240, 255, 0.86)';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.6 * scale, 0, 2.0);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(42, 178, 255, 0.72)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.2 * scale, _PI, _PI + 1.8);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 5. Голова с подбритым тёмным затылком и колючими розовыми волосами
+      const drawItadoriHead = () => {
+        const hc = proj(iSway * 0.34, iHeadY, 1.5);
+        const hr = 14.2 * scale;
+        ctx.save();
+
+        // Лицо/голова
+        ctx.fillStyle = '#f5dfd1';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Тёмный подбритый затылок (виден со спины и сбоку!)
+        if (cosY < 0.35) {
+          ctx.fillStyle = '#19141d';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(hc.x, hc.y + hr * 0.08, hr * 0.98, 0.15, _PI - 0.15);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Глаза и маленькие отметины под глазами (спереди)
+        if (cosY > -0.05) {
+          const fx = proj(iSway * 0.34, iHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.6 * es * scale;
+            const ey = hc.y - 0.8 * scale;
+            ctx.fillStyle = '#241816';
+            ctx.fillRect(ex - 1.7 * scale, ey - 1.1 * scale, 3.4 * scale, 2.2 * scale);
+            ctx.fillStyle = '#d49a6a';
+            ctx.fillRect(ex - 0.9 * scale, ey - 0.5 * scale, 1.8 * scale, 1.1 * scale);
+            // Фирменные короткие штрихи под глазами Юдзи
+            ctx.strokeStyle = '#382224';
+            ctx.lineWidth = 1.1 * scale;
+            ctx.beginPath();
+            ctx.moveTo(ex - 1.6 * scale, ey + 3.2 * scale);
+            ctx.lineTo(ex + 1.6 * scale, ey + 3.2 * scale);
+            ctx.stroke();
+          }
+        }
+
+        // Колючие розово-коралловые волосы Юдзи на 360°
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.75, 2, hc.x, hc.y - hr * 0.25, hr * 1.65);
+        hg.addColorStop(0, '#ffafb8');
+        hg.addColorStop(0.55, '#eb7488');
+        hg.addColorStop(1, '#a63b50');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.04, hc.y - hr * 0.12);
+        ctx.lineTo(hc.x - hr * 1.38, hc.y - hr * 0.78);
+        ctx.lineTo(hc.x - hr * 0.76, hc.y - hr * 0.88);
+        ctx.lineTo(hc.x - hr * 0.84, hc.y - hr * 1.54);
+        ctx.lineTo(hc.x - hr * 0.24, hc.y - hr * 1.16);
+        ctx.lineTo(hc.x + hr * 0.08, hc.y - hr * 1.68);
+        ctx.lineTo(hc.x + hr * 0.42, hc.y - hr * 1.16);
+        ctx.lineTo(hc.x + hr * 0.94, hc.y - hr * 1.48);
+        ctx.lineTo(hc.x + hr * 0.80, hc.y - hr * 0.82);
+        ctx.lineTo(hc.x + hr * 1.36, hc.y - hr * 0.72);
+        ctx.lineTo(hc.x + hr * 1.04, hc.y - hr * 0.12);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.56, hc.x - hr * 1.04, hc.y - hr * 0.12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const hoodZ = proj(0, iChestY + 12, -16).z;
+      const legLZ = proj(-10.5, iHipY, 0).z;
+      const legRZ = proj(10.5, iHipY, 0).z;
+      const armLZ = proj(-22, iChestY + 22, 16).z;
+      const armRZ = proj(22, iChestY + 20, 20).z;
+
+      if (hoodZ < 0) drawItadoriHoodBack();
+      drawItadoriArm(armLZ > armRZ);
+      drawItadoriLeg(legLZ < legRZ ? -1 : 1);
+      drawItadoriLeg(legLZ < legRZ ? 1 : -1);
+      drawItadoriTorso();
+      drawItadoriHead();
+      drawItadoriArm(armLZ <= armRZ);
+      if (hoodZ >= 0) drawItadoriHoodBack();
+      return;
+    }
+
+    // =========================================================================
+    // МОНОЛИТНАЯ 360°-МОДЕЛЬ ТОДЗИ ФУСИГУРО (toji, 0 shadowBlur, без разрывов)
+    // =========================================================================
+    if (heroId === 'toji') {
+      const tBreath = Math.sin(time * 2.1) * 2.0;
+      const tSway = Math.sin(time * 1.35) * 1.5;
+      const tHipY = -67 + tBreath * 0.22;
+      const tWaistY = -82 + tBreath * 0.42;
+      const tChestY = -126 + tBreath * 0.85;
+      const tHeadY = -161 + tBreath * 1.0;
+      const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+      // 1. Светлые свободные шаровары + чёрные боевые таби
+      const drawTojiLeg = (side) => {
+        const hip = proj(side * 11.2 + tSway * 0.1, tHipY - 7, 0);
+        const knee = proj(side * 13.5 + tSway * 0.05, -35, 3.5);
+        const ankle = proj(side * 13.8, -8, 4.5);
+        const foot = proj(side * 13.8, -3.5, 5.5);
+        const toe = proj(side * 14.2, -2.5, 16.5);
+
+        drawSeg(hip, knee, 16.8, '#dcd4c6', 3.4);
+        drawSeg(knee, ankle, 13.4, '#cfc6b6', 3.2);
+        // Чёрные таби-обмотки на щиколотках и ступнях
+        const cuff = proj(side * 13.8, -14, 4.4);
+        drawSeg(cuff, ankle, 10.6, '#14161e', 2.6);
+        drawSeg(foot, toe, 9.2, '#101218', 2.8);
+      };
+
+      // 2. Проклятый Червь-инвентарь (разделён на заднюю и переднюю дугу для честной 360°-глубины)
+      const drawWormSegment = (p, r, isHead) => {
+        ctx.save();
+        const wg = ctx.createRadialGradient(p.x - 1.5 * scale, p.y - 1.5 * scale, 1, p.x, p.y, r * scale);
+        wg.addColorStop(0, '#c49ee2');
+        wg.addColorStop(0.58, '#835ca6');
+        wg.addColorStop(1, '#462a61');
+        ctx.fillStyle = wg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        if (isHead && cosY > -0.35) {
+          const exOff = 2.8 * scale * Math.max(0.35, Math.abs(cosY));
+          for (const sgn of [-1, 1]) {
+            ctx.fillStyle = '#f5effa';
+            ctx.beginPath();
+            ctx.arc(p.x + sgn * exOff, p.y - 1.2 * scale, 1.55 * scale, 0, _TAU);
+            ctx.fill();
+            ctx.fillStyle = '#0d0912';
+            ctx.beginPath();
+            ctx.arc(p.x + sgn * exOff, p.y - 1.2 * scale, 0.72 * scale, 0, _TAU);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      };
+
+      const wormPts = [
+        { x: 16, y: tHipY + 2, z: -11, r: 5.4 },
+        { x: 11, y: tWaistY + 4, z: -14, r: 6.2 },
+        { x: 2, y: tWaistY - 8, z: -15, r: 6.8 },
+        { x: -8, y: tChestY + 18, z: -14, r: 7.2 },
+        { x: -16, y: tChestY + 6, z: -10, r: 7.4 },
+        { x: -20, y: tChestY - 4, z: -1, r: 7.6 },
+        { x: -17, y: tChestY - 6, z: 10, r: 7.8 },
+        { x: -9, y: tChestY + 4, z: 14, r: 7.4 },
+        { x: 2, y: tChestY + 18, z: 14, r: 6.8 },
+        { x: 11, y: tWaistY - 2, z: 12, r: 6.0 },
+        { x: -16, y: tChestY - 12, z: 12, r: 7.5, head: true }
+      ];
+      const wormProj = wormPts.map((pt, idx) => {
+        const wig = Math.sin(time * 3.4 + idx * 0.7) * 1.1;
+        const p = proj(pt.x + tSway * 0.22, pt.y + wig, pt.z);
+        return { p, r: pt.r, head: !!pt.head, z: p.z };
+      });
+
+      const drawWormHalf = (front) => {
+        const list = wormProj.filter((w) => (front ? w.z >= 0 : w.z < 0));
+        list.sort((a, b) => a.z - b.z);
+        for (const w of list) drawWormSegment(w.p, w.r, w.head);
+      };
+
+      // 3. Монолитный атлетичный торс в облегающей чёрной футболке + чёрный пояс шаровар
+      const drawTojiTorso = () => {
+        ctx.save();
+        const cNeck = proj(tSway * 0.3, tHeadY + 12, 0);
+        const cChest = proj(tSway * 0.26, tChestY + 5, 0);
+        const cWaist = proj(tSway * 0.18, tWaistY, 0);
+        const cHip = proj(tSway * 0.14, tHipY + 8, 0);
+
+        const wNeck = halfW(9.5, 8.8);
+        const wChest = halfW(24.5, 14.5);
+        const wWaist = halfW(16.2, 11.2);
+        const wHip = halfW(20.5, 13.5);
+
+        // Шея
+        ctx.fillStyle = '#e8c4b0';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.ellipse(cNeck.x, cNeck.y - 2 * scale, wNeck * 0.85, 7 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Облегающая чёрная футболка (V-силуэт)
+        const sg = ctx.createLinearGradient(cChest.x - wChest, cNeck.y, cChest.x + wChest, cWaist.y);
+        sg.addColorStop(0, '#2a2f3b');
+        sg.addColorStop(0.55, '#151820');
+        sg.addColorStop(1, '#090b0f');
+        ctx.fillStyle = sg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cNeck.x - wNeck, cNeck.y + 2 * scale);
+        ctx.lineTo(cNeck.x + wNeck, cNeck.y + 2 * scale);
+        ctx.lineTo(cChest.x + wChest, cChest.y);
+        ctx.lineTo(cWaist.x + wWaist, cWaist.y + 6 * scale);
+        ctx.lineTo(cWaist.x - wWaist, cWaist.y + 6 * scale);
+        ctx.lineTo(cChest.x - wChest, cChest.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Рельеф грудных мышц на облегающей футболке спереди
+        if (cosY > -0.15) {
+          const pL = proj(-9 + tSway * 0.24, tChestY + 14, 13);
+          const pM = proj(tSway * 0.24, tChestY + 16, 14);
+          const pR = proj(9 + tSway * 0.24, tChestY + 14, 13);
+          ctx.strokeStyle = 'rgba(130, 148, 178, 0.28)';
+          ctx.lineWidth = 1.5 * scale;
+          ctx.beginPath();
+          ctx.moveTo(pL.x, pL.y);
+          ctx.quadraticCurveTo(pM.x, pM.y + 3.5 * scale, pR.x, pR.y);
+          ctx.stroke();
+        }
+
+        // Верхняя часть светлых шаровар и чёрный пояс (перекрывают стык таза на 100%)
+        ctx.fillStyle = '#dcd4c6';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(cWaist.x - wWaist * 1.04, cWaist.y + 4 * scale);
+        ctx.lineTo(cWaist.x + wWaist * 1.04, cWaist.y + 4 * scale);
+        ctx.lineTo(cHip.x + wHip, cHip.y);
+        ctx.lineTo(cHip.x - wHip, cHip.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#11131a';
+        ctx.beginPath();
+        ctx.roundRect(cWaist.x - wWaist * 1.06, cWaist.y + 1 * scale, wWaist * 2.12, 6.8 * scale, 2.5 * scale);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 4. Мускулистые руки + Проклятое копьё небес в правой руке!
+      const drawTojiArm = (isRight) => {
+        const side = isRight ? 1 : -1;
+        const bob = Math.sin(time * 2.3 + (isRight ? 0 : _PI)) * 2.4;
+        const sh = proj(side * 23.5 + tSway * 0.26, tChestY + 6, 0);
+        const sleeveEnd = proj(side * 26.5 + tSway * 0.24, tChestY + 18 + bob * 0.3, 3);
+        const elb = proj(side * 28.0 + tSway * 0.22, tChestY + 32 + bob * 0.5, 7);
+        const hand = proj(
+          side * (isRight ? 26.0 : 25.0) + tSway * 0.18,
+          tChestY + (isRight ? 44 : 48) + bob,
+          isRight ? 22 : 12
+        );
+
+        drawSeg(sh, sleeveEnd, 11.4, '#171a22', 3.0);
+        drawSeg(sleeveEnd, elb, 9.6, '#e8c4b0', 2.8);
+        drawSeg(elb, hand, 8.2, '#e2bca6', 2.6);
+
+        ctx.save();
+        ctx.fillStyle = '#f0d0be';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 4.9 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        if (isRight) {
+          // ПРОКЛЯТОЕ КОПЬЁ НЕБЕС (Inverted Spear of Heaven) в правой руке
+          const tip = proj(32 + tSway * 0.18, tChestY + 14 + bob, 56);
+          const ang = Math.atan2(tip.y - hand.y, tip.x - hand.x);
+          const bLen = Math.max(44 * scale, Math.hypot(tip.x - hand.x, tip.y - hand.y));
+
+          ctx.translate(hand.x, hand.y);
+          ctx.rotate(ang);
+
+          drawGlow(
+            bLen * 0.52,
+            0,
+            26 * scale,
+            'rgba(220, 250, 255, 0.52)',
+            'rgba(92, 214, 255, 0.26)',
+            'rgba(30, 110, 210, 0)'
+          );
+
+          // Кольцо-навершие + обмотанная белая рукоять
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.arc(-15 * scale, 0, 3.6 * scale, 0, _TAU);
+          ctx.stroke();
+          ctx.strokeStyle = '#a4b2c4';
+          ctx.lineWidth = 1.6 * scale;
+          ctx.beginPath();
+          ctx.arc(-15 * scale, 0, 3.6 * scale, 0, _TAU);
+          ctx.stroke();
+
+          ctx.fillStyle = '#e8ecf2';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(-12 * scale, -3.0 * scale, 15 * scale, 6.0 * scale, 1.8 * scale);
+          ctx.fill();
+          ctx.stroke();
+
+          // Гарда с отверстием
+          ctx.fillStyle = '#aebcd0';
+          ctx.beginPath();
+          ctx.moveTo(2 * scale, -4.2 * scale);
+          ctx.lineTo(8 * scale, -7.8 * scale);
+          ctx.lineTo(14 * scale, -6.0 * scale);
+          ctx.lineTo(14 * scale, 6.0 * scale);
+          ctx.lineTo(8 * scale, 7.8 * scale);
+          ctx.lineTo(2 * scale, 4.2 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Культовый зубчатый клинок
+          const bg = ctx.createLinearGradient(10 * scale, -8 * scale, bLen, 8 * scale);
+          bg.addColorStop(0, '#90a8c0');
+          bg.addColorStop(0.45, '#e8f7ff');
+          bg.addColorStop(0.8, '#b0e4ff');
+          bg.addColorStop(1, '#ffffff');
+          ctx.fillStyle = bg;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(12 * scale, -5.5 * scale);
+          ctx.lineTo(21 * scale, -8.8 * scale);
+          ctx.lineTo(19.5 * scale, -4.8 * scale);
+          ctx.lineTo(bLen * 0.72, -6.2 * scale);
+          ctx.lineTo(bLen, 0);
+          ctx.lineTo(bLen * 0.74, 5.2 * scale);
+          ctx.lineTo(23 * scale, 7.4 * scale);
+          ctx.lineTo(24.5 * scale, 4.0 * scale);
+          ctx.lineTo(12 * scale, 5.5 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Круглое сквозное отверстие у гарды
+          ctx.fillStyle = '#0d0a0c';
+          ctx.strokeStyle = '#9be8ff';
+          ctx.lineWidth = 1.1 * scale;
+          ctx.beginPath();
+          ctx.arc(9.2 * scale, 0, 2.5 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+
+          // Серебристо-голубой блик обнуления техник
+          ctx.strokeStyle = '#dbf9ff';
+          ctx.lineWidth = 2.0 * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(15 * scale, 0);
+          ctx.lineTo(bLen * 0.88, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      // 5. Голова Тодзи с растрёпанными чёрными волосами и шрамом у губ
+      const drawTojiHead = () => {
+        const hc = proj(tSway * 0.3, tHeadY, 1.5);
+        const hr = 14.0 * scale;
+        ctx.save();
+
+        ctx.fillStyle = '#f0d2c0';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, hr, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Глаза и фирменный шрам в уголке губ спереди
+        if (cosY > -0.05) {
+          const fx = proj(tSway * 0.3, tHeadY, 14).x;
+          const es = Math.max(0.25, cosY);
+          for (const sgn of [-1, 1]) {
+            const ex = fx + sgn * 4.6 * es * scale;
+            const ey = hc.y - 1.0 * scale;
+            ctx.fillStyle = '#181a22';
+            ctx.fillRect(ex - 1.8 * scale, ey - 0.9 * scale, 3.6 * scale, 1.8 * scale);
+            ctx.fillStyle = '#4e7c68';
+            ctx.fillRect(ex - 0.8 * scale, ey - 0.5 * scale, 1.6 * scale, 1.0 * scale);
+          }
+          // Маленький шрам у правого уголка губ
+          ctx.strokeStyle = '#7a4846';
+          ctx.lineWidth = 1.2 * scale;
+          ctx.beginPath();
+          ctx.moveTo(fx + 3.2 * es * scale, hc.y + 4.8 * scale);
+          ctx.lineTo(fx + 4.6 * es * scale, hc.y + 6.4 * scale);
+          ctx.stroke();
+        }
+
+        // Растрёпанные угольно-чёрные волосы Тодзи на 360°
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.65, 2, hc.x, hc.y - hr * 0.2, hr * 1.55);
+        hg.addColorStop(0, '#323848');
+        hg.addColorStop(0.55, '#141720');
+        hg.addColorStop(1, '#08090d');
+        ctx.fillStyle = hg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 1.08, hc.y + hr * 0.08);
+        ctx.lineTo(hc.x - hr * 1.32, hc.y - hr * 0.55);
+        ctx.lineTo(hc.x - hr * 0.92, hc.y - hr * 0.78);
+        ctx.lineTo(hc.x - hr * 0.96, hc.y - hr * 1.38);
+        ctx.lineTo(hc.x - hr * 0.34, hc.y - hr * 1.12);
+        ctx.lineTo(hc.x + hr * 0.05, hc.y - hr * 1.48);
+        ctx.lineTo(hc.x + hr * 0.44, hc.y - hr * 1.10);
+        ctx.lineTo(hc.x + hr * 0.98, hc.y - hr * 1.34);
+        ctx.lineTo(hc.x + hr * 0.88, hc.y - hr * 0.76);
+        ctx.lineTo(hc.x + hr * 1.30, hc.y - hr * 0.48);
+        ctx.lineTo(hc.x + hr * 1.06, hc.y + hr * 0.08);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.52, hc.x - hr * 1.08, hc.y + hr * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Растрёпанные пряди чёлки спереди
+        if (cosY > 0.1) {
+          const fx = proj(tSway * 0.3, tHeadY - 4, 13.5).x;
+          ctx.fillStyle = '#12151e';
+          ctx.beginPath();
+          ctx.moveTo(fx - 6 * cosY * scale, hc.y - hr * 0.55);
+          ctx.lineTo(fx - 2 * cosY * scale, hc.y - hr * 0.02);
+          ctx.lineTo(fx + 1 * cosY * scale, hc.y - hr * 0.48);
+          ctx.lineTo(fx + 5 * cosY * scale, hc.y - hr * 0.04);
+          ctx.lineTo(fx + 7 * cosY * scale, hc.y - hr * 0.55);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      const legLZ = proj(-11.2, tHipY, 0).z;
+      const legRZ = proj(11.2, tHipY, 0).z;
+      const armLZ = proj(-26, tChestY + 28, 8).z;
+      const armRZ = proj(26, tChestY + 28, 16).z;
+
+      drawWormHalf(false);
+      drawTojiArm(armLZ > armRZ);
+      drawTojiLeg(legLZ < legRZ ? -1 : 1);
+      drawTojiLeg(legLZ < legRZ ? 1 : -1);
+      drawTojiTorso();
+      drawWormHalf(true);
+      drawTojiHead();
+      drawTojiArm(armLZ <= armRZ);
       return;
     }
 

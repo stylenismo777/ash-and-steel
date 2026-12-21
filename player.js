@@ -698,7 +698,9 @@ function updatePlayer(p, inp, dt) {
     hero.offhandKind !== 'magma_wall' &&
     hero.offhandKind !== 'gojo_red' &&
     hero.offhandKind !== 'maho_dash' &&
-    hero.offhandKind !== 'sukuna_fuga';
+    hero.offhandKind !== 'sukuna_fuga' &&
+    hero.offhandKind !== 'itadori_blood' &&
+    hero.offhandKind !== 'toji_swap';
   const wantsBlock = canBlockClass && inp.block && p.state === 'idle' && p.exhaustedTimer <= 0 && p.stamina > 2;
   if (wantsBlock && !p.blocking) {
     p.blocking = true;
@@ -713,7 +715,8 @@ function updatePlayer(p, inp, dt) {
   if (p.staminaDelay > 0) {
     p.staminaDelay -= dt;
   } else if (p.state === 'idle' || p.state === 'drinking') {
-    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p);
+    const p2RegenMult = typeof getJjkPack2StaminaRegenMult === 'function' ? getJjkPack2StaminaRegenMult(p) : 1.0;
+    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * p2RegenMult;
     p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
   }
 
@@ -743,6 +746,15 @@ function updatePlayer(p, inp, dt) {
       p.angle = p.skillDashAngle;
       if (kind === 'assassin_pierce' && Math.random() < 40 * dt) {
         ghosts.push({ x: p.x, y: p.y, angle: p.angle, color: 'rgba(130, 198, 255, 0.4)', life: 0.2, maxLife: 0.2 });
+      } else if (kind === 'toji_dash' && Math.random() < 48 * dt) {
+        ghosts.push({
+          x: p.x,
+          y: p.y,
+          angle: p.angle,
+          color: (p.tojiWeapon || 'dagger') === 'spear' ? 'rgba(120, 232, 255, 0.45)' : 'rgba(180, 140, 255, 0.42)',
+          life: 0.18,
+          maxLife: 0.18
+        });
       }
     }
 
@@ -774,6 +786,10 @@ function updatePlayer(p, inp, dt) {
 
       if (kind === 'maho_dash') {
         p.stateTimer = p.stateDuration;
+        continue;
+      }
+      if (kind === 'toji_dash' && typeof handleTojiDashHit === 'function') {
+        handleTojiDashHit(p, cand, pushA, kbMult);
         continue;
       }
       if (kind === 'knight_bash') {
@@ -952,6 +968,7 @@ function updatePlayer(p, inp, dt) {
     const voidSlowMult =
       (p.voidSlowTimer || 0) > 0 ? (gameMode === 'pvp' ? PVP_BALANCE.gojoVoidSlowMult : 0.55) : 1.0;
     const mahoSpeedMult = (p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0;
+    const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const moveBase =
       (p.moveSpeed || hero.moveSpeed || 186) *
@@ -959,6 +976,7 @@ function updatePlayer(p, inp, dt) {
       slowMult *
       voidSlowMult *
       mahoSpeedMult *
+      p2SpeedMult *
       moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);
@@ -1042,7 +1060,16 @@ function updatePlayer(p, inp, dt) {
       } else {
         p.state = 'active';
         p.stateTimer = 0;
-        p.stateDuration = p.attackType === 'samurai_ult' ? 0.16 : 0.11;
+        p.stateDuration =
+          p.attackType === 'samurai_ult'
+            ? 0.16
+            : p.attackType === 'toji_dagger'
+              ? 0.07
+              : p.attackType === 'toji_spear'
+                ? 0.10
+                : hero.id === 'itadori'
+                  ? 0.08
+                  : 0.11;
         p.totemHitIds = new Set();
         const lungeSpd =
           p.attackType === 'samurai_ult'
@@ -1065,7 +1092,13 @@ function updatePlayer(p, inp, dt) {
                 ? 'rgba(245, 217, 130, 0.88)'
                 : hero.id === 'samurai'
                   ? 'rgba(128, 245, 224, 0.82)'
-                  : hero.id === 'berserker'
+                  : hero.id === 'itadori'
+                    ? 'rgba(255, 58, 86, 0.84)'
+                    : p.attackType === 'toji_spear'
+                      ? 'rgba(120, 232, 255, 0.88)'
+                      : p.attackType === 'toji_dagger'
+                        ? 'rgba(220, 232, 245, 0.82)'
+                        : hero.id === 'berserker'
                     ? 'rgba(235, 124, 96, 0.78)'
                     : hero.id === 'assassin'
                       ? 'rgba(165, 215, 248, 0.78)'
@@ -1127,7 +1160,14 @@ function updatePlayer(p, inp, dt) {
       p.samuraiUltActive = false;
       p.state = 'recovery';
       p.stateTimer = 0;
-      p.stateDuration = p.attackType === 'counter' ? 0.18 : hero.recovery || 0.34;
+      p.stateDuration =
+        p.attackType === 'counter'
+          ? 0.18
+          : p.attackType === 'toji_dagger'
+            ? 0.11
+            : p.attackType === 'toji_spear'
+              ? 0.19
+              : hero.recovery || 0.34;
       p.whiffed = !p.hitConnected;
     }
   } else if (p.state === 'recovery') {

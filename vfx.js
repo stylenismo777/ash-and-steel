@@ -140,6 +140,26 @@
         ctx.beginPath();
         ctx.arc(-10, 0, pr.radius * 1.15, -0.85, 0.85);
         ctx.stroke();
+      } else if (pr.kind === 'jjk_blood_spear') {
+        const tailG = ctx.createLinearGradient(-28, 0, 12, 0);
+        tailG.addColorStop(0, 'rgba(138, 12, 28, 0)');
+        tailG.addColorStop(0.65, 'rgba(210, 22, 48, 0.85)');
+        tailG.addColorStop(1, '#ff6b82');
+        ctx.strokeStyle = tailG;
+        ctx.lineWidth = 4.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-26, 0);
+        ctx.lineTo(12, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#ff3858';
+        ctx.beginPath();
+        ctx.moveTo(16, 0);
+        ctx.lineTo(5, -4.5);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(5, 4.5);
+        ctx.closePath();
+        ctx.fill();
       } else if (pr.kind === 'skull') {
         // Дымчатый фиолетовый хвост проклятого черепа
         const tailG = ctx.createLinearGradient(-38, 0, 4, 0);

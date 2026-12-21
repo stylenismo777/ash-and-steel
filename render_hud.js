@@ -158,6 +158,27 @@ function drawFighter(e) {
       }
       ctx.restore();
     }
+    if (e.heroClass === 'itadori' && typeof hasActiveItadoriDomain === 'function' && hasActiveItadoriDomain(e)) {
+      const pulse = 0.5 + 0.5 * Math.sin(gameTime * 16);
+      const ready = (e.itadoriBfCd || 0) <= 0;
+      ctx.save();
+      ctx.strokeStyle = ready ? `rgba(255, 46, 76, ${0.72 + pulse * 0.28})` : `rgba(255, 136, 114, ${0.35 + pulse * 0.25})`;
+      ctx.lineWidth = ready ? 3.0 : 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 9 + pulse * 2.5, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (e.heroClass === 'toji' && e.tojiAwakened) {
+      const pulse = 0.5 + 0.5 * Math.sin(gameTime * 18);
+      ctx.save();
+      ctx.strokeStyle = `rgba(182, 130, 255, ${0.55 + pulse * 0.35})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 8 + pulse * 2.5, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Сияние готовности быстрой контратаки Копейщика
@@ -1081,6 +1102,37 @@ const HERO_HUD_ICONS = {
     skill:
       '<circle cx="12" cy="12" r="6.4" stroke="currentColor" stroke-width="2" fill="none"/>' +
       '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.4 V21.6 M2.4 12 H21.6 M5.2 5.2 L18.8 18.8 M18.8 5.2 L5.2 18.8"/>'
+  },
+  itadori: {
+    // Боевой кулак с искрой Чёрной молнии
+    lmb:
+      '<path fill="currentColor" d="M7 9.5 C7 7.6 8.3 6.5 9.8 6.5 C10.4 6.5 10.9 6.8 11.3 7.2 C11.8 6.6 12.6 6.4 13.4 6.6 C14.1 6.8 14.6 7.3 14.9 7.8 C15.8 7.5 17 8.1 17.3 9.2 L17.6 13.8 C17.7 16.4 15.8 18.8 13.2 19.2 H9.8 C7.6 19.2 6.4 17.4 6.4 15.2 V11.4 C6.4 10.4 6.6 9.9 7 9.5 Z"/>' +
+      '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M18.5 4.2 L20.8 6.5 M19.2 9.2 L21.8 8.4 M4.2 5.2 L6.4 7"/>',
+    // Два кровавых копья (Манипуляция кровью)
+    rmb:
+      '<path fill="currentColor" d="M20.5 3.5 L16.2 10.2 L13.8 7.8 Z"/>' +
+      '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.2 19.8 L15.4 8.6"/>' +
+      '<path fill="currentColor" opacity="0.82" d="M14.8 2.8 L11.4 8.2 L9.4 6.2 Z"/>' +
+      '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" opacity="0.82" d="M2.8 14.8 L10.6 7"/>',
+    // Территория «Родной город» (силуэт арки / города)
+    skill:
+      '<path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" d="M3 19.5 H21 M4.5 19.5 V10.5 L8.5 7.5 L12.5 10.5 V19.5 M12.5 13.5 H19.5 V19.5 M16 13.5 V7.5"/>' +
+      '<circle cx="17.5" cy="5.5" r="2.2" fill="currentColor"/>'
+  },
+  toji: {
+    // Кинжал / Проклятое копьё небес
+    lmb:
+      '<path fill="currentColor" d="M20.6 3.4 L13.4 13.8 L15.2 15.6 L13.8 17 L11.4 14.6 L7.2 18.8 L5.2 16.8 L9.4 12.6 L7 10.2 L8.4 8.8 L10.2 10.6 L19.4 2.6 Z"/>' +
+      '<path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.7" d="M15.2 6.8 L17.6 9.2"/>',
+    // Проклятый Червь (смена оружия)
+    rmb:
+      '<path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none" d="M5.5 17.5 C3.5 13.5 5.2 7.5 10.5 6.2 C15.2 5 19.2 8.2 18.5 13.2 C18 16.5 14.5 18.5 11.2 17.5"/>' +
+      '<path fill="currentColor" d="M8.5 15.5 L13.2 17.2 L9.8 20.2 Z"/>',
+    // Небесный рывок (молниеносный прорез)
+    skill:
+      '<path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M3 16.5 L19.5 6.5"/>' +
+      '<path fill="currentColor" d="M21.4 5.4 L15.8 5.2 L18.4 10.2 Z"/>' +
+      '<path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.72" d="M3.5 11.5 L11.5 7.5 M7.5 18.5 L15.5 14.5"/>'
   }
 };
 
@@ -1331,7 +1383,12 @@ function syncHud() {
   const meHero = window.HeroCatalog.getHero(me.heroClass);
   updateHudHeroIcons(meHero.id);
   const kb = window.GameSettings.get().keybinds;
-  ui.slotWeaponName.textContent = meHero.weaponName;
+  ui.slotWeaponName.textContent =
+    meHero.id === 'toji'
+      ? (me.tojiWeapon || 'dagger') === 'spear'
+        ? 'Копьё Небес'
+        : 'Кинжал'
+      : meHero.weaponName;
   if (meHero.id === 'gojo') {
     const pCd = me.gojoPurpleCd || 0;
     const rCd = me.rmbCooldown || 0;
@@ -1340,22 +1397,44 @@ function syncHud() {
     ui.slotWeaponMeta.textContent = me.jjkPierceReady
       ? `ПРОБОЙ ${me.jjkAdaptStacks}/8`
       : `АДАПТ ${me.jjkAdaptStacks}/8`;
+  } else if (meHero.id === 'itadori' && typeof hasActiveItadoriDomain === 'function' && hasActiveItadoriDomain(me)) {
+    const bfCd = me.itadoriBfCd || 0;
+    ui.slotWeaponMeta.textContent = bfCd <= 0 ? 'ЧЁРН. МОЛНИЯ!' : `ЧМ: ${bfCd.toFixed(1)}с`;
+  } else if (meHero.id === 'toji') {
+    if (me.tojiAwakened) {
+      const lg = me.tojiAwakenLinger || 0;
+      ui.slotWeaponMeta.textContent = lg > 0 && me.hp >= me.maxHp * 0.5 ? `ПРОБУЖД ${lg.toFixed(0)}с` : 'ПРОБУЖДЕНИЕ';
+    } else {
+      ui.slotWeaponMeta.textContent = (me.tojiWeapon || 'dagger') === 'spear' ? '33 ур.' : '23 ур.';
+    }
   } else {
     ui.slotWeaponMeta.textContent = meHero.weaponMeta;
   }
-  ui.slotShieldName.textContent = meHero.offhandName;
+  ui.slotShieldName.textContent =
+    meHero.id === 'toji'
+      ? (me.tojiWeapon || 'dagger') === 'spear'
+        ? 'КОПЬЁ НЕБЕС'
+        : 'КИНЖАЛ'
+      : meHero.offhandName;
   const isMagmaSlot = meHero.offhandKind === 'magma_wall';
   const isVolleySlot = meHero.offhandKind === 'volley';
+  const isTojiSwapSlot = meHero.offhandKind === 'toji_swap';
   const isJjkRmbCdSlot =
     meHero.offhandKind === 'gojo_red' ||
     meHero.offhandKind === 'maho_dash' ||
-    meHero.offhandKind === 'sukuna_fuga';
-  const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot;
+    meHero.offhandKind === 'sukuna_fuga' ||
+    meHero.offhandKind === 'itadori_blood';
+  const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot || isTojiSwapSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
   if (hasRmbCd && (me.rmbCooldown || 0) > 0) {
     ui.slotShieldMeta.textContent = `${me.rmbCooldown.toFixed(1)}с`;
     ui.slotShield.classList.add('on-cd');
     ui.slotShield.classList.remove('skill-special-ready', 'skill-ready');
+  } else if (isTojiSwapSlot) {
+    ui.slotShieldMeta.textContent = me.tojiAwakened ? 'ПРОБУЖДЕНИЕ' : 'ПКМ: СМЕНА';
+    ui.slotShield.classList.remove('on-cd');
+    ui.slotShield.classList.toggle('skill-special-ready', !!me.tojiAwakened);
+    ui.slotShield.classList.toggle('skill-ready', !me.tojiAwakened);
   } else {
     ui.slotShieldMeta.textContent = isVolleySlot || isJjkRmbCdSlot ? 'Готово' : meHero.offhandMeta;
     ui.slotShield.classList.remove('on-cd');

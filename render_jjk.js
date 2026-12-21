@@ -40,7 +40,9 @@
   }
 
   function handles(e) {
-    return !!(e && (e.heroClass === 'gojo' || e.heroClass === 'sukuna' || e.heroClass === 'mahoraga'));
+    if (!e) return false;
+    if (e.heroClass === 'gojo' || e.heroClass === 'sukuna' || e.heroClass === 'mahoraga') return true;
+    return !!(window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e));
   }
 
   function getAnim(e, opts) {
@@ -1610,6 +1612,10 @@
   // =========================================================================
   function drawModel(ctx, e, opts) {
     if (!handles(e)) return;
+    if (window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e)) {
+      window.JjkPack2Renderer.drawModel(ctx, e, opts);
+      return;
+    }
     const anim = getAnim(e, opts);
     if (e.heroClass === 'gojo') drawGojo(ctx, e, opts, anim);
     else if (e.heroClass === 'sukuna') drawSukuna(ctx, e, opts, anim);
@@ -1618,6 +1624,10 @@
 
   function drawDead(ctx, e, opts) {
     if (!handles(e)) return;
+    if (window.JjkPack2Renderer && window.JjkPack2Renderer.handles(e)) {
+      window.JjkPack2Renderer.drawDead(ctx, e, opts);
+      return;
+    }
     const s = ((opts && opts.bodyScale) || 1.0) * (e.heroClass === 'mahoraga' ? 1.14 : 1.0);
     ctx.save();
     ctx.rotate((e.angle || 0) + 0.55);
@@ -2320,7 +2330,10 @@
       const dom = jjkDomains[i];
       if (!dom || (dom.timer || 0) <= 0) continue;
       if (dom.kind === 'void') drawVoidDomain(ctx, dom, gameTime || 0);
-      else drawShrineDomain(ctx, dom, gameTime || 0);
+      else if (dom.kind === 'shrine') drawShrineDomain(ctx, dom, gameTime || 0);
+      else if (dom.kind === 'itadori_domain' && window.JjkPack2Renderer && window.JjkPack2Renderer.drawDomain) {
+        window.JjkPack2Renderer.drawDomain(ctx, dom, gameTime || 0);
+      }
     }
   }
 
@@ -2400,6 +2413,9 @@
   // =========================================================================
   function drawProjectile(ctx, pr, gameTime) {
     if (!pr || !pr.kind) return false;
+    if (window.JjkPack2Renderer && window.JjkPack2Renderer.drawProjectile && window.JjkPack2Renderer.drawProjectile(ctx, pr, gameTime)) {
+      return true;
+    }
     const t = gameTime || 0;
     const r = pr.radius || 14;
 

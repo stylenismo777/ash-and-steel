@@ -1,0 +1,576 @@
+'use strict';
+// ПАКЕТ 2 «МАГИЧЕСКОЙ БИТВЫ»: БОЕВАЯ ЛОГИКА, ТЕРРИТОРИЯ, СНАРЯДЫ И ПАССИВКИ
+// (Юдзи Итадори + Тодзи Фусигуро)
+
+// ============================================================================
+// ХЕЛПЕРЫ СОСТОЯНИЯ ТЕРРИТОРИИ ИТАДОРИ И ПАССИВОК ПАКЕТА 2
+// ============================================================================
+function hasActiveItadoriDomain(entity) {
+  if (!entity || !entity.isPlayer || entity.heroClass !== 'itadori') return false;
+  if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
+  return jjkDomains.some((d) => d && d.kind === 'itadori_domain' && d.ownerId === entity.id && d.timer > 0);
+}
+
+function getJjkPack2SpeedMult(p) {
+  if (!p || !p.isPlayer) return 1.0;
+  if (p.heroClass === 'itadori' && hasActiveItadoriDomain(p)) return 1.16;
+  if (p.heroClass === 'toji' && p.tojiAwakened) return 1.15;
+  return 1.0;
+}
+
+function getJjkPack2StaminaRegenMult(p) {
+  if (!p || !p.isPlayer) return 1.0;
+  if (p.heroClass === 'itadori' && hasActiveItadoriDomain(p)) return 1.25;
+  return 1.0;
+}
+
+function getJjkPack2AttackDmgMult(attacker) {
+  if (!attacker || !attacker.isPlayer) return 1.0;
+  if (attacker.heroClass === 'itadori' && hasActiveItadoriDomain(attacker)) return 1.18;
+  if (attacker.heroClass === 'toji' && attacker.tojiAwakened) return 1.18;
+  return 1.0;
+}
+
+function getJjkPack2IncomingDmgMult(defender, opts = null) {
+  if (!defender || !defender.isPlayer || defender.state === 'dead') return 1.0;
+  const fromDomain = !!(opts && opts.fromDomain);
+  if (defender.heroClass === 'itadori' && hasActiveItadoriDomain(defender)) {
+    // Подавление вражеских Территорий (-60%) или базовый бафф Территории (-20% входящего урона)
+    return fromDomain ? 0.4 : 0.8;
+  }
+  if (defender.heroClass === 'toji' && fromDomain) {
+    // Небесное ограничение: -45% урона в любой вражеской Территории
+    return 0.55;
+  }
+  return 1.0;
+}
+
+function getJjkPack2DebuffDurationMult(target, fromDomain = false) {
+  if (!target || !target.isPlayer || target.state === 'dead') return 1.0;
+  if (target.heroClass === 'itadori' && hasActiveItadoriDomain(target)) {
+    return fromDomain ? 0.4 : 0.5;
+  }
+  if (target.heroClass === 'toji' && fromDomain) {
+    return 0.5;
+  }
+  return 1.0;
+}
+
+function getJjkControlResistMult(target, fromDomain = false) {
+  if (!target || !target.isPlayer || target.state === 'dead') return 1.0;
+  if (target.heroClass === 'toji') {
+    // Небесное ограничение: -50% длительности контроля
+    return 0.5;
+  }
+  if (target.heroClass === 'itadori' && hasActiveItadoriDomain(target)) {
+    return fromDomain ? 0.4 : 0.5;
+  }
+  return 1.0;
+}
+
+function doesAttackDisableMahoragaAdapt(attacker) {
+  return !!(attacker && attacker.isPlayer && attacker.heroClass === 'itadori' && hasActiveItadoriDomain(attacker));
+}
+
+function doesJjkPack2PierceBarrier(attacker) {
+  if (!attacker || !attacker.isPlayer) return false;
+  if (attacker.heroClass === 'itadori' && hasActiveItadoriDomain(attacker)) return true;
+  if (attacker.heroClass === 'toji' && (attacker.tojiWeapon || 'dagger') === 'spear') return true;
+  return false;
+}
+
+function getTojiWeaponStats(p) {
+  const isSpear = p && (p.tojiWeapon || 'dagger') === 'spear';
+  if (isSpear) {
+    return {
+      id: 'spear',
+      weaponKind: 'toji_spear',
+      label: 'КОПЬЁ НЕБЕС',
+      damage: 33,
+      reach: 86,
+      arc: 1.95,
+      windup: 0.13,
+      active: 0.10,
+      recovery: 0.19,
+      staminaCost: 20,
+      dmgCategory: 'heaven_spear',
+      pierceBarrier: true
+    };
+  }
+  return {
+    id: 'dagger',
+    weaponKind: 'toji_dagger',
+    label: 'КИНЖАЛ',
+    damage: 23,
+    reach: 58,
+    arc: 1.55,
+    windup: 0.08,
+    active: 0.07,
+    recovery: 0.11,
+    staminaCost: 14,
+    dmgCategory: 'blade',
+    pierceBarrier: false
+  };
+}
+
+// ============================================================================
+// ЮДЗИ ИТАДОРИ: ЧЁРНАЯ МОЛНИЯ, МАНИПУЛЯЦИЯ КРОВЬЮ (ПКМ), РОДНОЙ ГОРОД (E)
+// ============================================================================
+function rollItadoriBlackFlash(attacker) {
+  if (!attacker || !attacker.isPlayer || attacker.heroClass !== 'itadori') return false;
+  const inDomain = hasActiveItadoriDomain(attacker);
+  if (inDomain && (attacker.itadoriBfCd || 0) <= 0) {
+    attacker.itadoriBfCd = 2.0;
+    return true;
+  }
+  return Math.random() < 0.18;
+}
+
+function triggerItadoriBlackFlashEffects(attacker, defender) {
+  if (!attacker || !defender) return;
+  // +15 проклятой энергии
+  attacker.stamina = Math.min(attacker.maxStamina, attacker.stamina + 15);
+
+  // Микро-стан 0.35с с учётом сопротивления контролю (например, Небесное ограничение Тодзи)
+  if (defender.state !== 'dead' && !isDevGodModeFor(defender) && !isBossTransitionInvuln(defender)) {
+    const resist = getJjkControlResistMult(defender, false);
+    const stunDur = Math.max(0.12, Math.round(0.35 * resist * 100) / 100);
+    if (!defender.isBoss) {
+      defender.blocking = false;
+      defender.state = 'stagger';
+      defender.stateTimer = 0;
+      defender.stateDuration = Math.max(defender.stateDuration || 0, stunDur);
+    }
+  }
+
+  emitFireRing(defender.x, defender.y, 72, 0.24, 'red');
+  emitParticles(defender.x, defender.y, '#12080e', 16, 45, 220, 0.18, 0.42, 4.2);
+  emitParticles(defender.x, defender.y, '#ff1e3c', 18, 55, 250, 0.18, 0.44, 3.8);
+  emitParticles(defender.x, defender.y, '#ff8a9e', 8, 30, 150, 0.14, 0.3, 2.8);
+  emitShake(6.5, 0.18);
+  emitHitstop(0.06);
+  emitSfx('hitHeavy');
+  emitText(defender.x, defender.y - 54, 'ЧЁРНАЯ МОЛНИЯ!', '#ff2e4c', 1.24);
+}
+
+function tryItadoriBloodSpears(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('itadori');
+  if ((p.rmbCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КРОВЬ: ${p.rmbCooldown.toFixed(1)}с`, '#ff5e78', 0.82);
+    return;
+  }
+  const cost = hero.rmbStamina || 28;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  p.jjkLastTech = 'itadori_blood';
+  spendStamina(p, cost);
+  p.rmbCooldown = (hero.rmbCooldown || 7.5) * getAltarCooldownMult(p);
+  p.staminaDelay = 0.72;
+
+  // Ищем живых врагов в радиусе 680 px
+  const maxSearchDist = 680;
+  const targets = [];
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead') continue;
+    if (isFriendly(p, cand)) continue;
+    const d = dist(p.x, p.y, cand.x, cand.y);
+    if (d <= maxSearchDist) {
+      targets.push({ cand, d });
+    }
+  }
+  targets.sort((a, b) => a.d - b.d);
+
+  const speed = 700;
+  const spearDmg = 34;
+  const life = 740 / speed;
+  const spawnDist = p.radius + 16;
+
+  let shotConfigs = [];
+  if (targets.length >= 2) {
+    const a1 = Math.atan2(targets[0].cand.y - p.y, targets[0].cand.x - p.x);
+    const a2 = Math.atan2(targets[1].cand.y - p.y, targets[1].cand.x - p.x);
+    shotConfigs = [
+      { ang: a1, lat: 0 },
+      { ang: a2, lat: 0 }
+    ];
+  } else if (targets.length === 1) {
+    const t0 = targets[0].cand;
+    const baseA = Math.atan2(t0.y - p.y, t0.x - p.x);
+    const d0 = Math.max(40, targets[0].d);
+    const lat = 9;
+    const conv = Math.atan2(lat, d0);
+    shotConfigs = [
+      { ang: normalizeAngle(baseA - conv * 0.65), lat: -lat },
+      { ang: normalizeAngle(baseA + conv * 0.65), lat: lat }
+    ];
+  } else {
+    shotConfigs = [
+      { ang: aimAngle, lat: -8 },
+      { ang: aimAngle, lat: 8 }
+    ];
+  }
+
+  for (const sc of shotConfigs) {
+    const perpX = -Math.sin(sc.ang) * sc.lat;
+    const perpY = Math.cos(sc.ang) * sc.lat;
+    const sx = p.x + Math.cos(sc.ang) * spawnDist + perpX;
+    const sy = p.y + Math.sin(sc.ang) * spawnDist + perpY;
+    spawnProjectile(p, 'jjk_blood_spear', sx, sy, sc.ang, spearDmg, speed, 9, { life });
+  }
+
+  emitSfx('swingHeavy');
+  emitParticles(p.x, p.y, '#c9142c', 16, 35, 160, 0.18, 0.4, 3.2);
+  emitText(p.x, p.y - 36, 'МАНИПУЛЯЦИЯ КРОВЬЮ!', '#ff4d6a', 1.02);
+}
+
+function tryItadoriDomain(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('itadori');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 45;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 90.0) * getAltarCooldownMult(p);
+  p.itadoriBfCd = 0; // Первая гарантированная Чёрная молния доступна сразу
+
+  jjkDomSeqId++;
+  const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
+  const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
+  const dur = 12.0;
+  jjkDomains.push({
+    id: `dom${jjkDomSeqId}`,
+    ownerId: p.id,
+    ownerName: p.name,
+    ownerIsPlayer: true,
+    team: p.team,
+    kind: 'itadori_domain',
+    fullMap: true,
+    x: p.x,
+    y: p.y,
+    radius: rad,
+    timer: dur,
+    maxDuration: dur,
+    tickTimer: 0
+  });
+
+  emitSfx('bossRoar');
+  emitShake(7.5, 0.26);
+  emitHitCinematic(p.x, p.y, 0.38);
+  emitParticles(p.x, p.y, '#ff6b7a', 26, 45, 220, 0.25, 0.6, 3.8);
+  emitParticles(p.x, p.y, '#ffd8a8', 16, 35, 170, 0.22, 0.52, 3.2);
+  emitText(p.x, p.y - 48, 'ТЕРРИТОРИЯ: РОДНОЙ ГОРОД!', '#ff8c7a', 1.24);
+  emitLog(`${p.name} раскрывает территорию «Родной город» на всю арену (12 с)!`, 'gold');
+  return true;
+}
+
+// ============================================================================
+// ТОДЗИ ФУСИГУРО: СМЕНА ОРУЖИЯ (ПКМ), НЕБЕСНЫЙ РЫВОК (E), ПРОБУЖДЕНИЕ
+// ============================================================================
+function tryTojiWeaponSwap(p) {
+  if ((p.rmbCooldown || 0) > 0) return true;
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.tojiWeapon = (p.tojiWeapon || 'dagger') === 'spear' ? 'dagger' : 'spear';
+  const w = getTojiWeaponStats(p);
+  p.weaponKind = w.weaponKind;
+  p.rmbCooldown = 0.25;
+
+  emitSfx('parry');
+  emitParticles(p.x, p.y, w.id === 'spear' ? '#78e8ff' : '#c8d4e0', 10, 25, 115, 0.14, 0.3, 2.8);
+  emitText(p.x, p.y - 34, w.label, w.id === 'spear' ? '#78e8ff' : '#dce6f2', 1.0);
+  return true;
+}
+
+function tryTojiHeavenDash(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('toji');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 24;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(16, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  const w = getTojiWeaponStats(p);
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'skill_dash';
+  p.stateTimer = 0;
+  p.stateDuration = 0.20;
+  p.skillDashKind = 'toji_dash';
+  p.skillDashAngle = aimAngle;
+  p.skillDashSpeed = 1200; // 1200 * 0.20 = ~240 px
+  p.skillDashHitIds.clear();
+  p.invulnTimer = Math.max(p.invulnTimer || 0, 0.18);
+  p.angle = aimAngle;
+  p.jjkLastTech = 'toji_dash';
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 6.5) * getAltarCooldownMult(p);
+
+  emitSfx('dodge');
+  emitSlash(
+    p.x,
+    p.y,
+    aimAngle,
+    1.15,
+    p.swingDir || 1,
+    w.id === 'spear' ? 96 : 72,
+    w.id === 'spear' ? 'rgba(120, 232, 255, 0.92)' : 'rgba(220, 232, 245, 0.88)',
+    0.22
+  );
+  emitParticles(p.x, p.y, w.id === 'spear' ? '#78e8ff' : '#b78cff', 14, 40, 180, 0.16, 0.36, 3.2);
+  emitText(p.x, p.y - 38, 'НЕБЕСНЫЙ РЫВОК!', w.id === 'spear' ? '#78e8ff' : '#d6b8ff', 1.08);
+  return true;
+}
+
+function handleTojiDashHit(p, cand, pushA, kbMult) {
+  const w = getTojiWeaponStats(p);
+  const isSpear = w.id === 'spear';
+
+  // Копьё Небес пробивает блок с оглушением!
+  if (isSpear && (cand.blocking || cand.state === 'guard')) {
+    cand.blocking = false;
+    cand.state = 'stagger';
+    cand.stateTimer = 0;
+    cand.stateDuration = 0.55;
+    emitSfx('guardBreak');
+    emitText(cand.x, cand.y - 46, 'ПРОБИТИЕ БЛОКА!', '#78e8ff', 1.06);
+  }
+
+  const dealt = applyJjkDirectDamage(p, cand, w.damage, {
+    dmgType: 'melee',
+    dmgCategory: w.dmgCategory,
+    pierceArmorRatio: isSpear ? 0.5 : 0.2,
+    pierceBarrier: isSpear,
+    isHeavyOrSkill: true
+  });
+
+  if (dealt > 0) {
+    stats.hitsLanded++;
+    cand.vx += Math.cos(pushA) * (isSpear ? 240 : 155) * kbMult;
+    cand.vy += Math.sin(pushA) * (isSpear ? 240 : 155) * kbMult;
+    emitSfx(isSpear ? 'hitHeavy' : 'hit');
+    emitBlood(cand.x, cand.y, p.skillDashAngle, isSpear);
+    emitText(
+      cand.x,
+      cand.y - 30,
+      isSpear ? `-${dealt} КОПЬЁ НЕБЕС` : `-${dealt} РЫВОК`,
+      isSpear ? '#78e8ff' : '#e6eef8',
+      1.04
+    );
+    if (!isSpear && cand.state !== 'dead') {
+      applyBleed(cand, p, 3.5, 4);
+    }
+    onTojiSuccessfulHit(p);
+  }
+}
+
+function onTojiSuccessfulHit(p) {
+  if (!p || !p.isPlayer || p.heroClass !== 'toji') return;
+  if (!p.tojiAwakened) return;
+  p.tojiHitCount = (p.tojiHitCount || 0) + 1;
+  if (p.tojiHitCount % 3 === 0 && p.state !== 'dead' && p.hp > 0) {
+    const healed = typeof applyJjkHeal === 'function' ? applyJjkHeal(p, 18) : 0;
+    if (healed > 0) {
+      emitParticles(p.x, p.y, '#a875ff', 10, 20, 100, 0.18, 0.4, 3.0);
+      emitText(p.x, p.y - 36, `ПРОБУЖД. +${healed}`, '#c49eff', 0.96);
+    }
+  }
+}
+
+// ============================================================================
+// ХУКИ ИНТЕГРАЦИИ ДЛЯ jjk_heroes.js, player.js, combat.js
+// ============================================================================
+function tryJjkPack2PlayerAttack(p, inp) {
+  if (p.heroClass === 'toji') {
+    const w = getTojiWeaponStats(p);
+    p.weaponKind = w.weaponKind;
+    const cost = w.staminaCost;
+    if (p.exhaustedTimer > 0 || p.stamina < Math.min(12, cost)) {
+      emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+      return true;
+    }
+    const canCancel = p.state === 'idle' || (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.72);
+    if (!canCancel) return true;
+
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'windup';
+    p.stateTimer = 0;
+    p.stateDuration = w.windup;
+    p.attackType = w.id === 'spear' ? 'toji_spear' : 'toji_dagger';
+    p.attackDamage = w.damage;
+    p.attackReach = w.reach;
+    p.attackArc = w.arc;
+    p.hitConnected = false;
+    p.whiffed = false;
+    p.hitTargets.clear();
+    p.swingDir *= -1;
+    p.attackOriginAngle = inp.aim;
+    p.angle = inp.aim;
+    attackSeqId++;
+    p.currentAttackId = attackSeqId;
+    spendStamina(p, cost);
+    emitSfx(w.id === 'spear' ? 'swingHeavy' : 'swing');
+    return true;
+  }
+  return false;
+}
+
+function tryJjkPack2PlayerAlt(p, inp) {
+  if (p.heroClass === 'itadori') {
+    tryItadoriBloodSpears(p, inp.aim);
+    return true;
+  }
+  if (p.heroClass === 'toji') {
+    return tryTojiWeaponSwap(p);
+  }
+  return false;
+}
+
+function tryJjkPack2PlayerSkill(p, aimAngle) {
+  if (p.heroClass === 'itadori') {
+    return tryItadoriDomain(p, aimAngle);
+  }
+  if (p.heroClass === 'toji') {
+    return tryTojiHeavenDash(p, aimAngle);
+  }
+  return false;
+}
+
+function updateJjkPack2PlayerPreState(p, _inp, dt) {
+  if (p.heroClass === 'itadori') {
+    p.itadoriBfCd = Math.max(0, (p.itadoriBfCd || 0) - dt);
+    if (isDevInfSkillsFor(p)) p.itadoriBfCd = 0;
+  }
+
+  if (p.heroClass === 'toji') {
+    if (!p.tojiWeapon) p.tojiWeapon = 'dagger';
+    p.weaponKind = p.tojiWeapon === 'spear' ? 'toji_spear' : 'toji_dagger';
+
+    // Пассивка 2: «Пробуждение 2-го сезона» (<50% ОЗ + 10.0с после отхила >=50%)
+    if (p.hp > 0 && p.hp < p.maxHp * 0.5) {
+      if (!p.tojiAwakened) {
+        p.tojiAwakened = true;
+        emitSfx('bossRoar');
+        emitShake(5.5, 0.2);
+        emitParticles(p.x, p.y, '#9c6bff', 22, 40, 180, 0.22, 0.5, 3.6);
+        emitText(p.x, p.y - 46, 'ПРОБУЖДЕНИЕ!', '#c49eff', 1.2);
+        emitLog(`${p.name} входит в режим Пробуждения (+15% скор., +18% урон, хил каждые 3 удара)!`, 'gold');
+      }
+      p.tojiAwakenLinger = 10.0;
+    } else if (p.tojiAwakened) {
+      p.tojiAwakenLinger = Math.max(0, (p.tojiAwakenLinger || 0) - dt);
+      if (p.tojiAwakenLinger <= 0) {
+        p.tojiAwakened = false;
+        p.tojiAwakenLinger = 0;
+      }
+    }
+  }
+}
+
+function isJjkPack2Projectile(pr) {
+  return !!(pr && pr.kind === 'jjk_blood_spear');
+}
+
+function updateJjkPack2ProjectileStep(pr, idx, dt) {
+  pr.life -= dt;
+  pr.x += pr.vx * dt;
+  pr.y += pr.vy * dt;
+
+  if (Math.random() < 0.78) {
+    particles.push({
+      x: pr.x + (Math.random() - 0.5) * 6,
+      y: pr.y + (Math.random() - 0.5) * 6,
+      vx: -pr.vx * 0.1 + (Math.random() - 0.5) * 28,
+      vy: -pr.vy * 0.1 + (Math.random() - 0.5) * 28,
+      life: 0.18,
+      maxLife: 0.18,
+      color: Math.random() < 0.55 ? '#b80f28' : '#ff3858',
+      size: 2.8
+    });
+  }
+
+  if (pr.life <= 0) {
+    projectiles.splice(idx, 1);
+    return;
+  }
+
+  // Коллизия со стенами и преградами
+  for (const rect of OBSTACLES) {
+    if (pointInRect(pr.x, pr.y, rect, pr.radius * 0.5)) {
+      emitSparks(pr.x, pr.y, normalizeAngle(pr.angle + PI), '#d91e3a', 9, 190);
+      projectiles.splice(idx, 1);
+      return;
+    }
+  }
+
+  const owner = players.find((pl) => pl.id === pr.ownerId) || {
+    id: pr.ownerId,
+    name: pr.ownerName,
+    isPlayer: pr.ownerIsPlayer,
+    heroClass: pr.ownerHeroClass || 'itadori',
+    team: pr.team,
+    x: pr.x,
+    y: pr.y
+  };
+
+  // Тотемы Колосса
+  if (pr.ownerIsPlayer) {
+    for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+      const tot = colossusTotems[ti];
+      if (tot.hp > 0 && dist(pr.x, pr.y, tot.x, tot.y) <= pr.radius + tot.radius + 4) {
+        hitColossusTotem(tot, owner);
+        projectiles.splice(idx, 1);
+        return;
+      }
+    }
+  }
+
+  // Попадание по цели
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(owner, cand)) continue;
+    if (dist(pr.x, pr.y, cand.x, cand.y) <= pr.radius + cand.radius) {
+      const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
+        dmgType: 'ranged',
+        dmgCategory: 'blade',
+        pierceArmorRatio: 0.25,
+        pierceBarrier: hasActiveItadoriDomain(owner),
+        isHeavyOrSkill: true
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitSfx('hit');
+        emitBlood(cand.x, cand.y, pr.angle, false);
+        emitParticles(cand.x, cand.y, '#d91e3a', 12, 30, 150, 0.16, 0.36, 3.0);
+        emitText(cand.x, cand.y - 28, `-${dealt} КРОВЬ`, '#ff4d6a', 1.02);
+        if (cand.state !== 'dead') {
+          applyBleed(cand, owner, 3.0, 4);
+        }
+      }
+      projectiles.splice(idx, 1);
+      return;
+    }
+  }
+}

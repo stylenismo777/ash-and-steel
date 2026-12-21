@@ -277,6 +277,11 @@ function serializeEntity(e) {
     jAdC: e.jjkAdaptCat || '',
     jPr: e.jjkPierceReady ? 1 : 0,
     jLt: e.jjkLastTech || '',
+    itBf: Math.round((e.itadoriBfCd || 0) * 100) / 100,
+    tjW: e.tojiWeapon || 'dagger',
+    tjAw: e.tojiAwakened ? 1 : 0,
+    tjLg: Math.round((e.tojiAwakenLinger || 0) * 10) / 10,
+    tjHc: e.tojiHitCount || 0,
     jAdM:
       e.isPlayer && e.heroClass === 'mahoraga' && e.jjkAdaptMap
         ? Object.fromEntries(
@@ -689,6 +694,11 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.jjkAdaptCat = s.jAdC || '';
     e.jjkPierceReady = !!s.jPr;
     e.jjkLastTech = s.jLt || '';
+    e.itadoriBfCd = s.itBf || 0;
+    e.tojiWeapon = s.tjW || 'dagger';
+    e.tojiAwakened = !!s.tjAw;
+    e.tojiAwakenLinger = s.tjLg || 0;
+    e.tojiHitCount = s.tjHc || 0;
     if (s.jAdM && typeof s.jAdM === 'object') {
       const rebuilt = {};
       for (const [k, st] of Object.entries(s.jAdM)) {

@@ -368,6 +368,20 @@ function checkMeleeHit(attacker, defender) {
     });
   }
 
+  // Пассивка Юдзи Итадори «Чёрная молния» (18% на ЛКМ или гарантированно раз в 2.0с внутри своей Территории)
+  let isItadoriBlackFlash = false;
+  if (
+    attacker.isPlayer &&
+    attacker.heroClass === 'itadori' &&
+    typeof rollItadoriBlackFlash === 'function' &&
+    rollItadoriBlackFlash(attacker)
+  ) {
+    isItadoriBlackFlash = true;
+    dmg = Math.max(1, Math.round(dmg * 1.65));
+    tag = 'ЧЁРНАЯ МОЛНИЯ!';
+    tagColor = '#ff2e4c';
+  }
+
   if (typeof applyJjkDamageModifiers === 'function') {
     const mahoBarrierPierce =
       attacker.isPlayer &&
@@ -377,9 +391,12 @@ function checkMeleeHit(attacker, defender) {
     if (mahoBarrierPierce) {
       attacker.jjkLastTech = 'mahoraga_pierce';
     }
+    const p2BarrierPierce =
+      typeof doesJjkPack2PierceBarrier === 'function' && doesJjkPack2PierceBarrier(attacker);
     dmg = applyJjkDamageModifiers(attacker, defender, dmg, {
       dmgType: 'melee',
-      pierceBarrier: mahoBarrierPierce
+      dmgCategory: isItadoriBlackFlash ? 'black_flash' : undefined,
+      pierceBarrier: mahoBarrierPierce || p2BarrierPierce
     });
   }
 
@@ -417,6 +434,19 @@ function checkMeleeHit(attacker, defender) {
     stats.hitsLanded++;
     onAltarSuccessfulHit(attacker, defender);
     const attHero = window.HeroCatalog.getHero(attacker.heroClass);
+    // Пакет 2 JJK: эффекты Чёрной молнии Итадори
+    if (isItadoriBlackFlash && typeof triggerItadoriBlackFlashEffects === 'function') {
+      triggerItadoriBlackFlashEffects(attacker, defender);
+    }
+    // Пакет 2 JJK: Тодзи — кровотечение Кинжалом на 1-й удар + вампиризм каждый 3-й удар в Пробуждении
+    if (attacker.heroClass === 'toji') {
+      if ((attacker.tojiWeapon || 'dagger') === 'dagger' && defender.hp > 0 && defender.state !== 'dead') {
+        applyBleed(defender, attacker, 3.5, 4);
+      }
+      if (typeof onTojiSuccessfulHit === 'function') {
+        onTojiSuccessfulHit(attacker);
+      }
+    }
     // Пассивка Ассасина: 2 быстрых попадания подряд накладывают Кровотечение
     if (attHero.hasBleedPassive && defender.hp > 0) {
       if (attacker.comboHitTargetId === defender.id && (attacker.comboHitExpire || 0) > 0) {
@@ -535,8 +565,11 @@ function pointInRect(x, y, r, pad = 0) {
 // ============================================================================
 function applyBurn(target, ownerProxy, duration = 2.7) {
   if (!target || target.state === 'dead') return;
+  const debuffMult =
+    typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(target, false) : 1.0;
+  const effDur = Math.min(duration, 2.7) * debuffMult;
   const wasBurning = (target.burnTimer || 0) > 0;
-  target.burnTimer = Math.max(target.burnTimer || 0, Math.min(duration, 2.7));
+  target.burnTimer = Math.max(target.burnTimer || 0, effDur);
   if (!wasBurning) {
     target.burnTick = 0.9;
     emitText(target.x, target.y - 44, 'ГОРЕНИЕ!', '#ff8438', 0.85);
@@ -554,8 +587,11 @@ function applyBurn(target, ownerProxy, duration = 2.7) {
 
 function applyBleed(target, ownerProxy, duration = 3.2, dmgPerTick = 4) {
   if (!target || target.state === 'dead') return;
+  const debuffMult =
+    typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(target, false) : 1.0;
+  const effDur = duration * debuffMult;
   const wasBleeding = (target.bleedTimer || 0) > 0;
-  target.bleedTimer = Math.max(target.bleedTimer || 0, duration);
+  target.bleedTimer = Math.max(target.bleedTimer || 0, effDur);
   target.bleedDmg = Math.max(target.bleedDmg || 4, dmgPerTick || 4);
   if (!wasBleeding) {
     target.bleedTick = 0.8;
@@ -575,8 +611,11 @@ function applyBleed(target, ownerProxy, duration = 3.2, dmgPerTick = 4) {
 
 function applyParalyze(target, duration = 1.2) {
   if (!target || target.state === 'dead') return;
+  const debuffMult =
+    typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(target, false) : 1.0;
+  const effDur = duration * debuffMult;
   const wasSlowed = (target.slowTimer || 0) > 0;
-  target.slowTimer = Math.max(target.slowTimer || 0, duration);
+  target.slowTimer = Math.max(target.slowTimer || 0, effDur);
   if (!wasSlowed) {
     emitText(target.x, target.y - 44, 'ПАРАЛИЧ!', '#9be07a', 0.86);
   }
@@ -585,14 +624,18 @@ function applyParalyze(target, duration = 1.2) {
 function applyRandomCurse(target) {
   if (!target || !target.isPlayer || target.state === 'dead' || isDevNoDebuffsFor(target)) return;
   const N = window.BossCatalog.NECROMANCER;
+  const debuffMult =
+    typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(target, false) : 1.0;
   if (Math.random() < 0.5) {
-    target.nauseaTimer = Math.max(target.nauseaTimer || 0, N.nauseaDuration);
+    const dur = Math.round(N.nauseaDuration * debuffMult * 10) / 10;
+    target.nauseaTimer = Math.max(target.nauseaTimer || 0, dur);
     emitText(target.x, target.y - 48, 'ПРОКЛЯТИЕ: ТОШНОТА!', '#c682ff', 1.02);
-    emitLog(`${target.name} под проклятием тошноты (${N.nauseaDuration} с)!`, 'blood');
+    emitLog(`${target.name} под проклятием тошноты (${dur} с)!`, 'blood');
   } else {
-    target.invertTimer = Math.max(target.invertTimer || 0, N.invertDuration);
+    const dur = Math.round(N.invertDuration * debuffMult * 10) / 10;
+    target.invertTimer = Math.max(target.invertTimer || 0, dur);
     emitText(target.x, target.y - 48, 'ПРОКЛЯТИЕ: ИНВЕРСИЯ!', '#d88aff', 1.05);
-    emitLog(`${target.name} дезориентирован: управление инвертировано (${N.invertDuration} с)!`, 'blood');
+    emitLog(`${target.name} дезориентирован: управление инвертировано (${dur} с)!`, 'blood');
   }
 }
 

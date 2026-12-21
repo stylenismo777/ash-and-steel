@@ -277,7 +277,7 @@ function resolveJjkDmgCategory(attacker, dmgType, explicitCategory) {
     if (hc === 'sukuna') return 'sukuna_slash';
     if (hc === 'mahoraga') return 'blade';
     if (hc === 'itadori') return 'fist';
-    if (hc === 'toji') return 'heaven_spear';
+    if (hc === 'toji') return (attacker.tojiWeapon || 'dagger') === 'spear' ? 'heaven_spear' : 'blade';
     if (hc === 'mahito') return 'mahito_soul';
     if (hc === 'geto') return 'geto_spirits';
     if (hc === 'kashimo') return 'kashimo_elec';
@@ -320,12 +320,22 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
   const opts = typeof dmgTypeOrOpts === 'object' && dmgTypeOrOpts !== null ? dmgTypeOrOpts : { dmgType: dmgTypeOrOpts };
   const dmgType = opts.dmgType || 'melee';
   const dmgCategory = resolveJjkDmgCategory(attacker, dmgType, opts.dmgCategory);
-  const pierceBarrier = !!opts.pierceBarrier;
+  const pierceBarrier =
+    !!opts.pierceBarrier ||
+    (typeof doesJjkPack2PierceBarrier === 'function' && doesJjkPack2PierceBarrier(attacker));
 
   // 0. «Накал битвы» для JJK-героев (PvP: 3-фазная кривая 5–10 мин; PvE: с 60 с +15%/30 с)
   const heatMult = getJjkBattleHeatMult(attacker);
   if (heatMult > 1) {
     dmg = Math.max(1, Math.round(dmg * heatMult));
+  }
+
+  // 0.5. Пакет 2 JJK: баффы исходящего урона (Территория Итадори +18%, Пробуждение Тодзи +18%)
+  if (typeof getJjkPack2AttackDmgMult === 'function') {
+    const p2AttMult = getJjkPack2AttackDmgMult(attacker);
+    if (p2AttMult !== 1.0) {
+      dmg = Math.max(1, Math.round(dmg * p2AttMult));
+    }
   }
 
   // 1. Бафф Махораги «Принудительная Адаптация»: +15% исходящего урона
@@ -336,6 +346,14 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
   // 2. Уязвимость внутри «Безграничной Пустоты» Годжо: +25% входящего урона
   if ((defender.voidSlowTimer || 0) > 0) {
     dmg = Math.max(1, Math.round(dmg * 1.25));
+  }
+
+  // 2.5. Пакет 2 JJK: защита в Территории Итадори (−20% / −60% от чужих Территорий) и Небесное ограничение Тодзи (−45% в чужих Территориях)
+  if (typeof getJjkPack2IncomingDmgMult === 'function') {
+    const p2DefMult = getJjkPack2IncomingDmgMult(defender, opts);
+    if (p2DefMult !== 1.0) {
+      dmg = Math.max(1, Math.round(dmg * p2DefMult));
+    }
   }
 
   // 3. Пассивка Годжо «Бесконечность»: при получении урона активируется (если не в КД) и режет урон на 75%
@@ -360,7 +378,10 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
   }
 
   // 4. Пассивка Махораги «Адаптация (Колесо Дхармы)»: 11 категорий, 8 шагов по -7% (до -56%; пробивные до 5 шагов -35%), КД 4.0 с/категория
-  if (defender.isPlayer && defender.heroClass === 'mahoraga' && defender.state !== 'dead') {
+  // Удары по душе Итадори внутри его Территории полностью отключают адаптацию Махораги!
+  const adaptDisabledBySoul =
+    typeof doesAttackDisableMahoragaAdapt === 'function' && doesAttackDisableMahoragaAdapt(attacker);
+  if (defender.isPlayer && defender.heroClass === 'mahoraga' && defender.state !== 'dead' && !adaptDisabledBySoul) {
     if (!defender.jjkAdaptMap) defender.jjkAdaptMap = {};
     const catInfo = getJjkCategoryInfo(dmgCategory);
     const catId = catInfo.id;
@@ -431,7 +452,8 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
   dmg = applyJjkDamageModifiers(attacker, target, dmg, {
     dmgType,
     dmgCategory: opts.dmgCategory,
-    pierceBarrier: !!opts.pierceBarrier
+    pierceBarrier: !!opts.pierceBarrier,
+    fromDomain: !!opts.fromDomain
   });
 
   // Боссы (Некромант / Паладин / Колосс)
@@ -1000,6 +1022,9 @@ function tryJjkPlayerAttack(p, inp, isVolley) {
     p.angle = inp.aim;
     return true;
   }
+  if (typeof tryJjkPack2PlayerAttack === 'function' && tryJjkPack2PlayerAttack(p, inp)) {
+    return true;
+  }
   return false;
 }
 
@@ -1019,10 +1044,16 @@ function tryJjkPlayerAlt(p, inp) {
     tryMahoragaDash(p, inp.aim);
     return true;
   }
+  if (typeof tryJjkPack2PlayerAlt === 'function' && tryJjkPack2PlayerAlt(p, inp)) {
+    return true;
+  }
   return false;
 }
 
 function tryJjkPlayerSkill(p, aimAngle) {
+  if (typeof tryJjkPack2PlayerSkill === 'function' && tryJjkPack2PlayerSkill(p, aimAngle)) {
+    return true;
+  }
   if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
@@ -1068,7 +1099,8 @@ function tryJjkPlayerSkill(p, aimAngle) {
       timer: dur,
       maxDuration: dur,
       tickTimer: 0,
-      immuneShownIds: new Set()
+      immuneShownIds: new Set(),
+      tojiSlowedIds: new Set()
     };
     jjkDomains.push(dom);
     emitSfx('bossRoar');
@@ -1087,15 +1119,24 @@ function tryJjkPlayerSkill(p, aimAngle) {
           emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
           continue;
         }
+        // Небесное ограничение Тодзи: вместо 1.5с стана — только лёгкое замедление 0.6с, продолжает двигаться и бить!
+        if (cand.isPlayer && cand.heroClass === 'toji') {
+          dom.tojiSlowedIds.add(cand.id);
+          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.6);
+          emitText(cand.x, cand.y - 46, 'НЕБЕСНОЕ ОГРАНИЧЕНИЕ!', '#8de8ff', 1.08);
+          continue;
+        }
         if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
+          const domResist =
+            typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
           cand.blocking = false;
           cand.state = 'stagger';
           cand.stateTimer = 0;
-          cand.stateDuration = 1.5;
+          cand.stateDuration = Math.max(0.2, 1.5 * domResist);
           cand.vx = 0;
           cand.vy = 0;
-          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.4);
-          emitText(cand.x, cand.y - 42, 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.05);
+          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.4 * domResist);
+          emitText(cand.x, cand.y - 42, domResist < 1 ? 'ПОДАВЛЕНИЕ!' : 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.05);
         }
       }
     }
@@ -1269,6 +1310,10 @@ function updateJjkPlayerPreState(p, inp, dt) {
       syncMahoragaAdaptSummary(p);
     }
   }
+
+  if (typeof updateJjkPack2PlayerPreState === 'function') {
+    updateJjkPack2PlayerPreState(p, inp, dt);
+  }
 }
 
 function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
@@ -1415,6 +1460,7 @@ function fireGojoWindupProjectile(p, armedPredatorSeq) {
 // ОБНОВЛЕНИЕ СНАРЯДОВ JJK (ВЫЗЫВАЕТСЯ ИЗ projectiles.js)
 // ============================================================================
 function isJjkProjectile(pr) {
+  if (typeof isJjkPack2Projectile === 'function' && isJjkPack2Projectile(pr)) return true;
   return (
     pr &&
     (pr.kind === 'jjk_blue' ||
@@ -1426,6 +1472,10 @@ function isJjkProjectile(pr) {
 }
 
 function updateJjkProjectileStep(pr, idx, dt) {
+  if (typeof isJjkPack2Projectile === 'function' && isJjkPack2Projectile(pr)) {
+    updateJjkPack2ProjectileStep(pr, idx, dt);
+    return;
+  }
   pr.life -= dt;
   pr.x += pr.vx * dt;
   pr.y += pr.vy * dt;
@@ -1687,6 +1737,7 @@ function updateJjkWorldEffects(dt) {
       // Безграничная Пустота: первые 1.5 с — полный паралич, оставшиеся 2.0 с — замедление и +25% урона
       const elapsed = Math.max(0, (dom.maxDuration || 3.5) - dom.timer);
       if (!dom.immuneShownIds) dom.immuneShownIds = new Set();
+      if (!dom.tojiSlowedIds) dom.tojiSlowedIds = new Set();
       for (const cand of [...players, ...enemies]) {
         if (cand.id === dom.ownerId || cand.state === 'dead') continue;
         if (isFriendly(owner, cand)) continue;
@@ -1698,12 +1749,26 @@ function updateJjkWorldEffects(dt) {
             }
             continue;
           }
-          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.25);
-          if (elapsed <= 1.5 && !isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
+          // Небесное ограничение Тодзи: без стана, только одноразовое лёгкое замедление 0.6с
+          if (cand.isPlayer && cand.heroClass === 'toji') {
+            if (!dom.tojiSlowedIds.has(cand.id)) {
+              dom.tojiSlowedIds.add(cand.id);
+              cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.6);
+              emitText(cand.x, cand.y - 46, 'НЕБЕСНОЕ ОГРАНИЧЕНИЕ!', '#8de8ff', 1.08);
+            }
+            continue;
+          }
+          const domResist =
+            typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
+          const maxStunWindow = 1.5 * domResist;
+          if (elapsed <= (dom.maxDuration || 3.5) * domResist) {
+            cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.25 * domResist);
+          }
+          if (elapsed <= maxStunWindow && !isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
             cand.blocking = false;
             cand.state = 'stagger';
             cand.stateTimer = 0;
-            cand.stateDuration = Math.max(0.15, 1.5 - elapsed);
+            cand.stateDuration = Math.max(0.12, maxStunWindow - elapsed);
             cand.vx *= Math.pow(0.01, dt);
             cand.vy *= Math.pow(0.01, dt);
           }
@@ -1734,7 +1799,8 @@ function updateJjkWorldEffects(dt) {
               dmgType: 'dot',
               dmgCategory: 'sukuna_slash',
               pierceArmorRatio: 0.5,
-              consumePredator: false
+              consumePredator: false,
+              fromDomain: true
             });
             if (dealt > 0) {
               hitAny = true;
@@ -1787,6 +1853,12 @@ function drawJjkWorldFallback(ctx) {
         ctx.lineWidth = 3.2;
         ctx.stroke();
       }
+    } else if (dom.kind === 'itadori_domain') {
+      ctx.fillStyle = 'rgba(42, 24, 30, 0.22)';
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.strokeStyle = `rgba(255, 136, 114, ${0.48 + pulse * 0.3})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(TILE, TILE, WORLD_W - TILE * 2, WORLD_H - TILE * 2);
     } else {
       g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
       g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');

@@ -41,7 +41,9 @@ const PVP_BALANCE = {
   jjkBaseHp: {
     gojo: 1260,
     sukuna: 1290,
-    mahoraga: 1420
+    mahoraga: 1420,
+    itadori: 1280,
+    toji: 1200
   },
   jjkPotionHealRatio: 0.25,
   gojoBlueDamageMult: 0.85, // 20 -> 17
@@ -578,6 +580,11 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     jjkPierceReady: false,
     jjkLastTech: '',
     jjkFlaskTimer: 0,
+    itadoriBfCd: 0,
+    tojiWeapon: 'dagger',
+    tojiAwakened: false,
+    tojiAwakenLinger: 0,
+    tojiHitCount: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
 
@@ -713,6 +720,11 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     jjkPierceReady: false,
     jjkLastTech: '',
     jjkFlaskTimer: 0,
+    itadoriBfCd: 0,
+    tojiWeapon: 'dagger',
+    tojiAwakened: false,
+    tojiAwakenLinger: 0,
+    tojiHitCount: 0,
     comboHitTargetId: '',
     comboHitExpire: 0,
     burstLeft: 0,
@@ -800,6 +812,11 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     jjkPierceReady: false,
     jjkLastTech: '',
     jjkFlaskTimer: 0,
+    itadoriBfCd: 0,
+    tojiWeapon: 'dagger',
+    tojiAwakened: false,
+    tojiAwakenLinger: 0,
+    tojiHitCount: 0,
 
     potions: !cfg.isBoss && !cfg.isSummon && !cfg.isGolem ? 0 : cfg.potions || 0,
     potionApplied: false,
