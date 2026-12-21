@@ -167,9 +167,20 @@ function selectPreviewHero(hid) {
 
 function renderMapSelectButtons() {
   if (!ui.mapSelectList) return;
+  const jjkUnlocked = isJjkUnlocked();
+  const visibleMapIds = window.MapCatalog.MAP_ORDER.filter((id) => {
+    const m = window.MapCatalog.getMap(id);
+    return jjkUnlocked || !m.isLargeJjkArena;
+  });
+  if (selectedMapPref !== 'auto' && !visibleMapIds.includes(selectedMapPref)) {
+    selectedMapPref = 'auto';
+    try {
+      window.localStorage.setItem(MAP_STORAGE_KEY, selectedMapPref);
+    } catch (_err) {}
+  }
   const options = [
     { id: 'auto', name: 'Авто (случайная)', desc: 'Новая карта каждый забег', isJjk: false },
-    ...window.MapCatalog.MAP_ORDER.map((id) => {
+    ...visibleMapIds.map((id) => {
       const m = window.MapCatalog.getMap(id);
       return { id: m.id, name: m.name, desc: m.shortDesc, isJjk: !!m.isLargeJjkArena };
     })
@@ -305,6 +316,9 @@ function syncDevWaveBtn() {
   if (ui.devMinibossSelect) {
     ui.devMinibossSelect.value = devState.miniBossPref || 'auto';
   }
+  if (ui.btnDevGotoJjkMap) {
+    ui.btnDevGotoJjkMap.disabled = net.isGuest();
+  }
 }
 
 function devSkipWave() {
@@ -346,6 +360,46 @@ function devGotoRoom() {
   }
   advanceToNextRoom();
   syncDevWaveBtn();
+  closeDevModal();
+}
+
+function devGotoJjkMap() {
+  if (net.isGuest()) return;
+  const mapId = ui.devJjkMapSelect ? ui.devJjkMapSelect.value : 'shibuya_station';
+  const mapObj = window.MapCatalog && window.MapCatalog.MAPS[mapId];
+  if (!mapObj) return;
+  selectedMapPref = mapId;
+  try {
+    window.localStorage.setItem(MAP_STORAGE_KEY, selectedMapPref);
+  } catch (_err) {}
+  renderMapSelectButtons();
+  if (hasStartedGame && !gameOver) {
+    markRunDevTainted();
+    applyArenaMap(mapId);
+    renderStaticArena();
+    if (typeof clearProjectilesAndZones === 'function') {
+      clearProjectilesAndZones();
+    } else {
+      projectiles.length = 0;
+      slashTrails.length = 0;
+      fireZones.length = 0;
+      if (typeof jjkDomains !== 'undefined') jjkDomains.length = 0;
+      if (typeof jjkSlashes !== 'undefined') jjkSlashes.length = 0;
+    }
+    const spawns = currentMap.spawns || [];
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p || p.state === 'dead') continue;
+      const sp = spawns[i % Math.max(1, spawns.length)] || { x: WORLD_W * 0.5, y: WORLD_H * 0.5 };
+      p.x = sp.x;
+      p.y = sp.y;
+      p.vx = 0;
+      p.vy = 0;
+    }
+    emitLog(`[DEV] Загружена JJK-арена: ${mapObj.name}.`, 'gold');
+  } else {
+    addLogLocal(`[DEV] Выбрана JJK-арена для PvP: ${mapObj.name}.`, 'gold');
+  }
   closeDevModal();
 }
 
@@ -451,6 +505,7 @@ function handleUnlockJjkHeroes() {
     addLogLocal('Открыты 3 секретных героя: Сатору Годжо, Рёмен Сукуна и Махорага!', 'gold');
   }
   syncSecretJjkUi();
+  renderMapSelectButtons();
   if (isHeroSelectOpen()) renderHeroListButtons();
   if (isProgressModalOpen()) renderProgressModal();
   if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
@@ -1166,6 +1221,7 @@ if (ui.devMinibossSelect) {
 }
 if (ui.btnDevGotoMiniboss) ui.btnDevGotoMiniboss.addEventListener('click', devGotoMiniBoss);
 if (ui.btnDevGotoRoom) ui.btnDevGotoRoom.addEventListener('click', devGotoRoom);
+if (ui.btnDevGotoJjkMap) ui.btnDevGotoJjkMap.addEventListener('click', devGotoJjkMap);
 if (ui.btnDevGotoBoss) ui.btnDevGotoBoss.addEventListener('click', devGotoBoss);
 if (ui.btnDevColossusS4) ui.btnDevColossusS4.addEventListener('click', () => devSetBossPhase(4));
 if (ui.btnDevColossusS5) ui.btnDevColossusS5.addEventListener('click', () => devSetBossPhase(5));

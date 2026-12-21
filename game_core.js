@@ -344,6 +344,8 @@ const ui = {
   btnDevGotoMiniboss: document.getElementById('btn-dev-goto-miniboss'),
   devRoomSelect: document.getElementById('dev-room-select'),
   btnDevGotoRoom: document.getElementById('btn-dev-goto-room'),
+  devJjkMapSelect: document.getElementById('dev-jjk-map-select'),
+  btnDevGotoJjkMap: document.getElementById('btn-dev-goto-jjk-map'),
   btnDevGotoBoss: document.getElementById('btn-dev-goto-boss'),
   btnDevColossusS4: document.getElementById('btn-dev-colossus-s4'),
   btnDevColossusS5: document.getElementById('btn-dev-colossus-s5'),

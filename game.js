@@ -206,9 +206,12 @@ function resetGame(overrideMode = null) {
     currentChapterId = 'castle';
     firstRoomId = typeof TRAINING_ARENA_MAP_ID !== 'undefined' ? TRAINING_ARENA_MAP_ID : 'castle_r1';
   } else if (gameMode === 'pvp') {
+    const jjkOk = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+    const prefMap = window.MapCatalog.MAPS[selectedMapPref];
+    const prefAllowed = !!prefMap && (jjkOk || !prefMap.isLargeJjkArena || (devState && devState.unlocked));
     firstRoomId =
-      selectedMapPref === 'auto' || !window.MapCatalog.MAPS[selectedMapPref]
-        ? window.MapCatalog.pickRandomPvpMapId()
+      selectedMapPref === 'auto' || !prefAllowed
+        ? window.MapCatalog.pickRandomPvpMapId(jjkOk)
         : selectedMapPref;
     currentChapterId = window.MapCatalog.getRoom(firstRoomId).chapterId || 'castle';
   } else {

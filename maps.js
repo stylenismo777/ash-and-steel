@@ -707,8 +707,12 @@
     return 'castle_boss';
   }
 
-  function pickRandomPvpMapId() {
-    return PVP_MAP_ORDER[Math.floor(Math.random() * PVP_MAP_ORDER.length)];
+  function pickRandomPvpMapId(includeJjk = false) {
+    const pool = includeJjk
+      ? PVP_MAP_ORDER
+      : PVP_MAP_ORDER.filter((id) => !MAPS[id] || !MAPS[id].isLargeJjkArena);
+    const list = pool.length ? pool : PVP_MAP_ORDER;
+    return list[Math.floor(Math.random() * list.length)];
   }
 
   function getDoorwayInfo(room) {
