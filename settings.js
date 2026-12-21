@@ -10,7 +10,8 @@
     moveRight: 'KeyD',
     dodge: 'Space',
     skill: 'KeyE',
-    potion: 'KeyQ',
+    extraSkill: 'KeyQ',
+    potion: 'Digit3',
     restart: 'KeyR',
     network: 'KeyN',
     mute: 'KeyM'
@@ -23,6 +24,7 @@
     { action: 'moveRight', label: 'Шаг вправо' },
     { action: 'dodge', label: 'Уворот / перекат' },
     { action: 'skill', label: 'Особое умение' },
+    { action: 'extraSkill', label: 'Доп. умение (маги JJK)' },
     { action: 'potion', label: 'Выпить зелье' },
     { action: 'restart', label: 'Быстрый рестарт' },
     { action: 'network', label: 'Сетевое лобби' },
@@ -110,10 +112,19 @@
           out.enableHitCinematics = parsed.enableHitCinematics;
         }
         if (parsed.keybinds && typeof parsed.keybinds === 'object') {
+          const hadExtraSkill =
+            typeof parsed.keybinds.extraSkill === 'string' && !!parsed.keybinds.extraSkill;
           for (const key of Object.keys(DEFAULT_KEYBINDS)) {
             if (typeof parsed.keybinds[key] === 'string' && parsed.keybinds[key]) {
               out.keybinds[key] = parsed.keybinds[key];
             }
+          }
+          // Миграция для старых сохранений: подтягиваем KeyQ для доп. умения, освобождая его от зелья
+          if (!hadExtraSkill) {
+            if (out.keybinds.potion === 'KeyQ') {
+              out.keybinds.potion = 'Digit3';
+            }
+            out.keybinds.extraSkill = 'KeyQ';
           }
         }
       }

@@ -1270,16 +1270,361 @@
 
   // =========================================================================
   // 5. ТЕРРИТОРИЯ «РОДНОЙ ГОРОД» (itadori_domain, fullMap: true)
-  // Атмосферная и 100% читаемая: центр чистый для боя, тёплые сумерки по краям!
+  // Белый молочно-снежный сквер родного города с декоративными объектами под бойцами!
+  // 0 ctx.shadowBlur, статичная привязка к (W, H), плавный fadeIn / fadeOut.
   // =========================================================================
+  function drawTownParkBench(ctx, x, y, rot, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+
+    // Мягкая тень на снегу
+    ctx.fillStyle = 'rgba(110, 124, 148, 0.24)';
+    ctx.beginPath();
+    ctx.roundRect(-27 * s, -7 * s, 58 * s, 21 * s, 4 * s);
+    ctx.fill();
+
+    // Чугунные ножки и боковые подлокотники
+    ctx.fillStyle = '#2d333d';
+    ctx.strokeStyle = '#15181e';
+    ctx.lineWidth = 1.25;
+    for (const lx of [-21, 21]) {
+      ctx.beginPath();
+      ctx.roundRect((lx - 2.6) * s, -10.5 * s, 5.2 * s, 21 * s, 1.5 * s);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Деревянные рейки сиденья и спинки (3 рейки сверху вниз)
+    const slats = [
+      { y: -8.2, h: 4.4, col: '#9e6c3f' },
+      { y: -2.4, h: 4.8, col: '#b8824e' },
+      { y: 3.6, h: 4.6, col: '#c7925c' }
+    ];
+    for (const sl of slats) {
+      ctx.fillStyle = sl.col;
+      ctx.strokeStyle = '#261d17';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.roundRect(-25 * s, sl.y * s, 50 * s, sl.h * s, 1.2 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      // Лёгкий снежный блик по верхнему краю рейки
+      ctx.strokeStyle = 'rgba(248, 250, 255, 0.42)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-23 * s, (sl.y + 0.9) * s);
+      ctx.lineTo(23 * s, (sl.y + 0.9) * s);
+      ctx.stroke();
+    }
+
+    // Заклёпки на чугунных планках
+    ctx.fillStyle = '#5d6778';
+    for (const lx of [-21, 21]) {
+      for (const ry of [-6, 0, 6]) {
+        ctx.beginPath();
+        ctx.arc(lx * s, ry * s, 1.1 * s, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawTownSandbox(ctx, x, y, w, h) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Тень под песочницей
+    ctx.fillStyle = 'rgba(116, 128, 150, 0.22)';
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5 + 4, -h * 0.5 + 5, w, h, 6);
+    ctx.fill();
+
+    // Деревянный бортик
+    ctx.fillStyle = '#b48454';
+    ctx.strokeStyle = '#2e2219';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Внутренний песок
+    const pad = 7;
+    const sandG = ctx.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+    sandG.addColorStop(0, '#efe1be');
+    sandG.addColorStop(0.55, '#e4d1a6');
+    sandG.addColorStop(1, '#d4bc8c');
+    ctx.fillStyle = sandG;
+    ctx.strokeStyle = '#6e5236';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5 + pad, -h * 0.5 + pad, w - pad * 2, h - pad * 2, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Лёгкие волны песка
+    ctx.strokeStyle = 'rgba(168, 138, 92, 0.42)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.26, -h * 0.12);
+    ctx.quadraticCurveTo(0, -h * 0.22, w * 0.24, -h * 0.06);
+    ctx.moveTo(-w * 0.22, h * 0.14);
+    ctx.quadraticCurveTo(w * 0.04, h * 0.04, w * 0.26, h * 0.18);
+    ctx.stroke();
+
+    // Маленькое красное ведёрко и жёлтый совочек в углу
+    const bx = -w * 0.22;
+    const by = h * 0.15;
+    ctx.fillStyle = '#d6454e';
+    ctx.strokeStyle = '#24181b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(bx, by, 5.2, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f2d399';
+    ctx.beginPath();
+    ctx.arc(bx, by, 3.0, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = '#e5b23a';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx + 8, by + 3);
+    ctx.lineTo(bx + 17, by - 4);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawTownSlide(ctx, x, y, rot, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+
+    // Мягкая падающая тень на снегу
+    ctx.fillStyle = 'rgba(105, 118, 142, 0.24)';
+    ctx.beginPath();
+    ctx.roundRect(-48 * s, -11 * s, 102 * s, 28 * s, 6 * s);
+    ctx.fill();
+
+    // Лесенка слева (4 жёлтые ступеньки между стальными поручнями)
+    ctx.fillStyle = '#e8b63a';
+    ctx.strokeStyle = '#232026';
+    ctx.lineWidth = 1.25;
+    for (let i = 0; i < 4; i++) {
+      const sx = (-44 + i * 7.5) * s;
+      ctx.beginPath();
+      ctx.roundRect(sx, -9.5 * s, 4.2 * s, 19 * s, 1.0 * s);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Стальные боковые поручни лесенки
+    ctx.strokeStyle = '#232026';
+    ctx.lineWidth = 4.2 * s;
+    ctx.lineCap = 'round';
+    for (const py of [-10.5, 10.5]) {
+      ctx.beginPath();
+      ctx.moveTo(-46 * s, py * s);
+      ctx.lineTo(-14 * s, py * s);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#6c7c92';
+    ctx.lineWidth = 2.2 * s;
+    for (const py of [-10.5, 10.5]) {
+      ctx.beginPath();
+      ctx.moveTo(-46 * s, py * s);
+      ctx.lineTo(-14 * s, py * s);
+      ctx.stroke();
+    }
+
+    // Верхняя площадка горки
+    ctx.fillStyle = '#e3b23c';
+    ctx.strokeStyle = '#232026';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-16 * s, -12.5 * s, 20 * s, 25 * s, 3 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Ограждение площадки
+    ctx.strokeStyle = '#cf4646';
+    ctx.lineWidth = 2.6 * s;
+    ctx.beginPath();
+    ctx.moveTo(-14 * s, -12 * s);
+    ctx.lineTo(3 * s, -12 * s);
+    ctx.moveTo(-14 * s, 12 * s);
+    ctx.lineTo(3 * s, 12 * s);
+    ctx.stroke();
+
+    // Гладкий голубовато-стальной скат горки
+    const chuteG = ctx.createLinearGradient(4 * s, -11 * s, 48 * s, 11 * s);
+    chuteG.addColorStop(0, '#5a9ec9');
+    chuteG.addColorStop(0.45, '#9ed4f2');
+    chuteG.addColorStop(0.85, '#6cb0db');
+    chuteG.addColorStop(1, '#4b86b0');
+    ctx.fillStyle = chuteG;
+    ctx.strokeStyle = '#232026';
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.roundRect(3 * s, -10.5 * s, 45 * s, 21 * s, 4 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Яркие красно-коралловые бортики ската
+    ctx.fillStyle = '#d64747';
+    ctx.strokeStyle = '#232026';
+    ctx.lineWidth = 1.2;
+    for (const by of [-12.2, 9.2]) {
+      ctx.beginPath();
+      ctx.roundRect(3 * s, by * s, 45 * s, 3.0 * s, 1.2 * s);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Продольные блики металла на скате
+    ctx.strokeStyle = 'rgba(245, 252, 255, 0.72)';
+    ctx.lineWidth = 1.8 * s;
+    ctx.beginPath();
+    ctx.moveTo(8 * s, -3.5 * s);
+    ctx.lineTo(43 * s, -3.5 * s);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawTownLampPost(ctx, x, y, s) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Тёплый мягкий ореол света вокруг фонаря
+    drawSoftGlow(
+      ctx,
+      0,
+      0,
+      46 * s,
+      'rgba(255, 224, 152, 0.28)',
+      'rgba(255, 206, 122, 0.12)',
+      'rgba(255, 196, 110, 0)'
+    );
+
+    // Длинная тень от столба на снегу
+    ctx.strokeStyle = 'rgba(104, 118, 144, 0.24)';
+    ctx.lineWidth = 4.5 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(24 * s, 16 * s);
+    ctx.stroke();
+
+    // Основание и верхний кованый плафон (вид сверху)
+    ctx.fillStyle = '#2b323d';
+    ctx.strokeStyle = '#14171d';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.2 * s, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Тёплое стекло фонаря
+    ctx.fillStyle = '#ffebb8';
+    ctx.strokeStyle = '#4a4030';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.0 * s, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Навершие колпака
+    ctx.fillStyle = '#1f252e';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.8 * s, 0, TAU);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawTownTree(ctx, x, y, r, variant) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Мягкая тень кроны на белом снегу
+    ctx.fillStyle = 'rgba(106, 120, 146, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(6, 7, r * 1.04, r * 0.96, 0.2, 0, TAU);
+    ctx.fill();
+
+    // Палитра кроны: 0 = парковая зелень, 1 = осенний янтарный клён, 2 = приглушённая ель
+    const pal =
+      variant === 1
+        ? { dark: '#9e5838', mid: '#cf7c4e', light: '#e8aa68', snow: 'rgba(250, 252, 255, 0.58)' }
+        : variant === 2
+          ? { dark: '#3e6650', mid: '#59876c', light: '#7ca88d', snow: 'rgba(246, 250, 255, 0.65)' }
+          : { dark: '#4d7856', mid: '#6e9c74', light: '#95bf94', snow: 'rgba(248, 251, 255, 0.60)' };
+
+    // Нижний слой листвы (5 перекрывающихся пушистых лепестков)
+    const lobes = [
+      { a: 0.2, d: 0.34, sr: 0.62 },
+      { a: 1.45, d: 0.36, sr: 0.60 },
+      { a: 2.75, d: 0.35, sr: 0.64 },
+      { a: 4.05, d: 0.33, sr: 0.58 },
+      { a: 5.25, d: 0.35, sr: 0.61 }
+    ];
+    ctx.fillStyle = pal.dark;
+    ctx.strokeStyle = '#252e29';
+    ctx.lineWidth = 1.45;
+    for (const lb of lobes) {
+      ctx.beginPath();
+      ctx.arc(Math.cos(lb.a) * r * lb.d, Math.sin(lb.a) * r * lb.d, r * lb.sr, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Средний слой листвы
+    ctx.fillStyle = pal.mid;
+    for (let i = 0; i < lobes.length; i++) {
+      const lb = lobes[i];
+      ctx.beginPath();
+      ctx.arc(
+        Math.cos(lb.a + 0.35) * r * (lb.d * 0.72),
+        Math.sin(lb.a + 0.35) * r * (lb.d * 0.72),
+        r * (lb.sr * 0.74),
+        0,
+        TAU
+      );
+      ctx.fill();
+    }
+
+    // Светлая верхушка кроны + лёгкая припорошенность снегом
+    ctx.fillStyle = pal.light;
+    ctx.beginPath();
+    ctx.arc(-r * 0.1, -r * 0.1, r * 0.44, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = pal.snow;
+    ctx.beginPath();
+    ctx.arc(-r * 0.14, -r * 0.16, r * 0.26, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(r * 0.22, -r * 0.2, r * 0.16, 0, TAU);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function drawDomain(ctx, dom, gameTime) {
     if (!dom || dom.kind !== 'itadori_domain' || (dom.timer || 0) <= 0) return;
 
     const t = gameTime || 0;
     const maxDur = Math.max(1, dom.maxDuration || 12);
     const elapsed = maxDur - dom.timer;
-    const enter = clamp(elapsed / 0.45, 0, 1);
-    const exit = clamp(dom.timer / 0.65, 0, 1);
+    const enter = clamp(elapsed / 0.55, 0, 1);
+    const exit = clamp(dom.timer / 0.75, 0, 1);
     const alpha = Math.min(enter, exit);
     if (alpha <= 0.01) return;
 
@@ -1305,107 +1650,151 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1. Тёпло-сумеречная дымка по краям (центр абсолютно чистый и прозрачный!)
-    const vigG = ctx.createRadialGradient(cx, cy, diagR * 0.34, cx, cy, diagR * 1.04);
-    vigG.addColorStop(0, 'rgba(255, 190, 130, 0.02)');
-    vigG.addColorStop(0.55, 'rgba(138, 44, 48, 0.10)');
-    vigG.addColorStop(0.84, 'rgba(72, 20, 30, 0.25)');
-    vigG.addColorStop(1, 'rgba(34, 10, 18, 0.42)');
-    ctx.fillStyle = vigG;
+    // 1. Светлый белый / молочно-снежный фон на всю карту (~0.83–0.88 альфа, чтобы арена стала белой, а бойцы и зоны атак были 100% контрастны)
+    const bgG = ctx.createRadialGradient(cx, cy, diagR * 0.12, cx, cy, diagR * 1.04);
+    bgG.addColorStop(0, 'rgba(249, 250, 253, 0.83)');
+    bgG.addColorStop(0.58, 'rgba(240, 244, 250, 0.85)');
+    bgG.addColorStop(0.86, 'rgba(224, 231, 242, 0.87)');
+    bgG.addColorStop(1, 'rgba(198, 210, 228, 0.88)');
+    ctx.fillStyle = bgG;
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Мягкие золотисто-багровые закатные лучи из верхних углов (очень лёгкие, не мешают обзору)
-    const rayConfigs = [
-      { x0: 0, y0: 0, x1: W * 0.44, y1: H * 0.78, w: 96, col: 'rgba(255, 198, 126, 0.055)' },
-      { x0: W * 0.22, y0: 0, x1: W * 0.66, y1: H * 0.85, w: 72, col: 'rgba(255, 118, 112, 0.045)' },
-      { x0: W, y0: 0, x1: W * 0.54, y1: H * 0.82, w: 88, col: 'rgba(255, 178, 118, 0.05)' }
-    ];
-    for (let i = 0; i < rayConfigs.length; i++) {
-      const rc = rayConfigs[i];
-      const sway = Math.sin(t * 0.55 + i * 1.7) * 24;
-      const rg = ctx.createLinearGradient(rc.x0, rc.y0, rc.x1 + sway, rc.y1);
-      rg.addColorStop(0, rc.col);
-      rg.addColorStop(1, 'rgba(255, 140, 100, 0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath();
-      ctx.moveTo(rc.x0 - rc.w * 0.35, rc.y0);
-      ctx.lineTo(rc.x0 + rc.w * 0.35, rc.y0);
-      ctx.lineTo(rc.x1 + sway + rc.w, rc.y1);
-      ctx.lineTo(rc.x1 + sway - rc.w, rc.y1);
-      ctx.closePath();
-      ctx.fill();
-    }
+    // Мягкие зимние сугробы-блики по углам для объёма
+    drawSoftGlow(ctx, W * 0.14, H * 0.18, Math.min(W, H) * 0.32, 'rgba(255, 255, 255, 0.34)', 'rgba(232, 240, 252, 0.16)', 'rgba(220, 232, 248, 0)');
+    drawSoftGlow(ctx, W * 0.86, H * 0.80, Math.min(W, H) * 0.34, 'rgba(255, 255, 255, 0.30)', 'rgba(226, 236, 250, 0.14)', 'rgba(215, 228, 246, 0)');
 
-    // 3. Аккуратная рамка границ Территории по периметру арены
-    const borderPulse = 0.5 + 0.5 * Math.sin(t * 4.2);
-    ctx.strokeStyle = `rgba(255, 152, 116, ${(0.34 + borderPulse * 0.22).toFixed(3)})`;
+    // 2. Извилистая парковая тропинка через сквер (статична по координатам карты)
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(182, 176, 166, 0.62)';
+    ctx.lineWidth = 60;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.10, H * 0.86);
+    ctx.bezierCurveTo(W * 0.32, H * 0.66, W * 0.36, H * 0.44, W * 0.54, H * 0.46);
+    ctx.bezierCurveTo(W * 0.72, H * 0.48, W * 0.74, H * 0.26, W * 0.90, H * 0.14);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(228, 223, 214, 0.78)';
+    ctx.lineWidth = 52;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.10, H * 0.86);
+    ctx.bezierCurveTo(W * 0.32, H * 0.66, W * 0.36, H * 0.44, W * 0.54, H * 0.46);
+    ctx.bezierCurveTo(W * 0.72, H * 0.48, W * 0.74, H * 0.26, W * 0.90, H * 0.14);
+    ctx.stroke();
+
+    // Аккуратная пунктирная кромка плиток дорожки
+    ctx.strokeStyle = 'rgba(164, 158, 148, 0.42)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(W * 0.10, H * 0.86);
+    ctx.bezierCurveTo(W * 0.32, H * 0.66, W * 0.36, H * 0.44, W * 0.54, H * 0.46);
+    ctx.bezierCurveTo(W * 0.72, H * 0.48, W * 0.74, H * 0.26, W * 0.90, H * 0.14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 3. Декоративные неразрушаемые объекты родного города (строго под бойцами)
+    // Песочница и детская горка в зоне площадки
+    drawTownSandbox(ctx, W * 0.23, H * 0.31, 86, 62);
+    drawTownSlide(ctx, W * 0.34, H * 0.26, -0.22, 1.0);
+
+    // Парковые скамейки
+    drawTownParkBench(ctx, W * 0.66, H * 0.23, 0.18, 1.0);
+    drawTownParkBench(ctx, W * 0.27, H * 0.73, -0.26, 1.0);
+    drawTownParkBench(ctx, W * 0.74, H * 0.71, -0.14, 1.0);
+
+    // Фонарные столбы вдоль тропинки
+    drawTownLampPost(ctx, W * 0.43, H * 0.33, 1.0);
+    drawTownLampPost(ctx, W * 0.58, H * 0.64, 1.0);
+    drawTownLampPost(ctx, W * 0.79, H * 0.40, 1.0);
+
+    // Деревья по краям сквера (зелень + осенние клёны, не перекрывают центр боя)
+    drawTownTree(ctx, W * 0.12, H * 0.20, 34, 0);
+    drawTownTree(ctx, W * 0.87, H * 0.24, 36, 1);
+    drawTownTree(ctx, W * 0.13, H * 0.77, 35, 2);
+    drawTownTree(ctx, W * 0.85, H * 0.79, 34, 0);
+    drawTownTree(ctx, W * 0.52, H * 0.13, 30, 1);
+    drawTownTree(ctx, W * 0.47, H * 0.87, 32, 2);
+
+    // 4. Аккуратная рамка границ Территории по периметру арены
+    const borderPulse = 0.5 + 0.5 * Math.sin(t * 3.8);
+    ctx.strokeStyle = `rgba(186, 48, 72, ${(0.36 + borderPulse * 0.2).toFixed(3)})`;
     ctx.lineWidth = 3.0;
     ctx.strokeRect(tile * 0.75, tile * 0.75, W - tile * 1.5, H - tile * 1.5);
 
-    ctx.strokeStyle = `rgba(255, 220, 168, ${(0.18 + borderPulse * 0.14).toFixed(3)})`;
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = `rgba(110, 134, 168, ${(0.28 + borderPulse * 0.14).toFixed(3)})`;
+    ctx.lineWidth = 1.25;
     ctx.setLineDash([14, 10]);
     ctx.strokeRect(tile * 0.92, tile * 0.92, W - tile * 1.84, H - tile * 1.84);
     ctx.setLineDash([]);
 
-    // 4. Осенние лепестки-искры (золотистые, коралловые, багровые — плавно кружатся)
-    const petalCount = 22;
-    for (let i = 0; i < petalCount; i++) {
-      const speedX = 16 + (i % 5) * 6;
-      const speedY = 12 + (i % 4) * 5;
-      const px = ((i * 173.7 + t * speedX + Math.sin(t * 1.1 + i) * 28) % W + W) % W;
-      const py = ((i * 119.3 + t * speedY + Math.cos(t * 0.9 + i * 1.3) * 18) % H + H) % H;
-      const rot = t * (1.2 + (i % 3) * 0.5) + i * 1.4;
-      const pAlpha = 0.36 + 0.24 * Math.sin(t * 2.4 + i * 2.1);
+    // 5. Спокойно падающие снежинки и редкие лепестки
+    const flakeCount = 26;
+    for (let i = 0; i < flakeCount; i++) {
+      const speedX = 10 + (i % 5) * 4;
+      const speedY = 14 + (i % 4) * 5;
+      const px = ((i * 173.7 + t * speedX + Math.sin(t * 1.0 + i) * 24) % W + W) % W;
+      const py = ((i * 119.3 + t * speedY + Math.cos(t * 0.8 + i * 1.3) * 14) % H + H) % H;
+      const fAlpha = 0.45 + 0.25 * Math.sin(t * 2.2 + i * 1.9);
 
       ctx.save();
       ctx.translate(px, py);
-      ctx.rotate(rot);
-      ctx.globalAlpha = alpha * pAlpha;
-      ctx.fillStyle = i % 3 === 0 ? '#ffd59e' : i % 3 === 1 ? '#ff8b7d' : '#e63956';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 4.4, 2.0, 0, 0, TAU);
-      ctx.fill();
+      ctx.globalAlpha = alpha * fAlpha;
+      if (i % 6 === 0) {
+        ctx.rotate(t * 1.3 + i);
+        ctx.fillStyle = '#e06478';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 3.8, 1.8, 0, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = 'rgba(130, 152, 185, 0.55)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.0 + (i % 3) * 0.65, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
-    // 5. Тонкое кольцо «ударов по душе» вокруг Итадори
+    // 6. Контрастное кольцо «ударов по душе» вокруг Итадори (чётко читается на белом фоне!)
     if (ox != null && oy != null) {
       const soulR = 46 + Math.sin(t * 4.5) * 2.5;
       drawSoftGlow(
         ctx,
         ox,
         oy,
-        soulR * 1.35,
-        ownerBfReady ? 'rgba(255, 56, 86, 0.16)' : 'rgba(255, 186, 128, 0.12)',
-        'rgba(220, 72, 88, 0.06)',
+        soulR * 1.3,
+        ownerBfReady ? 'rgba(220, 24, 58, 0.22)' : 'rgba(185, 58, 78, 0.14)',
+        'rgba(150, 28, 52, 0.07)',
         'rgba(40, 8, 16, 0)'
       );
 
       ctx.save();
       ctx.translate(ox, oy);
       ctx.rotate(t * 0.85);
-      ctx.strokeStyle = ownerBfReady ? 'rgba(255, 68, 96, 0.62)' : 'rgba(255, 184, 134, 0.48)';
-      ctx.lineWidth = 1.75;
+      ctx.strokeStyle = ownerBfReady ? 'rgba(210, 20, 52, 0.78)' : 'rgba(156, 48, 68, 0.56)';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.arc(0, 0, soulR, 0, TAU);
       ctx.stroke();
 
-      // Внутренний пунктирный контур души
       ctx.rotate(-t * 1.55);
-      ctx.strokeStyle = ownerBfReady ? 'rgba(255, 210, 220, 0.52)' : 'rgba(255, 228, 178, 0.38)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = ownerBfReady ? 'rgba(24, 10, 16, 0.62)' : 'rgba(92, 36, 52, 0.45)';
+      ctx.lineWidth = 1.3;
       ctx.setLineDash([7, 9]);
       ctx.beginPath();
       ctx.arc(0, 0, soulR - 6.5, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 6 тонких меток по кругу
       for (let k = 0; k < 6; k++) {
         const a = k * (TAU / 6);
-        ctx.strokeStyle = ownerBfReady ? 'rgba(255, 86, 112, 0.72)' : 'rgba(255, 198, 146, 0.55)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = ownerBfReady ? 'rgba(218, 24, 56, 0.82)' : 'rgba(148, 46, 66, 0.62)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * (soulR - 4), Math.sin(a) * (soulR - 4));
         ctx.lineTo(Math.cos(a) * (soulR + 4), Math.sin(a) * (soulR + 4));
@@ -1414,12 +1803,12 @@
       ctx.restore();
     }
 
-    // 6. Редкие трескучие чёрно-алые разряды Чёрной молнии по периметру и у кольца
+    // 7. Редкие трескучие чёрно-алые разряды Чёрной молнии по периметру и у кольца
     for (let i = 0; i < 4; i++) {
       const cycle = (t * 1.45 + i * 0.73) % 1;
-      if (cycle > 0.22) continue; // Вспыхивают редко, не рябят
+      if (cycle > 0.22) continue;
       const slot = Math.floor(t * 1.45 + i * 0.73);
-      const sparkAlpha = Math.sin((cycle / 0.22) * PI) * 0.85;
+      const sparkAlpha = Math.sin((cycle / 0.22) * PI) * 0.88;
       ctx.save();
       ctx.globalAlpha = alpha * sparkAlpha;
       let x0, y0, x1, y1;

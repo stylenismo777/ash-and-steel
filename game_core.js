@@ -625,6 +625,7 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     lastAtkSeq: 0,
     lastAltSeq: 0,
     lastSkillSeq: 0,
+    lastExtraSkillSeq: 0,
     lastDodgeSeq: 0,
     lastPotSeq: 0,
     skillCooldown: 0,
@@ -942,9 +943,11 @@ const localInput = {
   aimDist: 160,
   atkHold: false,
   block: false,
+  extraSkill: false,
   atkSeq: 0,
   altSeq: 0,
   skillSeq: 0,
+  extraSkillSeq: 0,
   dodgeSeq: 0,
   potSeq: 0
 };
@@ -958,9 +961,11 @@ function makeEmptyInput(defaultAim = PI) {
     aimDist: 160,
     block: false,
     atkHold: false,
+    extraSkill: false,
     atkSeq: 0,
     altSeq: 0,
     skillSeq: 0,
+    extraSkillSeq: 0,
     dodgeSeq: 0,
     potSeq: 0
   };

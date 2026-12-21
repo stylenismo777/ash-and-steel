@@ -323,6 +323,7 @@ function resetGame(overrideMode = null) {
       p.lastAtkSeq = inp.atkSeq;
       p.lastAltSeq = inp.altSeq || 0;
       p.lastSkillSeq = inp.skillSeq || 0;
+      p.lastExtraSkillSeq = inp.extraSkillSeq || 0;
       p.lastDodgeSeq = inp.dodgeSeq;
       p.lastPotSeq = inp.potSeq;
     }
@@ -727,6 +728,7 @@ function refreshLocalMovementInput() {
   localInput.iy = iy;
   localInput.block = !modalOpen && mouse.rightDown;
   localInput.atkHold = !modalOpen && mouse.leftDown;
+  localInput.extraSkill = !modalOpen && keys.has(kb.extraSkill || 'KeyQ');
 
   const me = getMyPlayer();
   if (me) {

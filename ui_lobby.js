@@ -868,7 +868,7 @@ function renderControlsHint(st) {
     <div><kbd>ЛКМ</kbd> атака</div>
     <div><kbd>ПКМ</kbd> блок / приём</div>
     <div><kbd>${fmt(kb.dodge)}</kbd> уворот</div>
-    <div><kbd>${fmt(kb.potion)}</kbd> зелье • <kbd>${fmt(kb.network)}</kbd> сеть</div>
+    <div><kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения • <kbd>${fmt(kb.potion || 'Digit3')}</kbd> зелье</div>
   `;
 }
 
@@ -942,13 +942,12 @@ canvas.addEventListener('mousedown', (e) => {
     mouse.rightDown = true;
     const me = getMyPlayer();
     const offKind = me ? window.HeroCatalog.getHero(me.heroClass).offhandKind : '';
-    if (
-      offKind === 'volley' ||
-      offKind === 'magma_wall' ||
-      offKind === 'gojo_red' ||
-      offKind === 'maho_dash' ||
-      offKind === 'sukuna_fuga'
-    ) {
+    const isBlockOffhand =
+      offKind === 'shield' ||
+      offKind === 'parry_blade' ||
+      offKind === 'counter_block' ||
+      offKind === 'guard_only';
+    if (offKind && !isBlockOffhand) {
       localInput.altSeq++;
     }
     refreshLocalMovementInput();
@@ -1083,7 +1082,11 @@ window.addEventListener('keydown', (e) => {
     localInput.skillSeq++;
     refreshLocalMovementInput();
     sendGuestInput(true);
-  } else if (e.code === kb.potion || e.code === 'Digit3') {
+  } else if (e.code === (kb.extraSkill || 'KeyQ')) {
+    localInput.extraSkillSeq++;
+    refreshLocalMovementInput();
+    sendGuestInput(true);
+  } else if (e.code === (kb.potion || 'Digit3')) {
     localInput.potSeq++;
     sendGuestInput(true);
   } else if (e.code === kb.restart) {

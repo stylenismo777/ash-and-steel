@@ -684,6 +684,12 @@ function updatePlayer(p, inp, dt) {
     p.lastSkillSeq = inp.skillSeq;
     tryPlayerSkill(p, inp.aim);
   }
+  if ((inp.extraSkillSeq || 0) > (p.lastExtraSkillSeq || 0)) {
+    p.lastExtraSkillSeq = inp.extraSkillSeq;
+    if (typeof handleJjkExtraSkill === 'function') {
+      handleJjkExtraSkill(p, inp);
+    }
+  }
   if (inp.dodgeSeq > p.lastDodgeSeq) {
     p.lastDodgeSeq = inp.dodgeSeq;
     tryPlayerDodge(p, inp.ix, inp.iy);

@@ -993,9 +993,11 @@ function sendGuestInput(force = false) {
     ad: Math.round(localInput.aimDist || 160),
     blk: localInput.block ? 1 : 0,
     ah: localInput.atkHold ? 1 : 0,
+    exh: localInput.extraSkill ? 1 : 0,
     atk: localInput.atkSeq,
     alt: localInput.altSeq,
     sk: localInput.skillSeq,
+    exk: localInput.extraSkillSeq,
     ddg: localInput.dodgeSeq,
     pot: localInput.potSeq
   });
@@ -1093,9 +1095,11 @@ net.onMessage = (msg, fromPlayerId) => {
       aimDist: clamp(Number(msg.ad) || 160, 0, 320),
       block: !!msg.blk,
       atkHold: !!msg.ah,
+      extraSkill: !!msg.exh,
       atkSeq: Number(msg.atk) || 0,
       altSeq: Number(msg.alt) || 0,
       skillSeq: Number(msg.sk) || 0,
+      extraSkillSeq: Number(msg.exk) || 0,
       dodgeSeq: Number(msg.ddg) || 0,
       potSeq: Number(msg.pot) || 0
     };
