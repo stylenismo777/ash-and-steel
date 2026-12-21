@@ -4,8 +4,9 @@
 function drawFighter(e) {
   if (!e.isPlayer && e.golemAirborne) return;
   const isP = e.isPlayer;
-  const pHero = isP ? window.HeroCatalog.getHero(e.heroClass) : null;
-  const pCol = isP ? getPlayerColors(e.palette) : null;
+  const renderAsHero = isP || (!!e.isHeroDummy && !!e.heroClass);
+  const pHero = renderAsHero ? window.HeroCatalog.getHero(e.heroClass) : null;
+  const pCol = isP ? getPlayerColors(e.palette) : renderAsHero ? (pHero && pHero.colors ? pHero.colors : getPlayerColors('p2')) : null;
   const eCfg = !isP ? window.EnemyCatalog.getArchetype(e.archetype) : null;
   let eCol = eCfg ? eCfg.colors : pHero ? pHero.colors : null;
   const isColossus = !isP && e.archetype === 'boss_knight';
@@ -17,7 +18,7 @@ function drawFighter(e) {
   } else if (isColossus && cStage >= 5) {
     eCol = { cloak: '#45080c', armor: '#a8181c', pauldron: '#d62828', helm: '#8f1216', eye: 'rgba(255, 232, 92, 0.98)', blade: '#ff3b3b' };
   }
-  const weaponKind = isP ? e.weaponKind || pHero.weaponKind || 'sword' : e.weaponKind || eCfg.weaponKind || 'sword';
+  const weaponKind = renderAsHero ? e.weaponKind || (pHero && pHero.weaponKind) || 'sword' : e.weaponKind || (eCfg && eCfg.weaponKind) || 'sword';
   const isBoss = !isP && !!e.isBoss;
 
   ctx.save();
@@ -27,7 +28,7 @@ function drawFighter(e) {
   }
 
   if (e.state === 'dead' || e.state === 'collapsed') {
-    window.EntityRenderer.drawDeadBody(ctx, e, { isP, pCol, eCol, isBoss });
+    window.EntityRenderer.drawDeadBody(ctx, e, { isP: renderAsHero, pCol, eCol, isBoss });
     ctx.restore();
     return;
   }
@@ -848,7 +849,7 @@ function drawFighter(e) {
   }
 
   window.EntityRenderer.drawFighterBody(ctx, e, {
-    isP,
+    isP: renderAsHero,
     pHero,
     pCol,
     eCol,

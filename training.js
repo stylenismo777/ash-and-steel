@@ -16,12 +16,20 @@ const TRAINING_HERO_SHORT_NAMES = {
   samurai: 'Самурай',
   gojo: 'Годжо',
   sukuna: 'Сукуна',
-  mahoraga: 'Махорага'
+  mahoraga: 'Махорага',
+  itadori: 'Итадори',
+  toji: 'Тодзи',
+  mahito: 'Махито',
+  kashimo: 'Касимо',
+  hakari: 'Хакари',
+  yuta: 'Юта',
+  geto: 'Гето'
 };
 
 const trainingState = {
   active: false,
   dummyMode: 'passive', // 'passive' | 'sparring'
+  dummyHeroId: 'guard', // 'guard' | любой heroId из HeroCatalog
   dummyHomeX: 624,
   dummyHomeY: 340,
   lastHitDamage: 0,
@@ -46,6 +54,9 @@ function resetTrainingMetrics() {
   trainingState.comboStartTime = 0;
   trainingState.lastHitTime = -99;
   trainingState.dps = 0;
+  if (ui.trainingDummySelect) {
+    ui.trainingDummySelect.value = trainingState.dummyHeroId || 'guard';
+  }
   syncTrainingStatsUi();
 }
 
@@ -57,10 +68,31 @@ function deactivateTrainingMode() {
   }
 }
 
-function createTrainingDummy() {
-  const x = trainingState.dummyHomeX;
-  const y = trainingState.dummyHomeY;
-  const e = createEnemy('training_dummy', x, y, 'guard', 1.0);
+function getTrainingDummyArchetypeForHero(heroId) {
+  if (heroId === 'archer') return 'archer';
+  if (heroId === 'mage') return 'mage';
+  if (heroId === 'assassin' || heroId === 'toji') return 'assassin';
+  if (heroId === 'spearman' || heroId === 'kashimo') return 'spearman';
+  if (heroId === 'berserker' || heroId === 'mahoraga' || heroId === 'itadori' || heroId === 'hakari') return 'berserker';
+  return 'guard';
+}
+
+function getTrainingDummyDisplayName(heroId, mode) {
+  if (heroId && heroId !== 'guard' && window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[heroId]) {
+    const h = window.HeroCatalog.getHero(heroId);
+    return mode === 'sparring' ? `${h.name} (СПАРРИНГ)` : `${h.name} (МАНЕКЕН)`;
+  }
+  return mode === 'sparring' ? 'СПАРРИНГ-СТРАЖ' : 'ТРЕНИРОВОЧНЫЙ МАНЕКЕН';
+}
+
+function createTrainingDummy(posX, posY) {
+  const x = typeof posX === 'number' ? posX : trainingState.dummyHomeX;
+  const y = typeof posY === 'number' ? posY : trainingState.dummyHomeY;
+  const heroId = trainingState.dummyHeroId || 'guard';
+  const isCustomHero =
+    heroId !== 'guard' && window.HeroCatalog && !!window.HeroCatalog.HERO_CLASSES[heroId];
+  const arch = isCustomHero ? getTrainingDummyArchetypeForHero(heroId) : 'guard';
+  const e = createEnemy('training_dummy', x, y, arch, 1.0);
   e.isTrainingDummy = true;
   e.hp = TRAINING_DUMMY_HP;
   e.maxHp = TRAINING_DUMMY_HP;
@@ -68,11 +100,55 @@ function createTrainingDummy() {
   e.armor = 0;
   e.angle = PI * 0.5;
   e.targetAngle = PI * 0.5;
-  e.name = trainingState.dummyMode === 'sparring' ? 'СПАРРИНГ-СТРАЖ' : 'ТРЕНИРОВОЧНЫЙ МАНЕКЕН';
+
+  if (isCustomHero) {
+    const hero = window.HeroCatalog.getHero(heroId);
+    e.isHeroDummy = true;
+    e.heroClass = hero.id;
+    e.weaponKind = hero.weaponKind || e.weaponKind;
+    e.offhandKind = hero.offhandKind || e.offhandKind;
+    e.attackDamage = Math.max(12, Math.round((hero.attackDamage || 22) * 0.85));
+    e.attackReach = Math.max(54, Math.min(96, hero.attackReach || e.attackReach));
+    e.moveSpeed = Math.round((hero.moveSpeed || 190) * 0.85);
+    e.armor = hero.armor || 0;
+    if (hero.id === 'toji') {
+      e.tojiWeapon = 'spear';
+      e.weaponKind = 'toji_spear';
+    }
+    if (typeof YUTA_DEFAULT_TECH_BY_CLASS !== 'undefined' && YUTA_DEFAULT_TECH_BY_CLASS[hero.id]) {
+      e.jjkLastTech = YUTA_DEFAULT_TECH_BY_CLASS[hero.id];
+    }
+  } else {
+    e.isHeroDummy = false;
+  }
+
+  e.name = getTrainingDummyDisplayName(heroId, trainingState.dummyMode);
   e.aiLabel = trainingState.dummyMode === 'sparring' ? 'СПАРРИНГ' : 'МАНЕКЕН';
-  e.aiLabelTone = '';
+  e.aiLabelTone = trainingState.dummyMode === 'sparring' ? 'warn' : '';
   resolveCircleRects(e);
   return e;
+}
+
+function switchTrainingDummyHero(heroId) {
+  if (!isTrainingMode()) return;
+  const nextId =
+    heroId && heroId !== 'guard' && window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[heroId]
+      ? heroId
+      : 'guard';
+  trainingState.dummyHeroId = nextId;
+
+  const oldDummy = getTrainingDummy();
+  const dx = oldDummy ? oldDummy.x : trainingState.dummyHomeX;
+  const dy = oldDummy ? oldDummy.y : trainingState.dummyHomeY;
+  enemies = enemies.filter((e) => !e || !e.isTrainingDummy);
+  const nextDummy = createTrainingDummy(dx, dy);
+  enemies.push(nextDummy);
+
+  emitParticles(nextDummy.x, nextDummy.y, '#c084fc', 16, 30, 140, 0.2, 0.45, 3.2);
+  emitText(nextDummy.x, nextDummy.y - 44, nextDummy.name, '#e9d5ff', 1.0);
+  emitSfx('block');
+  addLogLocal(`Полигон: образ манекена — ${nextDummy.name}.`, 'steel');
+  syncTrainingPanelUi();
 }
 
 function setupTrainingArena() {
@@ -139,7 +215,7 @@ function setTrainingDummyMode(mode) {
 
   const dummy = getTrainingDummy();
   if (dummy) {
-    dummy.name = nextMode === 'sparring' ? 'СПАРРИНГ-СТРАЖ' : 'ТРЕНИРОВОЧНЫЙ МАНЕКЕН';
+    dummy.name = getTrainingDummyDisplayName(trainingState.dummyHeroId, nextMode);
     dummy.state = 'idle';
     dummy.stateTimer = 0;
     dummy.vx = 0;
@@ -199,6 +275,10 @@ function resetTrainingCooldownsAndVitals() {
     me.sukunaLmbCd = 0;
     me.mahoAdaptCd = 0;
     me.mahoAdaptBuffTimer = 0;
+    me.yutaExtraCd = 0;
+    me.getoSwapCd = 0;
+    me.itadoriBfCd = 0;
+    me.kashimoExhaustTimer = 0;
     if (typeof resetMahoragaAdaptation === 'function') resetMahoragaAdaptation(me);
     me.counterReadyTimer = 0;
     me.enraged = false;
@@ -282,6 +362,9 @@ function onTrainingDamageRecorded(attacker, target, dmg) {
 
   const span = gameTime - trainingState.comboStartTime;
   trainingState.dps = span < 0.25 ? trainingState.comboDamage : trainingState.comboDamage / span;
+  if (ui.trainingDummySelect) {
+    ui.trainingDummySelect.value = trainingState.dummyHeroId || 'guard';
+  }
   syncTrainingStatsUi();
 }
 
@@ -421,6 +504,27 @@ function renderTrainingHeroSwitcher() {
       switchTrainingHero(btn.dataset.hero);
     });
   }
+  renderTrainingDummySelector();
+}
+
+function renderTrainingDummySelector() {
+  if (!ui.trainingDummySelect || !window.HeroCatalog) return;
+  const visibleHeroes = window.HeroCatalog.getVisibleHeroOrder
+    ? window.HeroCatalog.getVisibleHeroOrder()
+    : window.HeroCatalog.HERO_ORDER;
+  if (trainingState.dummyHeroId !== 'guard' && !visibleHeroes.includes(trainingState.dummyHeroId)) {
+    trainingState.dummyHeroId = 'guard';
+  }
+  const opts = [
+    '<option value="guard">Страж (обычный манекен)</option>',
+    ...visibleHeroes.map((hid) => {
+      const h = window.HeroCatalog.getHero(hid);
+      const shortName = TRAINING_HERO_SHORT_NAMES[hid] || h.name;
+      return `<option value="${hid}">${shortName} — ${h.name}</option>`;
+    })
+  ];
+  ui.trainingDummySelect.innerHTML = opts.join('');
+  ui.trainingDummySelect.value = trainingState.dummyHeroId || 'guard';
 }
 
 function syncTrainingPanelUi() {
@@ -436,6 +540,9 @@ function syncTrainingPanelUi() {
     for (const btn of ui.trainingHeroSwitcher.querySelectorAll('.training-hero-btn')) {
       btn.classList.toggle('active', btn.dataset.hero === activeHero);
     }
+  }
+  if (ui.trainingDummySelect) {
+    ui.trainingDummySelect.value = trainingState.dummyHeroId || 'guard';
   }
   syncTrainingStatsUi();
 }
@@ -478,4 +585,9 @@ if (ui.btnTrainingReset) {
 }
 if (ui.btnTrainingMenu) {
   ui.btnTrainingMenu.addEventListener('click', exitTrainingToMenu);
+}
+if (ui.trainingDummySelect) {
+  ui.trainingDummySelect.addEventListener('change', () => {
+    switchTrainingDummyHero(ui.trainingDummySelect.value);
+  });
 }

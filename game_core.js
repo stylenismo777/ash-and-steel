@@ -273,6 +273,7 @@ const ui = {
   btnTrainingSparring: document.getElementById('btn-training-sparring'),
   btnTrainingReset: document.getElementById('btn-training-reset'),
   btnTrainingMenu: document.getElementById('btn-training-menu'),
+  trainingDummySelect: document.getElementById('training-dummy-select'),
   trainingHeroSwitcher: document.getElementById('training-hero-switcher'),
 
   // Выбор героя

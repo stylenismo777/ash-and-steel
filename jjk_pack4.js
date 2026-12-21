@@ -196,7 +196,7 @@ function getJjkPack4AttackDmgMult(attacker) {
 // ============================================================================
 function resolveCopiedTechFromTarget(target) {
   if (!target) return 'rika_slash';
-  if (target.isPlayer) {
+  if (target.isPlayer || target.isHeroDummy) {
     if (target.jjkLastTech && YUTA_COPIABLE_TECHS[target.jjkLastTech]) {
       return target.jjkLastTech;
     }
