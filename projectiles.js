@@ -26,6 +26,7 @@ function spawnProjectile(owner, kind, x, y, angle, damage, speed, radius, extra 
     predatorRollSeq: extra && extra.predatorRollSeq ? extra.predatorRollSeq : 0,
     fromClone: !!(extra && extra.fromClone),
     hitIds: extra && extra.hitIds ? extra.hitIds : null,
+    homingTargetId: extra && extra.homingTargetId ? extra.homingTargetId : '',
     life: extra && extra.life ? extra.life : kind === 'skull' ? window.BossCatalog.NECROMANCER.skullLife : 2.2
   });
   emitSfx(kind === 'fireball' || kind === 'skull' || kind === 'jjk_red' || kind === 'jjk_purple' ? 'fireball' : 'bow');

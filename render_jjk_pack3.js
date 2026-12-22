@@ -1469,7 +1469,7 @@
   }
 
   // =========================================================================
-  // 5. ТЕРРИТОРИЯ МАХИТО «САМОВОПЛОЩЕНИЕ СОВЕРШЕНСТВА» (mahito_domain)
+  // 5. ТЕРРИТОРИЯ МАХИТО «САМОВОПЛОЩЕНИЕ СОВЕРШЕНСТВА» (mahito_domain, fullMap)
   // =========================================================================
   function drawMahitoHandSilhouette(ctx, x, y, ang, scale) {
     ctx.save();
@@ -1508,21 +1508,251 @@
     ctx.restore();
   }
 
+  // Жуткая анимированная рука, вылезающая прямо из фиолетовой трещины в полу арены (0 shadowBlur!)
+  function drawMahitoFloorHand(ctx, x, y, rot, scale, t, seed, emerge) {
+    if (emerge <= 0.02) return;
+    const s = scale * (0.55 + 0.45 * emerge);
+    const rise = (1 - emerge) * 14;
+    const sway = Math.sin(t * 2.9 + seed * 1.7) * 0.14;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+
+    // 1. Тёмно-фиолетовая трещина-разлом на полу, из которой тянется рука
+    drawSoftGlow(
+      ctx,
+      0,
+      8 * scale,
+      20 * scale * emerge,
+      'rgba(168, 85, 247, 0.34)',
+      'rgba(88, 28, 135, 0.16)',
+      'rgba(18, 6, 30, 0)'
+    );
+    ctx.fillStyle = 'rgba(11, 5, 18, 0.90)';
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.62)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.ellipse(0, 9 * scale, 13.5 * scale * emerge, 4.6 * scale * emerge, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Короткие боковые трещины от разлома
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(-12 * scale * emerge, 9 * scale);
+    ctx.lineTo(-19 * scale * emerge, 11.5 * scale);
+    ctx.moveTo(12 * scale * emerge, 9 * scale);
+    ctx.lineTo(18 * scale * emerge, 6.5 * scale);
+    ctx.stroke();
+
+    // 2. Вылезающее запястье и растопыренная ладонь с шевелящимися пальцами
+    ctx.translate(0, rise);
+    ctx.rotate(sway);
+    ctx.scale(s, s);
+
+    // 5 шевелящихся пальцев (каждый со своей фазой)
+    const fingers = [
+      { bx: -6.8, by: 0.5, a: -0.95, len: 10.5, w: 2.3 },
+      { bx: -4.2, by: -2.2, a: -0.38, len: 13.5, w: 2.3 },
+      { bx: -0.4, by: -3.2, a: -0.02, len: 15.2, w: 2.4 },
+      { bx: 3.5, by: -2.2, a: 0.36, len: 13.4, w: 2.2 },
+      { bx: 6.4, by: 0.2, a: 0.88, len: 10.2, w: 2.0 }
+    ];
+
+    // Пальцы
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let f = 0; f < fingers.length; f++) {
+      const fg = fingers[f];
+      const twitch = Math.sin(t * 4.4 + seed * 2.3 + f * 1.45) * 0.24;
+      const fa = fg.a + twitch;
+      const midX = fg.bx + Math.sin(fa) * fg.len * 0.54;
+      const midY = fg.by - Math.cos(fa) * fg.len * 0.54;
+      const tipX = fg.bx + Math.sin(fa + twitch * 0.65) * fg.len;
+      const tipY = fg.by - Math.cos(fa + twitch * 0.65) * fg.len;
+
+      // Тёмный лайнарт пальца
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = fg.w * 2.05;
+      ctx.beginPath();
+      ctx.moveTo(fg.bx, fg.by);
+      ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+      ctx.stroke();
+
+      // Бледно-сиреневая плоть пальца
+      ctx.strokeStyle = '#c8bed6';
+      ctx.lineWidth = fg.w * 1.15;
+      ctx.beginPath();
+      ctx.moveTo(fg.bx, fg.by);
+      ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+      ctx.stroke();
+    }
+
+    // Ладонь и запястье
+    const palmG = ctx.createLinearGradient(0, -4, 0, 11);
+    palmG.addColorStop(0, '#cfc5de');
+    palmG.addColorStop(0.6, '#9e92b2');
+    palmG.addColorStop(1, '#3b2b4e');
+    ctx.fillStyle = palmG;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.45;
+    ctx.beginPath();
+    ctx.moveTo(-5.8, 10.2);
+    ctx.lineTo(-7.2, 1.2);
+    ctx.quadraticCurveTo(-6.2, -4.2, 0, -4.5);
+    ctx.quadraticCurveTo(6.2, -4.2, 7.2, 1.2);
+    ctx.lineTo(5.8, 10.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Фирменный шов-стежок Махито на запястье
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-5.0, 5.2);
+    ctx.lineTo(5.0, 5.2);
+    ctx.moveTo(-2.6, 3.6);
+    ctx.lineTo(-2.6, 6.8);
+    ctx.moveTo(0.2, 3.6);
+    ctx.lineTo(0.2, 6.8);
+    ctx.moveTo(2.9, 3.6);
+    ctx.lineTo(2.9, 6.8);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function drawMahitoDomain(ctx, dom, t) {
-    const maxDur = Math.max(0.5, dom.maxDuration || 3.0);
+    const maxDur = Math.max(0.5, dom.maxDuration || 10.0);
     const elapsed = maxDur - dom.timer;
-    const enter = clamp(elapsed / 0.35, 0, 1);
-    const exit = clamp(dom.timer / 0.45, 0, 1);
+    const enter = clamp(elapsed / 0.55, 0, 1);
+    const exit = clamp(dom.timer / 0.65, 0, 1);
     const alpha = Math.min(enter, exit);
     if (alpha <= 0.01) return;
 
-    const r = dom.radius || 320;
-    const pulse = 0.5 + 0.5 * Math.sin(t * 6.0);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5.4);
 
+    if (dom.fullMap) {
+      const bounds =
+        typeof getArenaBounds === 'function'
+          ? getArenaBounds()
+          : { w: typeof WORLD_W !== 'undefined' ? WORLD_W : 1152, h: typeof WORLD_H !== 'undefined' ? WORLD_H : 720 };
+      const W = bounds.w;
+      const H = bounds.h;
+      const tile = typeof TILE !== 'undefined' ? TILE : 48;
+      const cx = W * 0.5;
+      const cy = H * 0.5;
+      const diagR = Math.hypot(cx, cy);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // 1. Глубокая тёмно-фиолетовая мрачная бездна на всю арену (0.64–0.74 альфа для 100% читаемости бойцов)
+      const bgG = ctx.createRadialGradient(cx, cy, diagR * 0.08, cx, cy, diagR * 1.05);
+      bgG.addColorStop(0, 'rgba(26, 9, 44, 0.64)');
+      bgG.addColorStop(0.54, 'rgba(38, 12, 64, 0.68)');
+      bgG.addColorStop(0.84, 'rgba(24, 7, 42, 0.72)');
+      bgG.addColorStop(1, 'rgba(14, 4, 26, 0.74)');
+      ctx.fillStyle = bgG;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2. Бледно-лиловая дымка душ, дрейфующая по арене
+      for (let i = 0; i < 7; i++) {
+        const a = t * 0.28 * (i % 2 === 0 ? 1 : -1) + i * (TAU / 7);
+        const rx = cx + Math.cos(a) * (W * 0.28 + (i % 3) * 42);
+        const ry = cy + Math.sin(a * 1.1) * (H * 0.26 + (i % 2) * 38);
+        drawSoftGlow(ctx, rx, ry, 130 + (i % 3) * 35, 'rgba(192, 132, 252, 0.14)', 'rgba(126, 34, 206, 0.07)', 'rgba(24, 6, 42, 0)');
+      }
+
+      // 3. Мистический символ души в центре арены
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.45);
+      ctx.strokeStyle = `rgba(216, 180, 254, ${(0.44 + pulse * 0.22).toFixed(3)})`;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 62, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 86, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let k = 0; k < 8; k++) {
+        const a = k * (TAU / 8);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+        ctx.lineTo(Math.cos(a) * 62, Math.sin(a) * 62);
+        ctx.stroke();
+      }
+      drawSoftGlow(ctx, 0, 0, 32, 'rgba(243, 232, 255, 0.36)', 'rgba(168, 85, 247, 0.18)', 'rgba(30, 8, 52, 0)');
+      ctx.restore();
+
+      // 4. ЖУТКИЕ АНИМИРОВАННЫЕ РУКИ, ТОРЧАЩИЕ ПРЯМО ИЗ ПОЛА ПО ВСЕЙ АРЕНЕ (30 шт., статичны по карте!)
+      const cols = 6;
+      const rows = 5;
+      const padX = tile * 1.75;
+      const padY = tile * 1.65;
+      const spanX = Math.max(120, W - padX * 2);
+      const spanY = Math.max(120, H - padY * 2);
+      for (let rIdx = 0; rIdx < rows; rIdx++) {
+        for (let cIdx = 0; cIdx < cols; cIdx++) {
+          const idx = rIdx * cols + cIdx;
+          const jx = Math.sin(idx * 12.9898 + 1.3) * 0.26;
+          const jy = Math.cos(idx * 78.233 + 2.7) * 0.26;
+          const hx = padX + ((cIdx + 0.5 + jx) / cols) * spanX;
+          const hy = padY + ((rIdx + 0.5 + jy) / rows) * spanY;
+          // Не перекрываем центральный символ души
+          if (Math.hypot(hx - cx, hy - cy) < 92) continue;
+          const rot = Math.sin(idx * 4.7) * 0.42;
+          const sc = 0.82 + ((idx * 17) % 10) * 0.036;
+          const staggerEnter = clamp((elapsed - (idx % 6) * 0.045) / 0.38, 0, 1);
+          const emerge = Math.min(easeOut(staggerEnter), exit);
+          drawMahitoFloorHand(ctx, hx, hy, rot, sc, t, idx + 1, emerge);
+        }
+      }
+
+      // 5. Переплетённые ладони вдоль всех 4 краёв арены
+      const edgeStep = 104;
+      for (let x = tile * 1.6; x < W - tile * 1.4; x += edgeStep) {
+        const idx = Math.floor(x / edgeStep);
+        const wv = Math.sin(t * 2.8 + idx * 1.3) * 0.14;
+        drawMahitoHandSilhouette(ctx, x, tile * 0.92, PI + wv, 0.82);
+        drawMahitoHandSilhouette(ctx, x, H - tile * 0.92, wv, 0.82);
+      }
+      for (let y = tile * 1.7; y < H - tile * 1.5; y += edgeStep) {
+        const idx = Math.floor(y / edgeStep);
+        const wv = Math.sin(t * 2.8 + idx * 1.7 + 1.0) * 0.14;
+        drawMahitoHandSilhouette(ctx, tile * 0.92, y, PI * 0.5 + wv, 0.80);
+        drawMahitoHandSilhouette(ctx, W - tile * 0.92, y, -PI * 0.5 + wv, 0.80);
+      }
+
+      // 6. Пульсирующая фиолетовая рамка границ Территории
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.52 + pulse * 0.26).toFixed(3)})`;
+      ctx.lineWidth = 3.0;
+      ctx.strokeRect(tile * 0.76, tile * 0.76, W - tile * 1.52, H - tile * 1.52);
+
+      ctx.strokeStyle = `rgba(168, 85, 247, ${(0.34 + pulse * 0.18).toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([12, 9]);
+      ctx.strokeRect(tile * 0.94, tile * 0.94, W - tile * 1.88, H - tile * 1.88);
+      ctx.setLineDash([]);
+
+      ctx.restore();
+      return;
+    }
+
+    // Фоллбэк: круговой купол (если fullMap не задан)
+    const r = dom.radius || 320;
     ctx.save();
     ctx.globalAlpha = alpha;
-
-    // 1. Тёмно-фиолетовый купол
     const domeG = ctx.createRadialGradient(dom.x, dom.y, r * 0.08, dom.x, dom.y, r);
     domeG.addColorStop(0, 'rgba(34, 10, 56, 0.68)');
     domeG.addColorStop(0.58, 'rgba(54, 16, 86, 0.52)');
@@ -1533,63 +1763,21 @@
     ctx.arc(dom.x, dom.y, r, 0, TAU);
     ctx.fill();
 
-    // 2. Бледно-лиловая дымка внутри купола
-    for (let i = 0; i < 6; i++) {
-      const a = t * 0.35 * (i % 2 === 0 ? 1 : -1) + i * (TAU / 6);
-      const distR = r * (0.28 + (i % 3) * 0.18);
-      const mx = dom.x + Math.cos(a) * distR;
-      const my = dom.y + Math.sin(a) * distR;
-      drawSoftGlow(ctx, mx, my, r * 0.24, 'rgba(216, 180, 254, 0.16)', 'rgba(147, 51, 234, 0.08)', 'rgba(40, 10, 64, 0)');
-    }
-
-    // 3. Мистический символ души в центре
-    ctx.save();
-    ctx.translate(dom.x, dom.y);
-    ctx.rotate(t * 0.55);
-    ctx.strokeStyle = `rgba(216, 180, 254, ${(0.48 + pulse * 0.24).toFixed(3)})`;
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.arc(0, 0, 54, 0, TAU);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 74, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 8 лучей-стежков символа души
-    for (let k = 0; k < 8; k++) {
-      const a = k * (TAU / 8);
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
-      ctx.lineTo(Math.cos(a) * 54, Math.sin(a) * 54);
-      ctx.stroke();
-    }
-    drawSoftGlow(ctx, 0, 0, 26, 'rgba(243, 232, 255, 0.45)', 'rgba(168, 85, 247, 0.22)', 'rgba(40, 10, 64, 0)');
-    ctx.restore();
-
-    // 4. Переплетённые силуэты рук/ладоней по периметру купола
     const handCount = 24;
     for (let i = 0; i < handCount; i++) {
       const baseA = i * (TAU / handCount);
       const wave = Math.sin(t * 3.2 + i * 1.4) * 0.12;
       const hx = dom.x + Math.cos(baseA) * (r - 12);
       const hy = dom.y + Math.sin(baseA) * (r - 12);
-      // Ладони направлены внутрь круга и слегка переплетаются
       const handAng = baseA - PI * 0.5 + wave + (i % 2 === 0 ? 0.22 : -0.22);
       drawMahitoHandSilhouette(ctx, hx, hy, handAng, i % 2 === 0 ? 0.92 : 0.78);
     }
 
-    // 5. Светящийся контур границы купола
     ctx.strokeStyle = `rgba(192, 132, 252, ${(0.62 + pulse * 0.30).toFixed(3)})`;
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(dom.x, dom.y, r, 0, TAU);
     ctx.stroke();
-
     ctx.restore();
   }
 
@@ -1663,10 +1851,10 @@
   }
 
   function drawHakariDomainFloor(ctx, dom, t) {
-    const maxDur = Math.max(0.5, dom.maxDuration || 3.2);
+    const maxDur = Math.max(0.5, dom.maxDuration || 11.5);
     const elapsed = maxDur - dom.timer;
-    const enter = clamp(elapsed / 0.35, 0, 1);
-    const exit = clamp(dom.timer / 0.45, 0, 1);
+    const enter = clamp(elapsed / 0.45, 0, 1);
+    const exit = clamp(dom.timer / 0.65, 0, 1);
     const alpha = Math.min(enter, exit);
     if (alpha <= 0.01) return;
 
@@ -1781,10 +1969,10 @@
 
   // Анимированное неоновое табло слот-машины с 3 барабанами (поверх мира, не закрывает бойцов)
   function drawHakariSlotBoard(ctx, dom, t) {
-    const maxDur = Math.max(0.5, dom.maxDuration || 3.2);
+    const maxDur = Math.max(0.5, dom.maxDuration || 11.5);
     const elapsed = maxDur - dom.timer;
-    const enter = clamp(elapsed / 0.25, 0, 1);
-    const exit = clamp(dom.timer / 0.40, 0, 1);
+    const enter = clamp(elapsed / 0.30, 0, 1);
+    const exit = clamp(dom.timer / 0.55, 0, 1);
     const alpha = Math.min(enter, exit);
     if (alpha <= 0.01) return;
 
@@ -1912,8 +2100,8 @@
 
     for (let i = 0; i < 3; i++) {
       const rx = startX + i * (reelW + reelGap);
-      // Барабаны останавливаются каскадом в последние 0.36с вращения
-      const stopThreshold = (2 - i) * 0.14;
+      // Барабаны останавливаются каскадом в последние 0.64с из 2.5с вращения
+      const stopThreshold = (2 - i) * 0.32;
       const isReelSpinning = !resolved && spinLeft > stopThreshold;
 
       // Фон окошка барабана
@@ -1968,14 +2156,28 @@
       ctx.restore();
     }
 
-    // 6. Нижний неоновый баннер исхода
+    // 6. Нижний неоновый баннер исхода + компактная полоска таймера спина (2.5с) / зала (9.0с)
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '700 13px "Segoe UI", Tahoma, sans-serif';
+    const labelWithTime = resolved
+      ? `${bannerText} • ${Math.max(0, dom.timer || 0).toFixed(1)}с`
+      : `${bannerText} (${spinLeft.toFixed(1)}с)`;
     ctx.fillStyle = INK;
-    ctx.fillText(bannerText, bx + 1, by + 31);
+    ctx.fillText(labelWithTime, bx + 1, by + 29);
     ctx.fillStyle = accent;
-    ctx.fillText(bannerText, bx, by + 30);
+    ctx.fillText(labelWithTime, bx, by + 28);
+
+    const barW = bw - 28;
+    const barX = bx - barW * 0.5;
+    const barY = by + bh * 0.5 - 9;
+    const ratio = resolved
+      ? clamp((dom.timer || 0) / Math.max(1, maxDur - 2.5), 0, 1)
+      : clamp(1 - spinLeft / 2.5, 0, 1);
+    ctx.fillStyle = 'rgba(8, 12, 11, 0.85)';
+    ctx.fillRect(barX, barY, barW, 3.5);
+    ctx.fillStyle = accent;
+    ctx.fillRect(barX, barY, barW * ratio, 3.5);
 
     ctx.restore();
   }

@@ -11,7 +11,12 @@
     dodge: 'Space',
     skill: 'KeyE',
     extraSkill: 'KeyQ',
-    potion: 'Digit3',
+    jjkSlot1: 'Digit1',
+    jjkSlot2: 'Digit2',
+    jjkSlot3: 'Digit3',
+    jjkSlot4: 'Digit4',
+    jjkSlot5: 'Digit5',
+    potion: 'KeyF',
     restart: 'KeyR',
     network: 'KeyN',
     mute: 'KeyM'
@@ -25,6 +30,11 @@
     { action: 'dodge', label: 'Уворот / перекат' },
     { action: 'skill', label: 'Особое умение' },
     { action: 'extraSkill', label: 'Доп. умение (маги JJK)' },
+    { action: 'jjkSlot1', label: 'Слот духа / техники 1' },
+    { action: 'jjkSlot2', label: 'Слот духа / техники 2' },
+    { action: 'jjkSlot3', label: 'Слот духа / техники 3' },
+    { action: 'jjkSlot4', label: 'Слот духа / техники 4' },
+    { action: 'jjkSlot5', label: 'Слот духа / техники 5' },
     { action: 'potion', label: 'Выпить зелье' },
     { action: 'restart', label: 'Быстрый рестарт' },
     { action: 'network', label: 'Сетевое лобби' },
@@ -114,6 +124,8 @@
         if (parsed.keybinds && typeof parsed.keybinds === 'object') {
           const hadExtraSkill =
             typeof parsed.keybinds.extraSkill === 'string' && !!parsed.keybinds.extraSkill;
+          const hadJjkSlots =
+            typeof parsed.keybinds.jjkSlot1 === 'string' && !!parsed.keybinds.jjkSlot1;
           for (const key of Object.keys(DEFAULT_KEYBINDS)) {
             if (typeof parsed.keybinds[key] === 'string' && parsed.keybinds[key]) {
               out.keybinds[key] = parsed.keybinds[key];
@@ -122,9 +134,20 @@
           // Миграция для старых сохранений: подтягиваем KeyQ для доп. умения, освобождая его от зелья
           if (!hadExtraSkill) {
             if (out.keybinds.potion === 'KeyQ') {
-              out.keybinds.potion = 'Digit3';
+              out.keybinds.potion = 'KeyF';
             }
             out.keybinds.extraSkill = 'KeyQ';
+          }
+          // Миграция под слоты 1–5 (Юта/Гето): если зелье было на дефолтном Digit3, переносим на KeyF
+          if (!hadJjkSlots) {
+            if (out.keybinds.potion === 'Digit3') {
+              out.keybinds.potion = 'KeyF';
+            }
+            out.keybinds.jjkSlot1 = 'Digit1';
+            out.keybinds.jjkSlot2 = 'Digit2';
+            out.keybinds.jjkSlot3 = 'Digit3';
+            out.keybinds.jjkSlot4 = 'Digit4';
+            out.keybinds.jjkSlot5 = 'Digit5';
           }
         }
       }

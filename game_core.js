@@ -59,7 +59,7 @@ const PVP_BALANCE = {
   sukunaSlashDamageMult: 0.85, // 24 -> 20
   sukunaWorldSlashDamageMult: 0.76, // 44 -> 33
   sukunaRegenHeal: 5, // PvE 6
-  sukunaShrineTickDmg: 8, // PvE 11
+  sukunaShrineTickDmg: 12, // PvE 9 (интервал 0.75с за 10с)
   mahoragaLmbDamageMult: 0.88, // 29 -> 26
   mahoragaDashDamageMult: 0.82 // 26 -> 21
 };
@@ -198,6 +198,8 @@ const ui = {
   staminaLabel: document.getElementById('stamina-label'),
   exhaustedTag: document.getElementById('exhausted-tag'),
   blessingsBar: document.getElementById('blessings-bar'),
+  jjkSlotBar: document.getElementById('jjk-slot-bar'),
+  mahoAdaptHud: document.getElementById('maho-adapt-hud'),
 
   altarModal: document.getElementById('altar-modal'),
   altarCardsGrid: document.getElementById('altar-cards-grid'),
@@ -232,6 +234,7 @@ const ui = {
   slotSkillName: document.getElementById('slot-skill-name'),
   slotSkillMeta: document.getElementById('slot-skill-meta'),
   slotPotion: document.getElementById('slot-potion'),
+  slotPotionKey: document.getElementById('slot-potion-key'),
   potionCount: document.getElementById('potion-count'),
 
   combatLog: document.getElementById('combat-log'),
@@ -684,6 +687,7 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     lastAltSeq: 0,
     lastSkillSeq: 0,
     lastExtraSkillSeq: 0,
+    lastJjkSlotSeq: 0,
     lastDodgeSeq: 0,
     lastPotSeq: 0,
     skillCooldown: 0,
@@ -1108,6 +1112,8 @@ const localInput = {
   altSeq: 0,
   skillSeq: 0,
   extraSkillSeq: 0,
+  jjkSlotSelect: -1,
+  jjkSlotSeq: 0,
   dodgeSeq: 0,
   potSeq: 0
 };
@@ -1126,6 +1132,8 @@ function makeEmptyInput(defaultAim = PI) {
     altSeq: 0,
     skillSeq: 0,
     extraSkillSeq: 0,
+  jjkSlotSelect: -1,
+  jjkSlotSeq: 0,
     dodgeSeq: 0,
     potSeq: 0
   };

@@ -324,7 +324,7 @@ function serializeEntity(e) {
         ? Object.fromEntries(
             Object.entries(e.jjkAdaptMap)
               .filter(([, v]) => v && v.stacks > 0)
-              .map(([k, v]) => [k, v.stacks])
+              .map(([k, v]) => [k, [v.stacks, Math.round((typeof v.lastTick === 'number' ? v.lastTick : -99) * 10) / 10]])
           )
         : undefined,
     pPh: e.paladinPhase || 1,
@@ -512,6 +512,7 @@ function sendSnapshot() {
       csR: d.casinoResult || ''
     })),
     jjkS: jjkSlashes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), a: Math.round(s.angle * 1000) / 1000, l: s.len, t: Math.round(s.timer * 100) / 100, mt: s.maxTimer, h: s.heavy ? 1 : 0, c: s.color || '#ff2e4c' })),
+    jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     shop: shopState && shopState.open ? shopState : null,
     altar:
       typeof altarState !== 'undefined' && altarState && altarState.open
@@ -721,6 +722,9 @@ function applySnapshot(msg) {
     casinoResult: d.csR || ''
   }));
   jjkSlashes = (Array.isArray(msg.jjkS) ? msg.jjkS : []).map((s) => ({ x: s.x, y: s.y, angle: s.a, len: s.l, timer: s.t, maxTimer: s.mt || 0.22, heavy: !!s.h, color: s.c || '#ff2e4c' }));
+  if (typeof jjkTripleClashTimer !== 'undefined') {
+    jjkTripleClashTimer = typeof msg.jTc === 'number' ? msg.jTc : 0;
+  }
 }
 
 function reconcileList(currentList, incoming, isPlayerList) {
@@ -799,8 +803,10 @@ function reconcileList(currentList, incoming, isPlayerList) {
     if (s.tm) e.team = s.tm;
     if (s.jAdM && typeof s.jAdM === 'object') {
       const rebuilt = {};
-      for (const [k, st] of Object.entries(s.jAdM)) {
-        if (st > 0) rebuilt[k] = { stacks: st, lastHit: gameTime, lastTick: -99, decayAccum: 0 };
+      for (const [k, raw] of Object.entries(s.jAdM)) {
+        const st = Array.isArray(raw) ? raw[0] : raw;
+        const lt = Array.isArray(raw) && typeof raw[1] === 'number' ? raw[1] : -99;
+        if (st > 0) rebuilt[k] = { stacks: st, lastHit: gameTime, lastTick: lt, decayAccum: 0 };
       }
       e.jjkAdaptMap = rebuilt;
     } else if (e.heroClass === 'mahoraga') {
@@ -1014,6 +1020,11 @@ function handleNetworkEvent(ev) {
         spawnKashimoBoltLocal(ev.x1, ev.y1, ev.x2, ev.y2, ev.color || '#60efff', ev.width || 4.2, ev.life || 0.28);
       }
       break;
+    case 'domainShatter':
+      if (typeof triggerDomainShatterLocal === 'function') {
+        triggerDomainShatterLocal(ev.x || 0, ev.y || 0, ev.colors || null, ev.centers || null);
+      }
+      break;
     case 'reset':
       if (endOverlayTimer) {
         clearTimeout(endOverlayTimer);
@@ -1101,6 +1112,8 @@ function sendGuestInput(force = false) {
     alt: localInput.altSeq,
     sk: localInput.skillSeq,
     exk: localInput.extraSkillSeq,
+    jsl: localInput.jjkSlotSelect,
+    jss: localInput.jjkSlotSeq,
     ddg: localInput.dodgeSeq,
     pot: localInput.potSeq
   });
@@ -1203,6 +1216,8 @@ net.onMessage = (msg, fromPlayerId) => {
       altSeq: Number(msg.alt) || 0,
       skillSeq: Number(msg.sk) || 0,
       extraSkillSeq: Number(msg.exk) || 0,
+      jjkSlotSelect: typeof msg.jsl === 'number' ? msg.jsl : -1,
+      jjkSlotSeq: Number(msg.jss) || 0,
       dodgeSeq: Number(msg.ddg) || 0,
       potSeq: Number(msg.pot) || 0
     };

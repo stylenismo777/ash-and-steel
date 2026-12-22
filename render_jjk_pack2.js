@@ -1189,6 +1189,7 @@
   // =========================================================================
   function drawProjectile(ctx, pr, gameTime) {
     if (!pr || pr.kind !== 'jjk_blood_spear') return false;
+    if (pr.destroyedByTech) return true;
     const t = gameTime || 0;
     const r = pr.radius || 9;
     const pulse = 0.9 + 0.1 * Math.sin(t * 28 + (pr.x || 0) * 0.05);
@@ -1196,6 +1197,32 @@
     const tipX = r * 2.35;
 
     ctx.save();
+
+    // Лазурно-золотой ореол отражённого / перенаправленного копья
+    if (pr.redirected) {
+      drawSoftGlow(
+        ctx,
+        r * 0.2,
+        0,
+        r * 3.15 * pulse,
+        'rgba(255, 236, 158, 0.72)',
+        'rgba(76, 201, 255, 0.44)',
+        'rgba(28, 120, 220, 0)'
+      );
+      ctx.strokeStyle = 'rgba(122, 230, 255, 0.85)';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.ellipse(r * 0.25, 0, r * 1.95, r * 0.95, 0, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 222, 118, 0.88)';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.ellipse(r * 0.25, 0, r * 2.35, r * 1.25, 0, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Багровый шлейф позади копья
     const tailG = ctx.createLinearGradient(-tailLen, 0, tipX * 0.85, 0);

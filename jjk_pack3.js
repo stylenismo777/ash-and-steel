@@ -9,6 +9,19 @@ function isEntitySlime(entity) {
   return !!(entity && (entity.slimeTimer || 0) > 0);
 }
 
+function hasActiveHakariDomain(entity) {
+  if (!entity || !entity.isPlayer || entity.heroClass !== 'hakari') return false;
+  if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
+  return jjkDomains.some(
+    (d) =>
+      d &&
+      d.kind === 'hakari_domain' &&
+      d.ownerId === entity.id &&
+      (d.timer || 0) > 0 &&
+      (typeof isPointInDomainSector !== 'function' || isPointInDomainSector(d, entity.x, entity.y))
+  );
+}
+
 function getJjkPack3SpeedMult(e) {
   if (!e || e.state === 'dead') return 1.0;
   let mult = 1.0;
@@ -30,10 +43,14 @@ function getJjkPack3SpeedMult(e) {
       if ((e.kashimoAmberTimer || 0) > 0) mult *= 1.18;
       else if ((e.kashimoExhaustTimer || 0) > 0) mult *= 0.8;
     }
-    // Хакари: Джекпот (+16%) / Куш силы (+14%)
+    // Хакари: Джекпот (+16%) / Куш силы (+14%) / Домашнее поле в Казино (+8%, не стакается с Джекпотом)
     if (e.heroClass === 'hakari') {
-      if ((e.hakariJackpotTimer || 0) > 0) mult *= 1.16;
-      else if ((e.hakariBuffTimer || 0) > 0) mult *= 1.14;
+      if ((e.hakariJackpotTimer || 0) > 0) {
+        mult *= 1.16;
+      } else {
+        if ((e.hakariBuffTimer || 0) > 0) mult *= 1.14;
+        if (hasActiveHakariDomain(e)) mult *= 1.08;
+      }
     }
   }
   return mult;
@@ -45,7 +62,7 @@ function getJjkPack3StaminaRegenMult(p) {
   return 1.0;
 }
 
-function getJjkPack3AttackDmgMult(attacker) {
+function getJjkPack3AttackDmgMult(attacker, opts = null) {
   if (!attacker || attacker.state === 'dead') return 1.0;
   let mult = 1.0;
 
@@ -54,12 +71,21 @@ function getJjkPack3AttackDmgMult(attacker) {
   if ((attacker.hakariUnluckyTimer || 0) > 0) mult *= 0.8;
 
   if (attacker.isPlayer) {
-    // Махито: Истинное обличье (+28% урона)
-    if (attacker.heroClass === 'mahito' && (attacker.mahitoTrueFormTimer || 0) > 0) mult *= 1.28;
+    // Махито: Истинное обличье (+28% урона; НЕ умножает урон самой Территории Махито!)
+    if (
+      attacker.heroClass === 'mahito' &&
+      (attacker.mahitoTrueFormTimer || 0) > 0 &&
+      !(opts && opts.ignoreMahitoTrueForm)
+    ) {
+      mult *= 1.28;
+    }
     // Касимо: Янтарь (+30% урона)
     if (attacker.heroClass === 'kashimo' && (attacker.kashimoAmberTimer || 0) > 0) mult *= 1.3;
-    // Хакари: Куш силы 3-3-3 (+25% урона)
-    if (attacker.heroClass === 'hakari' && (attacker.hakariBuffTimer || 0) > 0) mult *= 1.25;
+    // Хакари: Куш силы 3-3-3 (+25% урона) и домашнее поле Казино (+8% урона без Джекпота)
+    if (attacker.heroClass === 'hakari') {
+      if ((attacker.hakariBuffTimer || 0) > 0) mult *= 1.25;
+      if ((attacker.hakariJackpotTimer || 0) <= 0 && hasActiveHakariDomain(attacker)) mult *= 1.08;
+    }
   }
   return mult;
 }
@@ -228,50 +254,56 @@ function tryMahitoDomain(p, aimAngle) {
   p.angle = aimAngle;
   p.jjkLastTech = 'mahito_touch';
   spendStamina(p, cost);
-  p.rmbCooldown = (hero.rmbCooldown || 50.0) * getAltarCooldownMult(p);
+  p.rmbCooldown = (hero.rmbCooldown || 55.0) * getAltarCooldownMult(p);
   p.staminaDelay = 0.85;
 
   jjkDomSeqId++;
-  const rad = 320;
-  const dur = 3.0;
-  jjkDomains.push({
+  const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
+  const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
+  const dur = 10.0;
+  const dom = {
     id: `dom${jjkDomSeqId}`,
     ownerId: p.id,
     ownerName: p.name,
     ownerIsPlayer: !!p.isPlayer,
     team: p.team,
     kind: 'mahito_domain',
-    fullMap: false,
+    fullMap: true,
     x: p.x,
     y: p.y,
     radius: rad,
     timer: dur,
     maxDuration: dur,
     tickTimer: 0
-  });
+  };
+  jjkDomains.push(dom);
 
   emitSfx('bossRoar');
   emitShake(8.5, 0.28);
   emitHitCinematic(p.x, p.y, 0.4);
-  emitFireRing(p.x, p.y, rad, 0.36, 'purple');
+  emitFireRing(p.x, p.y, 260, 0.36, 'purple');
   emitParticles(p.x, p.y, '#9333ea', 30, 50, 250, 0.25, 0.62, 4.0);
   emitParticles(p.x, p.y, '#d8b4fe', 16, 35, 180, 0.2, 0.5, 3.2);
   emitText(p.x, p.y - 48, 'САМОВОПЛОЩЕНИЕ СОВЕРШЕНСТВА!', '#d8b4fe', 1.22);
-  emitLog(`${p.name} раскрывает территорию «Самовоплощение совершенства» (радиус ${rad} px)!`, 'blood');
+  emitLog(`${p.name} раскрывает территорию «Самовоплощение совершенства» на всю арену (10 с)!`, 'blood');
 
-  // Мгновенный чистый урон по душе 8% текущего ОЗ (в рамках 55..110) + 2 стака души
+  // Мгновенный честный урон по душе 7% текущего ОЗ (в рамках 45..95), НЕ умножается на +28% Истинной формы
+  // В обычной форме: +2 стака души; в Истинной форме: Проклятие души!
+  const inTrueForm = (p.mahitoTrueFormTimer || 0) > 0;
   for (const cand of [...players, ...enemies]) {
     if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
     if (isFriendly(p, cand)) continue;
-    if (dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
-      const rawSoulDmg = clamp(Math.round(cand.hp * 0.08), 55, 110);
+    if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
+    if (dom.fullMap || dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
+      const rawSoulDmg = clamp(Math.round(cand.hp * 0.07), 45, 95);
       const dealt = applyJjkDirectDamage(p, cand, rawSoulDmg, {
         dmgType: 'ranged',
         dmgCategory: 'mahito_soul',
         pierceArmorRatio: 1.0,
         pierceBarrier: true,
         isHeavyOrSkill: true,
-        fromDomain: true
+        fromDomain: true,
+        ignoreMahitoTrueForm: true
       });
       if (dealt > 0) {
         stats.hitsLanded++;
@@ -279,7 +311,11 @@ function tryMahitoDomain(p, aimAngle) {
         emitText(cand.x, cand.y - 30, `-${dealt} ДУША!`, '#d8b4fe', 1.15);
       }
       if (cand.state !== 'dead') {
-        addMahitoSoulStacks(cand, p, 2);
+        if (inTrueForm) {
+          applyMahitoSoulCurse(cand, p);
+        } else {
+          addMahitoSoulStacks(cand, p, 2);
+        }
       }
     }
   }
@@ -428,6 +464,11 @@ function tryKashimoBolt(p, aimAngle) {
   emitParticles(x2, y2, boltColor, 18, 45, 210, 0.18, 0.42, 3.4);
   emitText(p.x, p.y - 38, 'РАЗРЯД МОЛНИИ!', boltColor, 1.08);
 
+  // Уничтожаем Кровавые копья Итадори на линии разряда молнии!
+  if (typeof destroyBloodSpearsOnSegment === 'function') {
+    destroyBloodSpearsOnSegment(x1, y1, x2, y2, halfWidth, boltColor, 'ИСПЕПЕЛЕНО!');
+  }
+
   // Тотемы Колосса на линии молнии
   for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
     const tot = colossusTotems[ti];
@@ -560,7 +601,7 @@ function tryHakariDomain(p, aimAngle) {
   jjkDomSeqId++;
   const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
   const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
-  const dur = 3.2; // 1.6с крутится слот-машина + 1.6с показ итога
+  const dur = 11.5; // 2.5с крутятся барабаны + 9.0с зал Казино остаётся на арене
   jjkDomains.push({
     id: `dom${jjkDomSeqId}`,
     ownerId: p.id,
@@ -575,7 +616,7 @@ function tryHakariDomain(p, aimAngle) {
     timer: dur,
     maxDuration: dur,
     tickTimer: 0,
-    casinoSpinTimer: 1.6,
+    casinoSpinTimer: 2.5,
     casinoResult: '',
     casinoResolved: false
   });
@@ -658,6 +699,7 @@ function resolveHakariCasino(dom) {
       if (cand.id === owner.id || cand.state === 'dead') continue;
       if (isFriendly(owner, cand)) continue;
       if (isDevNoDebuffsFor(cand)) continue;
+      if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
       const debuffMult =
         typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
       cand.hakariUnluckyTimer = Math.max(cand.hakariUnluckyTimer || 0, Math.max(2.0, 6.0 * debuffMult));
@@ -1069,17 +1111,25 @@ function drawJjkPack3DomainFallback(ctx, dom, time) {
   if (dom.kind === 'mahito_domain') {
     ctx.save();
     ctx.globalAlpha = fade;
-    const g = ctx.createRadialGradient(dom.x, dom.y, 16, dom.x, dom.y, dom.radius);
-    g.addColorStop(0, 'rgba(58, 16, 84, 0.42)');
-    g.addColorStop(0.72, 'rgba(30, 10, 46, 0.34)');
-    g.addColorStop(1, 'rgba(168, 85, 247, 0.08)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(192, 132, 252, ${0.58 + pulse * 0.34})`;
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
+    if (dom.fullMap) {
+      ctx.fillStyle = 'rgba(42, 12, 62, 0.28)';
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.58 + pulse * 0.34})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(TILE, TILE, WORLD_W - TILE * 2, WORLD_H - TILE * 2);
+    } else {
+      const g = ctx.createRadialGradient(dom.x, dom.y, 16, dom.x, dom.y, dom.radius);
+      g.addColorStop(0, 'rgba(58, 16, 84, 0.42)');
+      g.addColorStop(0.72, 'rgba(30, 10, 46, 0.34)');
+      g.addColorStop(1, 'rgba(168, 85, 247, 0.08)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.58 + pulse * 0.34})`;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+    }
     ctx.restore();
     return true;
   }

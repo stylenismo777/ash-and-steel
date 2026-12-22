@@ -324,6 +324,7 @@ function resetGame(overrideMode = null) {
       p.lastAltSeq = inp.altSeq || 0;
       p.lastSkillSeq = inp.skillSeq || 0;
       p.lastExtraSkillSeq = inp.extraSkillSeq || 0;
+      p.lastJjkSlotSeq = inp.jjkSlotSeq || 0;
       p.lastDodgeSeq = inp.dodgeSeq;
       p.lastPotSeq = inp.potSeq;
     }
@@ -802,6 +803,7 @@ function tick(now) {
     } else {
       interpolateGuestEntities(rawDt);
       updateEffects(rawDt);
+      if (typeof updateJjkDomainShatterEffects === 'function') updateJjkDomainShatterEffects(rawDt);
     }
   } else {
     if (hitstopTimer > 0) {

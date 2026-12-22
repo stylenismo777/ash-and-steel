@@ -1701,6 +1701,9 @@ function syncHud() {
     }
   }
 
+  if (ui.slotPotionKey) {
+    ui.slotPotionKey.textContent = window.GameSettings.formatKeyCode(kb.potion || 'KeyF');
+  }
   ui.slotPotion.classList.toggle('empty', me.potions <= 0);
   ui.slotPotion.classList.toggle('active', me.state === 'drinking');
   ui.potionCount.textContent = `×${me.potions}`;
@@ -1708,5 +1711,368 @@ function syncHud() {
   if (typeof renderHudBlessings === 'function') {
     renderHudBlessings(me);
   }
+
+  renderJjkSlotBar(me);
+  renderMahoAdaptHud(me);
+}
+
+// ============================================================================
+// ПАНЕЛЬ МИНИ-КАРТОЧЕК ВЫБОРА ДУХОВ ГЕТО И ТЕХНИК ЮТЫ + АДАПТАЦИИ МАХОРАГИ
+// ============================================================================
+let lastJjkSlotBarSig = '';
+let jjkSlotBarBound = false;
+let lastMahoAdaptSig = '';
+
+function getGetoSpiritSvg(kind) {
+  switch (kind) {
+    case 'samurai':
+      // Рогатый шлем-кабуто Проклятого Самурая
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M7 11 L3 4 L12 9 Z M25 11 L29 4 L20 9 Z" fill="#facc15" stroke="#0d0a0c" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<path d="M6 19 C6 11.5 10.2 8 16 8 C21.8 8 26 11.5 26 19 L28 24 L22 25 L16 27 L10 25 L4 24 Z" fill="#3b1d5e" stroke="#0d0a0c" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<path d="M9 17 H23 V22 H9 Z" fill="#180d26" stroke="#a855f7" stroke-width="1.1"/>' +
+        '<circle cx="12.5" cy="19.5" r="1.7" fill="#e879f9"/>' +
+        '<circle cx="19.5" cy="19.5" r="1.7" fill="#e879f9"/>' +
+        '<path d="M16 7 V15" stroke="#d8b4fe" stroke-width="1.4" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    case 'heads':
+      // 3 парящие проклятые головы-черепа
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="9.5" cy="18.5" r="5.5" fill="#7c3aed" stroke="#0d0a0c" stroke-width="1.4"/>' +
+        '<circle cx="8" cy="18" r="1.2" fill="#f5d0fe"/><circle cx="11" cy="18" r="1.2" fill="#f5d0fe"/>' +
+        '<circle cx="22.5" cy="18.5" r="5.5" fill="#7c3aed" stroke="#0d0a0c" stroke-width="1.4"/>' +
+        '<circle cx="21" cy="18" r="1.2" fill="#f5d0fe"/><circle cx="24" cy="18" r="1.2" fill="#f5d0fe"/>' +
+        '<circle cx="16" cy="12" r="6.6" fill="#c084fc" stroke="#0d0a0c" stroke-width="1.5"/>' +
+        '<circle cx="13.8" cy="11.4" r="1.45" fill="#1a0b2e"/><circle cx="18.2" cy="11.4" r="1.45" fill="#1a0b2e"/>' +
+        '<circle cx="13.8" cy="11.4" r="0.6" fill="#ffffff"/><circle cx="18.2" cy="11.4" r="0.6" fill="#ffffff"/>' +
+        '<path d="M13.5 15.2 Q16 17.2 18.5 15.2" stroke="#1a0b2e" stroke-width="1.3" fill="none" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    case 'mire':
+      // Болотный дух с пузырями и тремя жёлтыми глазами
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M5 24 C4 16 8 8 16 8 C24 8 28 16 27 24 C24 27 20 25 16 26.5 C12 25 8 27 5 24 Z" fill="#10b981" stroke="#0d0a0c" stroke-width="1.5"/>' +
+        '<path d="M8 21 C8 14 11.5 11 16 11 C20.5 11 24 14 24 21 Z" fill="#065f46" opacity="0.65"/>' +
+        '<circle cx="11.5" cy="17" r="2.0" fill="#fde047" stroke="#0d0a0c" stroke-width="1"/>' +
+        '<circle cx="16" cy="13.8" r="2.2" fill="#fde047" stroke="#0d0a0c" stroke-width="1"/>' +
+        '<circle cx="20.5" cy="17" r="2.0" fill="#fde047" stroke="#0d0a0c" stroke-width="1"/>' +
+        '<circle cx="8" cy="9" r="2.1" fill="#6ee7b7" stroke="#0d0a0c" stroke-width="1"/>' +
+        '<circle cx="25" cy="10.5" r="1.6" fill="#6ee7b7" stroke="#0d0a0c" stroke-width="1"/>' +
+        '</svg>'
+      );
+    case 'dragon':
+      // Радужный Дракон
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M6 24 C8 16 12 10 19 8 C23 7 27 9.5 27 13.5 C27 17 23.5 18.5 19.5 17.5 C16.5 16.8 14.5 19.5 16 23.5 C17 26 21 26.5 25 25" fill="none" stroke="#0d0a0c" stroke-width="7.2" stroke-linecap="round"/>' +
+        '<path d="M6 24 C8 16 12 10 19 8 C23 7 27 9.5 27 13.5 C27 17 23.5 18.5 19.5 17.5 C16.5 16.8 14.5 19.5 16 23.5 C17 26 21 26.5 25 25" fill="none" stroke="#38bdf8" stroke-width="4.4" stroke-linecap="round"/>' +
+        '<path d="M18 6 L15 2.5 M22 6.5 L23.5 3" stroke="#fde047" stroke-width="1.6" stroke-linecap="round"/>' +
+        '<circle cx="23.2" cy="11.2" r="1.5" fill="#fef08a" stroke="#0d0a0c" stroke-width="0.9"/>' +
+        '<path d="M10 18 L13 15.5 M13 13 L16 11" stroke="#e0f2fe" stroke-width="1.4" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    case 'kuchisake':
+      // Проклятые ножницы Кутисакэ-онны
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M9 21 L25 5 L22 13 L13 22 Z" fill="#e2e8f0" stroke="#0d0a0c" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<path d="M23 21 L7 5 L10 13 L19 22 Z" fill="#cbd5e1" stroke="#0d0a0c" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<circle cx="16" cy="15.5" r="2.0" fill="#ff2e4c" stroke="#0d0a0c" stroke-width="1"/>' +
+        '<circle cx="9.5" cy="24.2" r="3.4" fill="none" stroke="#f43f5e" stroke-width="2.1"/>' +
+        '<circle cx="22.5" cy="24.2" r="3.4" fill="none" stroke="#f43f5e" stroke-width="2.1"/>' +
+        '</svg>'
+      );
+    default:
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="10" fill="#a855f7" stroke="#0d0a0c" stroke-width="1.6"/>' +
+        '</svg>'
+      );
+  }
+}
+
+function getYutaTechSvg(techId) {
+  switch (techId) {
+    case 'gojo_blue':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="11" fill="#1d4ed8" stroke="#0d0a0c" stroke-width="1.5"/>' +
+        '<circle cx="16" cy="16" r="7.5" fill="#38bdf8"/>' +
+        '<circle cx="16" cy="16" r="3.6" fill="#e0faff"/>' +
+        '<path d="M8 12 A9 9 0 0 1 20 8 M24 20 A9 9 0 0 1 12 24" stroke="#ffffff" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    case 'gojo_red':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="11.2" fill="none" stroke="#ff6b84" stroke-width="1.8" stroke-dasharray="4 3"/>' +
+        '<circle cx="16" cy="16" r="7.8" fill="#e11d48" stroke="#0d0a0c" stroke-width="1.4"/>' +
+        '<circle cx="16" cy="16" r="3.4" fill="#ffe4e8"/>' +
+        '</svg>'
+      );
+    case 'sukuna_dismantle':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M5 25 L27 7" stroke="#0d0a0c" stroke-width="5.2" stroke-linecap="round"/>' +
+        '<path d="M5 25 L27 7" stroke="#ff2442" stroke-width="3.0" stroke-linecap="round"/>' +
+        '<path d="M7 7 L25 25" stroke="#0d0a0c" stroke-width="4.4" stroke-linecap="round"/>' +
+        '<path d="M7 7 L25 25" stroke="#ff5c74" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<path d="M5 25 L27 7" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    case 'sukuna_fuga':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M5 25 L24 8" stroke="#f97316" stroke-width="4.2" stroke-linecap="round"/>' +
+        '<path d="M27 5 L16 9 L23 16 Z" fill="#fb923c" stroke="#0d0a0c" stroke-width="1.3" stroke-linejoin="round"/>' +
+        '<path d="M8 22 L23 9" stroke="#fef08a" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<circle cx="10" cy="22" r="2.6" fill="#ef4444"/>' +
+        '</svg>'
+      );
+    case 'mahoraga_pierce':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="9.5" fill="none" stroke="#eab308" stroke-width="2.2"/>' +
+        '<path d="M16 4 V28 M4 16 H28 M7.5 7.5 L24.5 24.5 M24.5 7.5 L7.5 24.5" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<circle cx="16" cy="16" r="3" fill="#fffbeb" stroke="#0d0a0c" stroke-width="1"/>' +
+        '</svg>'
+      );
+    case 'itadori_blood':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M6 26 L22 10" stroke="#9f1239" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<path d="M27 5 L18 10 L22 14 Z" fill="#ff3858" stroke="#0d0a0c" stroke-width="1.2"/>' +
+        '<path d="M4 18 L15 7" stroke="#be123c" stroke-width="2.6" stroke-linecap="round"/>' +
+        '<path d="M19 3 L12 7 L15 10 Z" fill="#fb7185" stroke="#0d0a0c" stroke-width="1.1"/>' +
+        '</svg>'
+      );
+    case 'toji_dash':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M5 25 L16 14 L14 11 L27 5 L21 18 L18 16 L8 27 Z" fill="#78e8ff" stroke="#0d0a0c" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<circle cx="14.5" cy="17.5" r="1.8" fill="#0d0a0c"/>' +
+        '<path d="M4 14 L11 9 M17 27 L25 22" stroke="#bae6fd" stroke-width="1.5" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    case 'mahito_touch':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M11 26 V13 L9 8 L12 8 L13 13 L14 6 L16.8 6 L17 13 L19.2 7 L21.8 8 L20 14.5 L23.5 11.5 L25 14 L21 21 V26 Z" fill="#c084fc" stroke="#0d0a0c" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<path d="M11 22 H21 M13.5 20.5 V23.5 M16.5 20.5 V23.5 M19 20.5 V23.5" stroke="#0d0a0c" stroke-width="1.1"/>' +
+        '</svg>'
+      );
+    case 'kashimo_bolt':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<path d="M18.5 3.5 L7.5 17.5 H15.2 L12.8 28.5 L24.5 14 H16.8 Z" fill="#38bdf8" stroke="#0d0a0c" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<path d="M17.5 7 L11 16 H16.5 L15 24 L21.5 15.5 H16 Z" fill="#e0faff"/>' +
+        '</svg>'
+      );
+    case 'hakari_pure_strike':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<rect x="5" y="7" width="22" height="18" rx="4" fill="#14532d" stroke="#4ade80" stroke-width="1.8"/>' +
+        '<path d="M9 12 H13.5 L10.5 20 M15 12 H19.5 L16.5 20 M21 12 H25.2 L22.2 20" stroke="#fde047" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg>'
+      );
+    case 'geto_spirit':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="10.5" fill="#581c87" stroke="#0d0a0c" stroke-width="1.5"/>' +
+        '<path d="M9 16 C11 10.5 21 10.5 23 16 C21 21.5 11 21.5 9 16 Z" fill="#c084fc" stroke="#0d0a0c" stroke-width="1.2"/>' +
+        '<circle cx="16" cy="16" r="3.2" fill="#0d0a0c"/>' +
+        '<circle cx="17" cy="15" r="1.1" fill="#ffffff"/>' +
+        '</svg>'
+      );
+    case 'rika_slash':
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="15" r="10" fill="#be185d" stroke="#0d0a0c" stroke-width="1.5"/>' +
+        '<circle cx="12.5" cy="13.5" r="2.2" fill="#fce7f3"/>' +
+        '<circle cx="19.5" cy="13.5" r="2.2" fill="#fce7f3"/>' +
+        '<path d="M10.5 19 Q16 23 21.5 19" stroke="#fbcfe8" stroke-width="2.0" fill="none" stroke-linecap="round"/>' +
+        '<path d="M6 8 L10 5 M26 8 L22 5" stroke="#f472b6" stroke-width="1.8" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+    default:
+      return (
+        '<svg class="jjk-slot-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="9" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="3 3"/>' +
+        '<path d="M12 16 H20" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/>' +
+        '</svg>'
+      );
+  }
+}
+
+function renderJjkSlotBar(me) {
+  if (!ui.jjkSlotBar) return;
+  if (!me || (me.heroClass !== 'geto' && me.heroClass !== 'yuta')) {
+    if (lastJjkSlotBarSig !== '') {
+      lastJjkSlotBarSig = '';
+      ui.jjkSlotBar.classList.add('hidden');
+      ui.jjkSlotBar.innerHTML = '';
+    }
+    return;
+  }
+
+  if (!jjkSlotBarBound) {
+    jjkSlotBarBound = true;
+    ui.jjkSlotBar.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-jjk-slot]') : null;
+      if (!btn) return;
+      const idx = Number(btn.getAttribute('data-jjk-slot'));
+      if (Number.isFinite(idx) && typeof window.selectJjkSlotFromUi === 'function') {
+        window.selectJjkSlotFromUi(idx);
+      }
+      btn.blur();
+    });
+  }
+
+  const isGeto = me.heroClass === 'geto';
+  const list = isGeto
+    ? typeof getGetoSlotHudList === 'function'
+      ? getGetoSlotHudList(me)
+      : []
+    : typeof getYutaSlotHudList === 'function'
+      ? getYutaSlotHudList(me)
+      : [];
+
+  if (!list || list.length === 0) {
+    if (lastJjkSlotBarSig !== '') {
+      lastJjkSlotBarSig = '';
+      ui.jjkSlotBar.classList.add('hidden');
+      ui.jjkSlotBar.innerHTML = '';
+    }
+    return;
+  }
+
+  const sig =
+    me.heroClass +
+    '|' +
+    list
+      .map((it) =>
+        isGeto
+          ? `${it.idx}:${it.kind}:${it.selected ? 1 : 0}:${it.keyLabel}`
+          : `${it.idx}:${it.techId}:${it.filled ? 1 : 0}:${it.selected ? 1 : 0}:${it.enhanced ? 1 : 0}:${it.keyLabel}`
+      )
+      .join(';');
+
+  if (sig === lastJjkSlotBarSig) return;
+  lastJjkSlotBarSig = sig;
+  ui.jjkSlotBar.classList.remove('hidden');
+
+  ui.jjkSlotBar.innerHTML = list
+    .map((it) => {
+      const classes = ['jjk-slot-card'];
+      if (it.selected) classes.push('active');
+      if (!isGeto && !it.filled) classes.push('empty');
+      if (!isGeto && it.enhanced) classes.push('enhanced');
+      const badge = isGeto
+        ? it.tier === 'ult'
+          ? '<span class="jjk-slot-badge ult">УЛЬТ</span>'
+          : ''
+        : it.enhanced
+          ? '<span class="jjk-slot-badge enh">УСИЛ.</span>'
+          : '';
+      const svg = isGeto ? getGetoSpiritSvg(it.kind) : getYutaTechSvg(it.techId);
+      const titleAttr = isGeto
+        ? `${it.name} [${it.keyLabel}]`
+        : it.filled
+          ? `${it.name}${it.enhanced ? ' (Усилено в Территории!)' : ''} [${it.keyLabel}]`
+          : `Пустой слот [${it.keyLabel}] — ударьте Рикой (ПКМ) для копирования`;
+      return (
+        `<button type="button" class="${classes.join(' ')}" data-jjk-slot="${it.idx}" ` +
+        `style="--slot-accent:${it.color || '#f0c45a'}" title="${titleAttr}">` +
+        `<span class="jjk-slot-key">${it.keyLabel}</span>` +
+        badge +
+        svg +
+        `<span class="jjk-slot-title">${it.shortName}</span>` +
+        '</button>'
+      );
+    })
+    .join('');
+}
+
+function buildDharmaWheelSvg(stacks, maxStacks) {
+  const maxS = Math.max(1, maxStacks || 8);
+  const filled = clamp(Math.floor(stacks || 0), 0, maxS);
+  const full = filled >= maxS;
+  let spokes = '';
+  for (let i = 0; i < maxS; i++) {
+    const a = -PI * 0.5 + (i * TAU) / maxS;
+    const isLit = i < filled;
+    const x1 = (12 + Math.cos(a) * 3.8).toFixed(2);
+    const y1 = (12 + Math.sin(a) * 3.8).toFixed(2);
+    const x2 = (12 + Math.cos(a) * 9.8).toFixed(2);
+    const y2 = (12 + Math.sin(a) * 9.8).toFixed(2);
+    const col = isLit ? (full ? '#fff3a8' : '#ffd86b') : 'rgba(148, 124, 78, 0.34)';
+    spokes +=
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${isLit ? '2.0' : '1.3'}" stroke-linecap="round"/>` +
+      `<circle cx="${x2}" cy="${y2}" r="${isLit ? '1.55' : '1.0'}" fill="${col}"/>`;
+  }
+  const ringCol = full ? '#fff3a8' : '#d4a644';
+  return (
+    '<svg class="maho-wheel-svg" viewBox="0 0 24 24" aria-hidden="true">' +
+    `<circle cx="12" cy="12" r="6.8" fill="none" stroke="${ringCol}" stroke-width="${full ? '1.8' : '1.4'}"/>` +
+    spokes +
+    `<circle cx="12" cy="12" r="2.6" fill="${full ? '#fff6c2' : '#d4a644'}" stroke="#0d0a0c" stroke-width="0.9"/>` +
+    '</svg>'
+  );
+}
+
+function renderMahoAdaptHud(me) {
+  if (!ui.mahoAdaptHud) return;
+  if (!me || me.heroClass !== 'mahoraga' || typeof getMahoragaAdaptHudList !== 'function') {
+    if (lastMahoAdaptSig !== '') {
+      lastMahoAdaptSig = '';
+      ui.mahoAdaptHud.classList.add('hidden');
+      ui.mahoAdaptHud.innerHTML = '';
+    }
+    return;
+  }
+
+  const list = getMahoragaAdaptHudList(me);
+  if (!list || list.length === 0) {
+    if (lastMahoAdaptSig !== '') {
+      lastMahoAdaptSig = '';
+      ui.mahoAdaptHud.classList.add('hidden');
+      ui.mahoAdaptHud.innerHTML = '';
+    }
+    return;
+  }
+
+  const sig = list
+    .map((it) => `${it.id}:${it.stacks}/${it.maxStacks}:${it.reductionPct}:${it.recentlyTicked ? 1 : 0}`)
+    .join('|');
+  if (sig === lastMahoAdaptSig) return;
+  lastMahoAdaptSig = sig;
+
+  ui.mahoAdaptHud.classList.remove('hidden');
+  ui.mahoAdaptHud.innerHTML =
+    '<div class="maho-adapt-header">КОЛЕСО АДАПТАЦИИ</div>' +
+    list
+      .map((it) => {
+        const maxed = it.stacks >= it.maxStacks;
+        const cls = ['maho-adapt-item'];
+        if (maxed) cls.push('maxed');
+        if (it.recentlyTicked) cls.push('tick-flash');
+        const wheelSvg = buildDharmaWheelSvg(it.stacks, it.maxStacks);
+        const stackStr = maxed ? `${it.stacks}/${it.maxStacks} ✓` : `${it.stacks}/${it.maxStacks}`;
+        const pierceTag = maxed && it.piercing ? '<span class="maho-adapt-pierce">ПРОБОЙ</span>' : '';
+        return (
+          `<div class="${cls.join(' ')}">` +
+          wheelSvg +
+          '<div class="maho-adapt-info">' +
+          `<div class="maho-adapt-top"><span class="maho-adapt-name">${it.label}</span><span class="maho-adapt-stacks">${stackStr}</span></div>` +
+          `<div class="maho-adapt-sub"><span>Защита −${it.reductionPct}%</span>${pierceTag}</div>` +
+          '</div>' +
+          '</div>'
+        );
+      })
+      .join('');
 }
 

@@ -868,7 +868,7 @@ function renderControlsHint(st) {
     <div><kbd>ЛКМ</kbd> атака</div>
     <div><kbd>ПКМ</kbd> блок / приём</div>
     <div><kbd>${fmt(kb.dodge)}</kbd> уворот</div>
-    <div><kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения • <kbd>${fmt(kb.potion || 'Digit3')}</kbd> зелье</div>
+    <div><kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения • <kbd>${fmt(kb.potion || 'KeyF')}</kbd> зелье</div>
   `;
 }
 
@@ -1086,7 +1086,17 @@ window.addEventListener('keydown', (e) => {
     localInput.extraSkillSeq++;
     refreshLocalMovementInput();
     sendGuestInput(true);
-  } else if (e.code === (kb.potion || 'Digit3')) {
+  } else if (e.code === (kb.jjkSlot1 || 'Digit1')) {
+    selectJjkSlotFromUi(0);
+  } else if (e.code === (kb.jjkSlot2 || 'Digit2')) {
+    selectJjkSlotFromUi(1);
+  } else if (e.code === (kb.jjkSlot3 || 'Digit3')) {
+    selectJjkSlotFromUi(2);
+  } else if (e.code === (kb.jjkSlot4 || 'Digit4')) {
+    selectJjkSlotFromUi(3);
+  } else if (e.code === (kb.jjkSlot5 || 'Digit5')) {
+    selectJjkSlotFromUi(4);
+  } else if (e.code === (kb.potion || 'KeyF')) {
     localInput.potSeq++;
     sendGuestInput(true);
   } else if (e.code === kb.restart) {
@@ -1114,6 +1124,17 @@ function toggleSound() {
 function toggleAiDebug() {
   showAiDebug = !showAiDebug;
 }
+
+// Выбор слота духа Гето (0..4) или скопированной техники Юты (0..3) клавишами 1–5 или кликом по HUD
+function selectJjkSlotFromUi(index) {
+  const idx = Math.floor(Number(index));
+  if (!Number.isFinite(idx) || idx < 0 || idx > 4) return;
+  if (isAnyModalOpen()) return;
+  localInput.jjkSlotSelect = idx;
+  localInput.jjkSlotSeq++;
+  sendGuestInput(true);
+}
+window.selectJjkSlotFromUi = selectJjkSlotFromUi;
 
 ui.btnMenu.addEventListener('click', openMainMenu);
 ui.overlayBtn.addEventListener('click', () => {

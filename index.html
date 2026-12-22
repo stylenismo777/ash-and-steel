@@ -86,6 +86,12 @@
       <div id="training-hero-switcher" class="training-hero-switcher"></div>
     </aside>
 
+    <!-- Панель мини-карточек выбора духов Гето / скопированных техник Юты -->
+    <div id="jjk-slot-bar" class="jjk-slot-bar hidden" aria-label="Слоты духов и техник"></div>
+
+    <!-- Компактный мини-HUD адаптаций Махораги -->
+    <div id="maho-adapt-hud" class="maho-adapt-hud hidden" aria-label="Адаптации Махораги"></div>
+
     <!-- Нижний HUD: здоровье, выносливость, инвентарь на 3 слота -->
     <footer id="bottom-hud">
       <section id="vitals-panel">
@@ -141,8 +147,8 @@
           <span class="slot-meta" id="slot-skill-meta">Готово</span>
         </button>
 
-        <button class="inv-slot" id="slot-potion" data-slot="3" title="Фляга крови: [3] — восстанавливает 55 ОЗ (уязвимость во время глотка)">
-          <span class="slot-key">3</span>
+        <button class="inv-slot" id="slot-potion" data-slot="3" title="Фляга крови: [F] — восстанавливает ОЗ (уязвимость во время глотка)">
+          <span class="slot-key" id="slot-potion-key">F</span>
           <svg class="slot-icon potion-icon" viewBox="0 0 32 32" aria-hidden="true">
             <path d="M13 4 H19 V7 H18 V11 L24 19 C25.5 21 24.5 27 19.5 27 H12.5 C7.5 27 6.5 21 8 19 L14 11 V7 H13 Z" />
           </svg>
@@ -156,7 +162,7 @@
         <div><kbd>ЛКМ</kbd> удар <span class="muted">(24 вын.)</span></div>
         <div><kbd>ПКМ</kbd> блок / парирование</div>
         <div><kbd>Пробел</kbd> уворот <span class="muted">(30 вын.)</span></div>
-        <div><kbd>3</kbd> зелье • <kbd>E</kbd>/<kbd>Q</kbd> умения • <kbd>N</kbd> сеть</div>
+        <div><kbd>F</kbd> зелье • <kbd>E</kbd>/<kbd>Q</kbd> умения • <kbd>1–5</kbd> слоты • <kbd>N</kbd> сеть</div>
       </aside>
     </footer>
 
@@ -728,6 +734,7 @@
   <script src="jjk_pack2.js"></script>
   <script src="jjk_pack3.js"></script>
   <script src="jjk_pack4.js"></script>
+  <script src="jjk_clash.js"></script>
   <script src="player.js"></script>
   <script src="combat.js"></script>
   <script src="projectiles.js"></script>

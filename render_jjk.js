@@ -2342,45 +2342,384 @@
     ctx.restore();
   }
 
+  // Обрезка полуплоскости: оставляет точки ближе к (domX, domY), чем к (otherX, otherY)
+  function clipDomainHalfPlane(ctx, domX, domY, otherX, otherY) {
+    const mx = (domX + otherX) * 0.5;
+    const my = (domY + otherY) * 0.5;
+    let dx = domX - otherX;
+    let dy = domY - otherY;
+    let len = Math.hypot(dx, dy);
+    if (len < 1) {
+      dx = 1;
+      dy = 0;
+      len = 1;
+    }
+    const nx = dx / len;
+    const ny = dy / len;
+    const tx = -ny;
+    const ty = nx;
+    const span = Math.max(
+      typeof WORLD_W !== 'undefined' ? WORLD_W : 1728,
+      typeof WORLD_H !== 'undefined' ? WORLD_H : 1152
+    ) * 3.0;
+    ctx.beginPath();
+    ctx.moveTo(mx - tx * span, my - ty * span);
+    ctx.lineTo(mx + tx * span, my + ty * span);
+    ctx.lineTo(mx + tx * span + nx * span, my + ty * span + ny * span);
+    ctx.lineTo(mx - tx * span + nx * span, my - ty * span + ny * span);
+    ctx.closePath();
+    ctx.clip();
+  }
+
+  function drawSingleDomain(ctx, dom, t) {
+    if (dom.kind === 'void') drawVoidDomain(ctx, dom, t);
+    else if (dom.kind === 'shrine') drawShrineDomain(ctx, dom, t);
+    else if (dom.kind === 'itadori_domain' && window.JjkPack2Renderer && window.JjkPack2Renderer.drawDomain) {
+      window.JjkPack2Renderer.drawDomain(ctx, dom, t);
+    } else if (dom.kind === 'mahito_domain' || dom.kind === 'hakari_domain') {
+      if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawDomain) {
+        window.JjkPack3Renderer.drawDomain(ctx, dom, t);
+      } else if (typeof drawJjkPack3DomainFallback === 'function') {
+        drawJjkPack3DomainFallback(ctx, dom, t);
+      }
+    } else if (dom.kind === 'yuta_domain' || dom.kind === 'geto_domain') {
+      if (window.JjkPack4Renderer && window.JjkPack4Renderer.drawDomain) {
+        window.JjkPack4Renderer.drawDomain(ctx, dom, t);
+      } else if (typeof drawJjkPack4DomainFallback === 'function') {
+        drawJjkPack4DomainFallback(ctx, dom, t);
+      }
+    }
+  }
+
   function drawWorldEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
     if (!jjkDomains || jjkDomains.length === 0) return;
+    const t = gameTime || 0;
+    const clash = typeof getActiveDomainClashState === 'function' ? getActiveDomainClashState() : null;
+    const hasClash = !!(clash && (clash.mode === 'dual' || clash.mode === 'triple') && clash.domains.length >= 2);
+
     for (let i = 0; i < jjkDomains.length; i++) {
       const dom = jjkDomains[i];
       if (!dom || (dom.timer || 0) <= 0) continue;
-      if (dom.kind === 'void') drawVoidDomain(ctx, dom, gameTime || 0);
-      else if (dom.kind === 'shrine') drawShrineDomain(ctx, dom, gameTime || 0);
-      else if (dom.kind === 'itadori_domain' && window.JjkPack2Renderer && window.JjkPack2Renderer.drawDomain) {
-        window.JjkPack2Renderer.drawDomain(ctx, dom, gameTime || 0);
-      } else if (dom.kind === 'mahito_domain' || dom.kind === 'hakari_domain') {
-        if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawDomain) {
-          window.JjkPack3Renderer.drawDomain(ctx, dom, gameTime || 0);
-        } else if (typeof drawJjkPack3DomainFallback === 'function') {
-          drawJjkPack3DomainFallback(ctx, dom, gameTime || 0);
+
+      if (hasClash) {
+        ctx.save();
+        if (clash.mode === 'dual') {
+          const other = clash.domains.find(
+            (d) => d && d !== dom && (!dom.ownerId || d.ownerId !== dom.ownerId)
+          );
+          if (other) {
+            clipDomainHalfPlane(ctx, dom.x, dom.y, other.x, other.y);
+          }
+        } else if (clash.mode === 'triple') {
+          for (let k = 0; k < clash.domains.length; k++) {
+            const other = clash.domains[k];
+            if (!other || other === dom || (dom.ownerId && other.ownerId === dom.ownerId)) continue;
+            clipDomainHalfPlane(ctx, dom.x, dom.y, other.x, other.y);
+          }
         }
-      } else if (dom.kind === 'yuta_domain' || dom.kind === 'geto_domain') {
-        if (window.JjkPack4Renderer && window.JjkPack4Renderer.drawDomain) {
-          window.JjkPack4Renderer.drawDomain(ctx, dom, gameTime || 0);
-        } else if (typeof drawJjkPack4DomainFallback === 'function') {
-          drawJjkPack4DomainFallback(ctx, dom, gameTime || 0);
+        drawSingleDomain(ctx, dom, t);
+        ctx.restore();
+      } else {
+        drawSingleDomain(ctx, dom, t);
+      }
+    }
+  }
+
+  // Трескучая линия столкновения барьеров между двумя Территориями (0 shadowBlur!)
+  function drawClashCrackLine(ctx, x1, y1, x2, y2, nx, ny, colA, colB, t, seed) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const segs = clamp(Math.round(len / 44), 10, 46);
+    const pts = [];
+    const flicker = Math.floor(t * 14);
+    for (let i = 0; i <= segs; i++) {
+      const f = i / segs;
+      const edgeFade = i === 0 || i === segs ? 0 : 1;
+      const jag =
+        (Math.sin(f * 37.0 + seed * 5.3 + flicker * 1.9) * 7.5 +
+          Math.cos(f * 83.0 - seed * 3.1 + t * 9.0) * 3.2) *
+        edgeFade;
+      pts.push({
+        x: x1 + dx * f + nx * jag,
+        y: y1 + dy * f + ny * jag
+      });
+    }
+
+    const traceOffset = (ox, oy) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x + ox, pts[0].y + oy);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x + ox, pts[i].y + oy);
+      }
+    };
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Тёмный шов-подложка разлома
+    ctx.strokeStyle = 'rgba(13, 10, 12, 0.78)';
+    ctx.lineWidth = 11.5;
+    traceOffset(0, 0);
+    ctx.stroke();
+
+    // Цветная трещина стороны A
+    ctx.strokeStyle = colA;
+    ctx.lineWidth = 4.2;
+    traceOffset(-nx * 3.4, -ny * 3.4);
+    ctx.stroke();
+
+    // Цветная трещина стороны B
+    ctx.strokeStyle = colB;
+    ctx.lineWidth = 4.2;
+    traceOffset(nx * 3.4, ny * 3.4);
+    ctx.stroke();
+
+    // Ослепительно-белое трескучее ядро по стыку
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.95;
+    traceOffset(0, 0);
+    ctx.stroke();
+
+    // Боковые микро-трещины и искры вдоль шва
+    for (let i = 2; i < pts.length - 1; i += 3) {
+      const p = pts[i];
+      const side = (i + flicker) % 2 === 0 ? 1 : -1;
+      const bLen = 12 + ((i * 7 + flicker * 3) % 16);
+      const bx = p.x + nx * side * bLen + (dx / len) * (side * 6);
+      const by = p.y + ny * side * bLen + (dy / len) * (side * 6);
+      ctx.strokeStyle = side < 0 ? colA : colB;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo((p.x + bx) * 0.5 + ny * 3, (p.y + by) * 0.5 - nx * 3);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // Яркая искра на узле
+      ctx.fillStyle = (i + flicker) % 3 === 0 ? '#ffffff' : side < 0 ? colA : colB;
+      ctx.beginPath();
+      ctx.arc(p.x + nx * side * 5, p.y + ny * side * 5, 2.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Табличка-бейдж для Битвы Территорий (0 shadowBlur!)
+  function drawClashLabelBadge(ctx, x, y, text, borderCol, textCol, pulse) {
+    ctx.save();
+    ctx.font = '800 12.5px "Segoe UI", Tahoma, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 26;
+    const ph = 26;
+    ctx.fillStyle = 'rgba(13, 10, 14, 0.88)';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.8 + pulse * 0.7;
+    ctx.beginPath();
+    ctx.roundRect(x - pw * 0.5, y - ph * 0.5, pw, ph, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0d0a0c';
+    ctx.fillText(text, x + 1, y + 1);
+    ctx.fillStyle = textCol;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  // Визуализация Битвы 2 и 3 Территорий + разлёт гранёных осколков барьеров
+  function drawDomainClashOverlay(ctx, t) {
+    const bounds =
+      typeof getArenaBounds === 'function'
+        ? getArenaBounds()
+        : { w: typeof WORLD_W !== 'undefined' ? WORLD_W : 1152, h: typeof WORLD_H !== 'undefined' ? WORLD_H : 720 };
+    const W = bounds.w;
+    const H = bounds.h;
+    const getCol = typeof getDomainClashColor === 'function' ? getDomainClashColor : () => '#ffe07d';
+    const clash = typeof getActiveDomainClashState === 'function' ? getActiveDomainClashState() : null;
+
+    if (clash && clash.mode === 'dual' && clash.divider && clash.domains.length >= 2) {
+      const div = clash.divider;
+      const c1 = getCol(clash.domains[0].kind);
+      const c2 = getCol(clash.domains[1].kind);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 9.5);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.clip();
+      drawClashCrackLine(ctx, div.x1, div.y1, div.x2, div.y2, div.nx, div.ny, c1, c2, t, 1.7);
+      ctx.restore();
+
+      const lx = clamp(div.mx, 140, W - 140);
+      const ly = clamp(div.my, 88, H - 88);
+      drawSoftGlow(ctx, lx, ly, 46 + pulse * 10, 'rgba(255, 255, 255, 0.28)', 'rgba(255, 224, 125, 0.14)', 'rgba(0, 0, 0, 0)');
+      drawClashLabelBadge(ctx, lx, ly, 'БИТВА ТЕРРИТОРИЙ', '#ffe07d', '#fff4cc', pulse);
+    } else if (clash && clash.mode === 'triple' && clash.tripleCenter && clash.domains.length >= 3) {
+      const tc = clash.tripleCenter;
+      const d = clash.domains;
+      const pairs = [
+        [0, 1, 2],
+        [1, 2, 0],
+        [2, 0, 1]
+      ];
+      const span = Math.max(W, H) * 1.35;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 16.0);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.clip();
+      for (let i = 0; i < pairs.length; i++) {
+        const da = d[pairs[i][0]];
+        const db = d[pairs[i][1]];
+        const dc = d[pairs[i][2]];
+        let vx = -(db.y - da.y);
+        let vy = db.x - da.x;
+        const vLen = Math.hypot(vx, vy) || 1;
+        vx /= vLen;
+        vy /= vLen;
+
+        // Выбираем направление луча ОТ третьего домена dc (в сторону границы между da и db)
+        const testX = tc.x + vx * 40;
+        const testY = tc.y + vy * 40;
+        const distA = (testX - da.x) * (testX - da.x) + (testY - da.y) * (testY - da.y);
+        const distC = (testX - dc.x) * (testX - dc.x) + (testY - dc.y) * (testY - dc.y);
+        if (distC < distA) {
+          vx = -vx;
+          vy = -vy;
+        }
+        const nx = -vy;
+        const ny = vx;
+        drawClashCrackLine(
+          ctx,
+          tc.x,
+          tc.y,
+          tc.x + vx * span,
+          tc.y + vy * span,
+          nx,
+          ny,
+          getCol(da.kind),
+          getCol(db.kind),
+          t,
+          3.1 + i * 2.4
+        );
+      }
+
+      // Нестабильный узел стыка 3 барьеров
+      drawSoftGlow(
+        ctx,
+        tc.x,
+        tc.y,
+        54 + pulse * 18,
+        'rgba(255, 255, 255, 0.82)',
+        'rgba(255, 210, 96, 0.36)',
+        'rgba(255, 46, 76, 0)'
+      );
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(tc.x, tc.y, 16 + pulse * 6, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+
+      const lx = clamp(tc.x, 155, W - 155);
+      const ly = clamp(tc.y - 38, 76, H - 76);
+      const rem = Math.max(0, clash.tripleTimer || 0).toFixed(1);
+      drawClashLabelBadge(ctx, lx, ly, `ТРОЙНОЙ РАСКОЛ: ${rem}с`, '#ff4d6a', '#ffe89c', pulse);
+    }
+
+    // Осколки и белая вспышка раскола трёх Территорий
+    if (typeof jjkDomainShatterEffects !== 'undefined' && Array.isArray(jjkDomainShatterEffects) && jjkDomainShatterEffects.length > 0) {
+      for (let i = 0; i < jjkDomainShatterEffects.length; i++) {
+        const eff = jjkDomainShatterEffects[i];
+        if (!eff || (eff.life || 0) <= 0) continue;
+        const maxL = Math.max(0.01, eff.maxLife || 0.95);
+        const alpha = clamp(eff.life / maxL, 0, 1);
+        const prog = 1 - alpha;
+
+        // Белая вспышка и ударное кольцо разлома в начале раскола
+        if (prog < 0.38) {
+          const fAlpha = (1 - prog / 0.38);
+          drawSoftGlow(
+            ctx,
+            eff.x,
+            eff.y,
+            90 + prog * 480,
+            `rgba(255, 255, 255, ${(0.88 * fAlpha).toFixed(3)})`,
+            `rgba(255, 232, 168, ${(0.42 * fAlpha).toFixed(3)})`,
+            'rgba(255, 255, 255, 0)'
+          );
+          ctx.save();
+          ctx.globalAlpha = fAlpha;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4.2 * fAlpha;
+          ctx.beginPath();
+          ctx.arc(eff.x, eff.y, 32 + prog * 540, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Разлетающиеся гранёные осколки барьеров
+        const shards = eff.shards || [];
+        for (let s = 0; s < shards.length; s++) {
+          const sh = shards[s];
+          const sz = sh.size || 10;
+          ctx.save();
+          ctx.translate(sh.x, sh.y);
+          ctx.rotate(sh.rot || 0);
+          ctx.globalAlpha = clamp(alpha * 1.15, 0, 1);
+
+          // Гранёный кристалл-осколок
+          ctx.fillStyle = sh.color || '#ffe07d';
+          ctx.strokeStyle = '#0d0a0c';
+          ctx.lineWidth = 1.4;
+          ctx.lineJoin = 'miter';
+          ctx.beginPath();
+          ctx.moveTo(sz * 1.15, 0);
+          ctx.lineTo(sz * 0.2, -sz * 0.62);
+          ctx.lineTo(-sz * 0.95, -sz * 0.28);
+          ctx.lineTo(-sz * 0.55, sz * 0.58);
+          ctx.lineTo(sz * 0.45, sz * 0.42);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Светлая стеклянная грань-блик
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+          ctx.beginPath();
+          ctx.moveTo(sz * 1.0, 0);
+          ctx.lineTo(sz * 0.18, -sz * 0.52);
+          ctx.lineTo(-sz * 0.25, -sz * 0.05);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.restore();
         }
       }
     }
   }
 
   // =========================================================================
-  // 5. ПОВЕРХНОСТНЫЕ ЭФФЕКТЫ (РАЗРЕЗЫ СУКУНЫ ПОВЕРХ БОЙЦОВ)
+  // 5. ПОВЕРХНОСТНЫЕ ЭФФЕКТЫ (РАЗРЕЗЫ СУКУНЫ ПОВЕРХ БОЙЦОВ + БИТВА ТЕРРИТОРИЙ)
   // =========================================================================
   function drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
+    const t = gameTime || 0;
     if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawOverlayEffects) {
-      window.JjkPack3Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime || 0);
+      window.JjkPack3Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, t);
     } else if (typeof drawJjkPack3BoltsFallback === 'function') {
       drawJjkPack3BoltsFallback(ctx);
     }
     if (window.JjkPack4Renderer && window.JjkPack4Renderer.drawOverlayEffects) {
-      window.JjkPack4Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime || 0);
+      window.JjkPack4Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, t);
     } else if (typeof drawJjkPack4OverlayFallback === 'function') {
-      drawJjkPack4OverlayFallback(ctx, gameTime || 0);
+      drawJjkPack4OverlayFallback(ctx, t);
     }
+    drawDomainClashOverlay(ctx, t);
     if (!jjkSlashes || jjkSlashes.length === 0) return;
     for (let i = 0; i < jjkSlashes.length; i++) {
       const sl = jjkSlashes[i];

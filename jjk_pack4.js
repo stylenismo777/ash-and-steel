@@ -137,15 +137,33 @@ let getoSpiritSeqId = 0;
 // ХЕЛПЕРЫ СОСТОЯНИЯ И МОДИФИКАТОРОВ ПАКЕТА 4
 // ============================================================================
 function hasActiveYutaDomain(pOrId) {
-  const id = typeof pOrId === 'string' ? pOrId : pOrId && pOrId.id;
+  const isObj = typeof pOrId === 'object' && pOrId !== null;
+  const id = isObj ? pOrId.id : pOrId;
   if (!id || !Array.isArray(jjkDomains)) return false;
-  return jjkDomains.some((d) => d && d.kind === 'yuta_domain' && d.ownerId === id && (d.timer || 0) > 0);
+  const posObj = isObj ? pOrId : players.find((pl) => pl && pl.id === id);
+  return jjkDomains.some(
+    (d) =>
+      d &&
+      d.kind === 'yuta_domain' &&
+      d.ownerId === id &&
+      (d.timer || 0) > 0 &&
+      (!posObj || typeof isPointInDomainSector !== 'function' || isPointInDomainSector(d, posObj.x, posObj.y))
+  );
 }
 
-function hasActiveGetoDomain(pOrId) {
-  const id = typeof pOrId === 'string' ? pOrId : pOrId && pOrId.id;
+function hasActiveGetoDomain(pOrId, entityPos = null) {
+  const isObj = typeof pOrId === 'object' && pOrId !== null;
+  const id = isObj ? pOrId.id : pOrId;
   if (!id || !Array.isArray(jjkDomains)) return false;
-  return jjkDomains.some((d) => d && d.kind === 'geto_domain' && d.ownerId === id && (d.timer || 0) > 0);
+  const posObj = entityPos || (isObj ? pOrId : players.find((pl) => pl && pl.id === id));
+  return jjkDomains.some(
+    (d) =>
+      d &&
+      d.kind === 'geto_domain' &&
+      d.ownerId === id &&
+      (d.timer || 0) > 0 &&
+      (!posObj || typeof isPointInDomainSector !== 'function' || isPointInDomainSector(d, posObj.x, posObj.y))
+  );
 }
 
 function getYutaTechMeta(techId) {
@@ -170,7 +188,7 @@ function getJjkPack4SpeedMult(e) {
   if (!e || e.state === 'dead') return 1.0;
   let mult = 1.0;
   if ((e.getoSlowTimer || 0) > 0) mult *= 0.7;
-  if (e.isGetoSpirit && hasActiveGetoDomain(e.ownerId)) mult *= 1.25;
+  if (e.isGetoSpirit && hasActiveGetoDomain(e.ownerId, e)) mult *= 1.25;
   return mult;
 }
 
@@ -185,7 +203,7 @@ function getJjkPack4AttackDmgMult(attacker) {
   if (attacker.isPlayer && attacker.heroClass === 'yuta' && hasActiveYutaDomain(attacker)) {
     return 1.12;
   }
-  if (attacker.isGetoSpirit && hasActiveGetoDomain(attacker.ownerId)) {
+  if (attacker.isGetoSpirit && hasActiveGetoDomain(attacker.ownerId, attacker)) {
     return 1.25;
   }
   return 1.0;
@@ -415,12 +433,29 @@ function executeYutaCopiedTech(p, techId, aimAngle, aimDist, enhancedId) {
       break;
     }
     case 'itadori_blood': {
-      const speed = 700;
-      const life = 700 / speed;
-      for (const lat of [-9, 9]) {
-        const px = -Math.sin(aimAngle) * lat;
-        const py = Math.cos(aimAngle) * lat;
-        spawnProjectile(p, 'jjk_blood_spear', sx + px, sy + py, aimAngle, 30, speed, 9, { life });
+      const speed = 340;
+      const life = 2.4;
+      let nearestId = '';
+      let bestD = 680;
+      for (const cand of [...players, ...enemies]) {
+        if (cand.id === p.id || cand.state === 'dead' || isFriendly(p, cand)) continue;
+        const dd = dist(p.x, p.y, cand.x, cand.y);
+        if (dd < bestD) {
+          bestD = dd;
+          nearestId = cand.id;
+        }
+      }
+      for (const [lat, angOff] of [
+        [-9, -0.18],
+        [9, 0.18]
+      ]) {
+        const shotA = normalizeAngle(aimAngle + angOff);
+        const px = -Math.sin(shotA) * lat;
+        const py = Math.cos(shotA) * lat;
+        spawnProjectile(p, 'jjk_blood_spear', sx + px, sy + py, shotA, 30, speed, 9, {
+          life,
+          homingTargetId: nearestId
+        });
       }
       emitSfx('swingHeavy');
       emitParticles(p.x, p.y, '#c9142c', 12, 30, 140, 0.16, 0.36, 3.0);
@@ -478,6 +513,9 @@ function executeYutaCopiedTech(p, techId, aimAngle, aimDist, enhancedId) {
       const x2 = p.x + Math.cos(aimAngle) * Math.max(p.radius + 12, hitLen);
       const y2 = p.y + Math.sin(aimAngle) * Math.max(p.radius + 12, hitLen);
       if (typeof emitKashimoBolt === 'function') emitKashimoBolt(x1, y1, x2, y2, '#60efff', 4.6, 0.3);
+      if (typeof destroyBloodSpearsOnSegment === 'function') {
+        destroyBloodSpearsOnSegment(x1, y1, x2, y2, halfWidth, '#60efff', 'ИСПЕПЕЛЕНО!');
+      }
       emitSfx('parry');
       emitShake(5.5, 0.16);
       emitText(p.x, p.y - 38, 'КОПИЯ: РАЗРЯД МОЛНИИ!', '#60efff', 1.06);
@@ -666,7 +704,7 @@ function tryYutaDomain(p, aimAngle) {
   jjkDomSeqId++;
   const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
   const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
-  const dur = 12.0;
+  const dur = 11.5;
   jjkDomains.push({
     id: `dom${jjkDomSeqId}`,
     ownerId: p.id,
@@ -689,7 +727,7 @@ function tryYutaDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#f472b6', 28, 50, 240, 0.25, 0.6, 3.8);
   emitParticles(p.x, p.y, '#e0f2fe', 18, 35, 190, 0.22, 0.52, 3.2);
   emitText(p.x, p.y - 48, 'ИСТИННАЯ И ВЗАИМНАЯ ЛЮБОВЬ!', '#f9a8d4', 1.22);
-  emitLog(`${p.name} раскрывает территорию «Истинная и Взаимная Любовь» на всю арену (12 с)!`, 'gold');
+  emitLog(`${p.name} раскрывает территорию «Истинная и Взаимная Любовь» на всю арену (11.5 с)!`, 'gold');
   return true;
 }
 
@@ -852,7 +890,7 @@ function tryGetoDomain(p, aimAngle) {
   jjkDomSeqId++;
   const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
   const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
-  const dur = 14.0;
+  const dur = 12.0;
   jjkDomains.push({
     id: `dom${jjkDomSeqId}`,
     ownerId: p.id,
@@ -875,7 +913,7 @@ function tryGetoDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#9333ea', 30, 50, 250, 0.25, 0.62, 4.0);
   emitParticles(p.x, p.y, '#38bdf8', 16, 35, 190, 0.22, 0.52, 3.2);
   emitText(p.x, p.y - 48, 'ТЕРРИТОРИЯ: УТРОБА ПРОКЛЯТИЙ!', '#c084fc', 1.24);
-  emitLog(`${p.name} раскрывает территорию «Утроба проклятий» на 14 с (+25% статов духов, КД призыва −40%)!`, 'gold');
+  emitLog(`${p.name} раскрывает территорию «Утроба проклятий» на 12 с (+25% статов духов, КД призыва −40%)!`, 'gold');
   return true;
 }
 
@@ -1121,6 +1159,86 @@ function handleJjkExtraSkill(p, inp) {
     return tryGetoCycleSpirit(p);
   }
   return false;
+}
+
+// Прямой выбор слота духа (Гето 0..4) или скопированной техники (Юта 0..3) клавишами 1–5 или кликом по HUD
+function handleJjkSlotSelect(p, slotIdx) {
+  if (!p || !p.isPlayer || p.state === 'dead') return false;
+  const idx = Math.floor(Number(slotIdx));
+  if (!Number.isFinite(idx) || idx < 0 || idx > 4) return false;
+
+  if (p.heroClass === 'geto') {
+    if (idx >= GETO_SPIRIT_CATALOG.length) return false;
+    p.getoSelectedSpirit = idx;
+    p.getoSwitchCd = 0.08;
+    const cfg = getGetoSpiritCfg(idx);
+    const tierTag = cfg.tier === 'ult' ? 'УЛЬТ' : 'ОБЫЧН.';
+    emitSfx('parry');
+    emitParticles(p.x, p.y, cfg.color, 8, 20, 90, 0.12, 0.26, 2.6);
+    emitText(p.x, p.y - 38, `ДУХ [${idx + 1}]: ${cfg.shortName} (${tierTag})`, cfg.color, 0.96);
+    return true;
+  }
+
+  if (p.heroClass === 'yuta') {
+    const pool = Array.isArray(p.yutaTechPool) ? p.yutaTechPool : [];
+    if (idx >= pool.length || !pool[idx]) return false;
+    const techId = pool[idx];
+    const meta = getYutaTechMeta(techId);
+    if (!meta) return false;
+    p.yutaCopiedTech = techId;
+    emitSfx('parry');
+    emitParticles(p.x, p.y, meta.color || '#f472b6', 8, 20, 90, 0.12, 0.26, 2.6);
+    emitText(p.x, p.y - 38, `ТЕХНИКА [${idx + 1}]: ${meta.shortName}`, meta.color || '#f472b6', 0.96);
+    return true;
+  }
+
+  return false;
+}
+
+// Данные слотов Гето для компактной панели в HUD (для Визуалиста)
+function getGetoSlotHudList(p) {
+  if (!p || !p.isPlayer || p.heroClass !== 'geto') return [];
+  const kb = window.GameSettings ? window.GameSettings.get().keybinds : {};
+  const fmt = window.GameSettings ? window.GameSettings.formatKeyCode : (c) => c;
+  const sel = p.getoSelectedSpirit || 0;
+  return GETO_SPIRIT_CATALOG.map((cfg, idx) => ({
+    idx,
+    kind: cfg.kind,
+    name: cfg.name,
+    shortName: cfg.shortName,
+    tier: cfg.tier,
+    color: cfg.color,
+    selected: idx === sel,
+    keyLabel: fmt(kb[`jjkSlot${idx + 1}`] || `Digit${idx + 1}`)
+  }));
+}
+
+// Данные слотов Юты для компактной панели в HUD (для Визуалиста)
+function getYutaSlotHudList(p) {
+  if (!p || !p.isPlayer || p.heroClass !== 'yuta') return [];
+  const kb = window.GameSettings ? window.GameSettings.get().keybinds : {};
+  const fmt = window.GameSettings ? window.GameSettings.formatKeyCode : (c) => c;
+  const pool = Array.isArray(p.yutaTechPool) ? p.yutaTechPool : [];
+  const activeId = p.yutaCopiedTech || '';
+  const inDom = hasActiveYutaDomain(p);
+  const out = [];
+  for (let idx = 0; idx < 4; idx++) {
+    const techId = pool[idx] || '';
+    const meta = techId ? getYutaTechMeta(techId) : null;
+    const enhancedId = meta && inDom ? getYutaActiveEnhancedTech(p, techId) : null;
+    out.push({
+      idx,
+      techId,
+      name: meta ? meta.name : 'Пусто',
+      shortName: meta ? meta.shortName : '—',
+      color: meta ? meta.color : '#64748b',
+      filled: !!meta,
+      selected: !!meta && techId === activeId,
+      enhanced: !!enhancedId,
+      keyLabel: fmt(kb[`jjkSlot${idx + 1}`] || `Digit${idx + 1}`)
+    });
+  }
+  return out;
 }
 
 function tryJjkPack4PlayerAlt(p, inp) {

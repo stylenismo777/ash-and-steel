@@ -710,6 +710,12 @@ function updatePlayer(p, inp, dt) {
       handleJjkExtraSkill(p, effInp);
     }
   }
+  if ((inp.jjkSlotSeq || 0) > (p.lastJjkSlotSeq || 0)) {
+    p.lastJjkSlotSeq = inp.jjkSlotSeq;
+    if (!isSlime && typeof handleJjkSlotSelect === 'function') {
+      handleJjkSlotSelect(p, inp.jjkSlotSelect);
+    }
+  }
   if (inp.dodgeSeq > p.lastDodgeSeq) {
     p.lastDodgeSeq = inp.dodgeSeq;
     tryPlayerDodge(p, inp.ix, inp.iy);
@@ -747,10 +753,13 @@ function updatePlayer(p, inp, dt) {
   if (p.staminaDelay > 0) {
     p.staminaDelay -= dt;
   } else if (p.state === 'idle' || p.state === 'drinking') {
+    const gojoDomRegenMult =
+      p.heroClass === 'gojo' && typeof hasActiveGojoDomain === 'function' && hasActiveGojoDomain(p) ? 1.15 : 1.0;
     const p2RegenMult = typeof getJjkPack2StaminaRegenMult === 'function' ? getJjkPack2StaminaRegenMult(p) : 1.0;
     const p3RegenMult = typeof getJjkPack3StaminaRegenMult === 'function' ? getJjkPack3StaminaRegenMult(p) : 1.0;
     const p4RegenMult = typeof getJjkPack4StaminaRegenMult === 'function' ? getJjkPack4StaminaRegenMult(p) : 1.0;
-    const regenRate = (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * p2RegenMult * p3RegenMult * p4RegenMult;
+    const regenRate =
+      (p.blocking ? 10 : 36) * getAltarStaminaRegenMult(p) * gojoDomRegenMult * p2RegenMult * p3RegenMult * p4RegenMult;
     p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
   }
 

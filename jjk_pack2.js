@@ -8,7 +8,14 @@
 function hasActiveItadoriDomain(entity) {
   if (!entity || !entity.isPlayer || entity.heroClass !== 'itadori') return false;
   if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
-  return jjkDomains.some((d) => d && d.kind === 'itadori_domain' && d.ownerId === entity.id && d.timer > 0);
+  return jjkDomains.some(
+    (d) =>
+      d &&
+      d.kind === 'itadori_domain' &&
+      d.ownerId === entity.id &&
+      d.timer > 0 &&
+      (typeof isPointInDomainSector !== 'function' || isPointInDomainSector(d, entity.x, entity.y))
+  );
 }
 
 function getJjkPack2SpeedMult(p) {
@@ -187,9 +194,9 @@ function tryItadoriBloodSpears(p, aimAngle) {
   }
   targets.sort((a, b) => a.d - b.d);
 
-  const speed = 700;
+  const speed = 340;
   const spearDmg = 34;
-  const life = 740 / speed;
+  const life = 2.6;
   const spawnDist = p.radius + 16;
 
   let shotConfigs = [];
@@ -197,23 +204,20 @@ function tryItadoriBloodSpears(p, aimAngle) {
     const a1 = Math.atan2(targets[0].cand.y - p.y, targets[0].cand.x - p.x);
     const a2 = Math.atan2(targets[1].cand.y - p.y, targets[1].cand.x - p.x);
     shotConfigs = [
-      { ang: a1, lat: 0 },
-      { ang: a2, lat: 0 }
+      { ang: a1, lat: 0, targetId: targets[0].cand.id },
+      { ang: a2, lat: 0, targetId: targets[1].cand.id }
     ];
   } else if (targets.length === 1) {
     const t0 = targets[0].cand;
     const baseA = Math.atan2(t0.y - p.y, t0.x - p.x);
-    const d0 = Math.max(40, targets[0].d);
-    const lat = 9;
-    const conv = Math.atan2(lat, d0);
     shotConfigs = [
-      { ang: normalizeAngle(baseA - conv * 0.65), lat: -lat },
-      { ang: normalizeAngle(baseA + conv * 0.65), lat: lat }
+      { ang: normalizeAngle(baseA - 0.22), lat: -9, targetId: t0.id },
+      { ang: normalizeAngle(baseA + 0.22), lat: 9, targetId: t0.id }
     ];
   } else {
     shotConfigs = [
-      { ang: aimAngle, lat: -8 },
-      { ang: aimAngle, lat: 8 }
+      { ang: aimAngle, lat: -8, targetId: '' },
+      { ang: aimAngle, lat: 8, targetId: '' }
     ];
   }
 
@@ -222,7 +226,10 @@ function tryItadoriBloodSpears(p, aimAngle) {
     const perpY = Math.cos(sc.ang) * sc.lat;
     const sx = p.x + Math.cos(sc.ang) * spawnDist + perpX;
     const sy = p.y + Math.sin(sc.ang) * spawnDist + perpY;
-    spawnProjectile(p, 'jjk_blood_spear', sx, sy, sc.ang, spearDmg, speed, 9, { life });
+    spawnProjectile(p, 'jjk_blood_spear', sx, sy, sc.ang, spearDmg, speed, 9, {
+      life,
+      homingTargetId: sc.targetId
+    });
   }
 
   emitSfx('swingHeavy');
@@ -253,7 +260,7 @@ function tryItadoriDomain(p, aimAngle) {
   jjkDomSeqId++;
   const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
   const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
-  const dur = 12.0;
+  const dur = 11.5;
   jjkDomains.push({
     id: `dom${jjkDomSeqId}`,
     ownerId: p.id,
@@ -276,7 +283,7 @@ function tryItadoriDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#ff6b7a', 26, 45, 220, 0.25, 0.6, 3.8);
   emitParticles(p.x, p.y, '#ffd8a8', 16, 35, 170, 0.22, 0.52, 3.2);
   emitText(p.x, p.y - 48, 'ТЕРРИТОРИЯ: РОДНОЙ ГОРОД!', '#ff8c7a', 1.24);
-  emitLog(`${p.name} раскрывает территорию «Родной город» на всю арену (12 с)!`, 'gold');
+  emitLog(`${p.name} раскрывает территорию «Родной город» на всю арену (11.5 с)!`, 'gold');
   return true;
 }
 
@@ -493,8 +500,136 @@ function isJjkPack2Projectile(pr) {
   return !!(pr && pr.kind === 'jjk_blood_spear');
 }
 
+function findAlternateHomingTarget(spear, excludeId, fromX, fromY) {
+  let best = null;
+  let bestD = Infinity;
+  for (const cand of [...players, ...enemies]) {
+    if (!cand || cand.state === 'dead') continue;
+    if (cand.id === excludeId) continue;
+    const d = dist(fromX, fromY, cand.x, cand.y);
+    if (d < bestD) {
+      bestD = d;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+// Интерактивная физика сильных техник (Фиолетовый, Синий, Красный, Мировой разрез, Фуга) с Кровавыми копьями Итадори
+function interactJjkTechWithBloodSpears(techKind, tx, ty, radius, opts = null) {
+  if (!Array.isArray(projectiles) || projectiles.length === 0) return;
+  const dtStep = opts && typeof opts.dt === 'number' ? opts.dt : 0.016;
+  const techOwnerId = opts && opts.ownerId ? opts.ownerId : '';
+
+  for (let j = projectiles.length - 1; j >= 0; j--) {
+    const sp = projectiles[j];
+    if (!sp || sp.kind !== 'jjk_blood_spear' || sp.destroyedByTech) continue;
+    const d = dist(tx, ty, sp.x, sp.y);
+    if (d > radius + (sp.radius || 9)) continue;
+
+    if (techKind === 'jjk_purple') {
+      sp.destroyedByTech = true;
+      sp.life = -1;
+      emitParticles(sp.x, sp.y, '#c87aff', 14, 40, 190, 0.16, 0.38, 3.4);
+      emitText(sp.x, sp.y - 20, 'СТЁРТО!', '#d49eff', 0.94);
+    } else if (techKind === 'jjk_dismantle') {
+      sp.destroyedByTech = true;
+      sp.life = -1;
+      if (typeof spawnJjkSlashVisual === 'function') {
+        spawnJjkSlashVisual(sp.x, sp.y, (opts && opts.angle ? opts.angle : sp.angle) + PI * 0.5, 62, false, '#ff2442');
+      }
+      emitParticles(sp.x, sp.y, '#ff2442', 12, 35, 175, 0.14, 0.32, 3.0);
+      emitText(sp.x, sp.y - 20, 'РАЗРУБЛЕНО!', '#ff425e', 0.92);
+    } else if (techKind === 'jjk_fuga') {
+      sp.destroyedByTech = true;
+      sp.life = -1;
+      emitParticles(sp.x, sp.y, '#ff7a24', 14, 40, 190, 0.16, 0.36, 3.2);
+      emitText(sp.x, sp.y - 20, 'СОЖЖЕНО!', '#ff9e42', 0.92);
+    } else if (techKind === 'jjk_blue') {
+      // Синий притягивает пролетающие копья, искривляет траекторию и перенаправляет homingTargetId на другого бойца
+      const pullAng = Math.atan2(ty - sp.y, tx - sp.x);
+      const spd = sp.speed || 340;
+      const pullRate = opts && opts.burst ? 2.6 : 6.2 * dtStep;
+      sp.angle = rotateToward(sp.angle, pullAng, pullRate);
+      sp.vx = Math.cos(sp.angle) * spd;
+      sp.vy = Math.sin(sp.angle) * spd;
+      if ((sp.blueRedirectCd || 0) <= 0) {
+        sp.blueRedirectCd = 0.45;
+        const alt = findAlternateHomingTarget(sp, techOwnerId || sp.homingTargetId, sp.x, sp.y);
+        sp.homingTargetId = alt ? alt.id : '';
+        sp.redirected = true;
+        sp.redirectExemptId = techOwnerId;
+        emitParticles(sp.x, sp.y, '#4cc9ff', 8, 25, 120, 0.14, 0.3, 2.6);
+        emitText(sp.x, sp.y - 20, 'СБИТО СИНИМ!', '#5ce1ff', 0.88);
+      }
+    } else if (techKind === 'jjk_red') {
+      // Красный отражает/отталкивает копьё от своего центра и перенаправляет его!
+      if ((sp.redReflectCd || 0) <= 0) {
+        sp.redReflectCd = 0.4;
+        const pushAng = d > 1 ? Math.atan2(sp.y - ty, sp.x - tx) : normalizeAngle(sp.angle + PI);
+        const spd = Math.round((sp.speed || 340) * 1.15);
+        sp.speed = spd;
+        sp.angle = pushAng;
+        sp.vx = Math.cos(pushAng) * spd;
+        sp.vy = Math.sin(pushAng) * spd;
+        const alt = findAlternateHomingTarget(sp, techOwnerId, sp.x, sp.y);
+        sp.homingTargetId = alt ? alt.id : '';
+        sp.redirected = true;
+        sp.redirectExemptId = techOwnerId;
+        sp.life = Math.max(sp.life, 1.4);
+        emitParticles(sp.x, sp.y, '#ff2e4c', 12, 35, 165, 0.16, 0.34, 3.0);
+        emitText(sp.x, sp.y - 20, 'ОТРАЖЕНО!', '#ff4d6a', 0.94);
+      }
+    }
+  }
+}
+
+// Разрушение Кровавых копий линейным разрядом молнии Касимо (и копией Юты)
+function destroyBloodSpearsOnSegment(x1, y1, x2, y2, halfWidth, color = '#60efff', label = 'ИСПЕПЕЛЕНО!') {
+  if (!Array.isArray(projectiles) || projectiles.length === 0) return;
+  if (typeof pointToSegmentDist !== 'function') return;
+  for (let j = projectiles.length - 1; j >= 0; j--) {
+    const sp = projectiles[j];
+    if (!sp || sp.kind !== 'jjk_blood_spear' || sp.destroyedByTech) continue;
+    if (pointToSegmentDist(sp.x, sp.y, x1, y1, x2, y2) <= halfWidth + (sp.radius || 9) + 8) {
+      sp.destroyedByTech = true;
+      sp.life = -1;
+      emitParticles(sp.x, sp.y, color, 14, 40, 190, 0.16, 0.36, 3.2);
+      emitText(sp.x, sp.y - 20, label, color, 0.92);
+    }
+  }
+}
+
 function updateJjkPack2ProjectileStep(pr, idx, dt) {
+  if (pr.destroyedByTech) {
+    projectiles.splice(idx, 1);
+    return;
+  }
+
   pr.life -= dt;
+  if ((pr.blueRedirectCd || 0) > 0) pr.blueRedirectCd = Math.max(0, pr.blueRedirectCd - dt);
+  if ((pr.redReflectCd || 0) > 0) pr.redReflectCd = Math.max(0, pr.redReflectCd - dt);
+
+  // Плавная самонаводка (~2.4 рад/с, скорость 340 px/с — реально увернуться перекатом!)
+  if (pr.homingTargetId) {
+    let target = null;
+    for (const cand of [...players, ...enemies]) {
+      if (cand && cand.id === pr.homingTargetId && cand.state !== 'dead') {
+        target = cand;
+        break;
+      }
+    }
+    if (target) {
+      const desiredA = Math.atan2(target.y - pr.y, target.x - pr.x);
+      const spd = pr.speed || 340;
+      pr.angle = rotateToward(pr.angle, desiredA, 2.4 * dt);
+      pr.vx = Math.cos(pr.angle) * spd;
+      pr.vy = Math.sin(pr.angle) * spd;
+    } else {
+      pr.homingTargetId = '';
+    }
+  }
+
   pr.x += pr.vx * dt;
   pr.y += pr.vy * dt;
 
@@ -547,16 +682,21 @@ function updateJjkPack2ProjectileStep(pr, idx, dt) {
     }
   }
 
-  // Попадание по цели
+  // Попадание по цели (перенаправленные Синим/Красным копья могут задеть и бывшего владельца!)
   for (const cand of [...players, ...enemies]) {
-    if (cand.id === pr.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
-    if (isFriendly(owner, cand)) continue;
+    if (cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (pr.redirected) {
+      if (pr.redirectExemptId && cand.id === pr.redirectExemptId) continue;
+    } else {
+      if (cand.id === pr.ownerId) continue;
+      if (isFriendly(owner, cand)) continue;
+    }
     if (dist(pr.x, pr.y, cand.x, cand.y) <= pr.radius + cand.radius) {
       const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
         dmgType: 'ranged',
         dmgCategory: 'blade',
         pierceArmorRatio: 0.25,
-        pierceBarrier: hasActiveItadoriDomain(owner),
+        pierceBarrier: !pr.redirected && hasActiveItadoriDomain(owner),
         isHeavyOrSkill: true
       });
       if (dealt > 0) {
