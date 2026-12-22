@@ -64,6 +64,13 @@
     if (!code) return '—';
     if (code.startsWith('Key')) return code.slice(3);
     if (code.startsWith('Digit')) return code.slice(5);
+    if (code === 'Mouse1') return 'СКМ';
+    if (code === 'Mouse3') return 'Мышь 4';
+    if (code === 'Mouse4') return 'Мышь 5';
+    if (code.startsWith('Mouse')) {
+      const idx = Number(code.slice(5));
+      return Number.isFinite(idx) ? `Мышь ${idx + 1}` : code;
+    }
     const map = {
       Space: 'Пробел',
       ShiftLeft: 'L.Shift',

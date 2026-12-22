@@ -955,7 +955,103 @@ canvas.addEventListener('mousedown', (e) => {
   }
 });
 
+function getMouseBindCode(button) {
+  // ЛКМ (0) и ПКМ (2) закреплены за атакой/блоком и кликами UI; разрешаем СКМ (1) и боковые (3, 4, 5...)
+  if (button === 1 || button >= 3) return `Mouse${button}`;
+  return null;
+}
+
+function triggerGameplayActionByCode(code) {
+  if (!code || isAnyModalOpen()) return false;
+  const kb = window.GameSettings.get().keybinds;
+  if (code === kb.dodge) {
+    localInput.dodgeSeq++;
+    refreshLocalMovementInput();
+    sendGuestInput(true);
+    return true;
+  }
+  if (code === (kb.skill || 'KeyE')) {
+    localInput.skillSeq++;
+    refreshLocalMovementInput();
+    sendGuestInput(true);
+    return true;
+  }
+  if (code === (kb.extraSkill || 'KeyQ')) {
+    localInput.extraSkillSeq++;
+    refreshLocalMovementInput();
+    sendGuestInput(true);
+    return true;
+  }
+  if (code === (kb.jjkSlot1 || 'Digit1')) {
+    selectJjkSlotFromUi(0);
+    return true;
+  }
+  if (code === (kb.jjkSlot2 || 'Digit2')) {
+    selectJjkSlotFromUi(1);
+    return true;
+  }
+  if (code === (kb.jjkSlot3 || 'Digit3')) {
+    selectJjkSlotFromUi(2);
+    return true;
+  }
+  if (code === (kb.jjkSlot4 || 'Digit4')) {
+    selectJjkSlotFromUi(3);
+    return true;
+  }
+  if (code === (kb.jjkSlot5 || 'Digit5')) {
+    selectJjkSlotFromUi(4);
+    return true;
+  }
+  if (code === (kb.potion || 'KeyF')) {
+    localInput.potSeq++;
+    sendGuestInput(true);
+    return true;
+  }
+  if (code === kb.restart) {
+    resetGame();
+    return true;
+  }
+  if (code === kb.mute) {
+    toggleSound();
+    return true;
+  }
+  return false;
+}
+
+window.addEventListener('mousedown', (e) => {
+  const mCode = getMouseBindCode(e.button);
+  if (!mCode) return;
+
+  // Запись СКМ и боковых кнопок мыши (Мышь 4 / Мышь 5) в Настройках управления
+  if (listeningKeybindAction && isSettingsOpen()) {
+    e.preventDefault();
+    e.stopPropagation();
+    const act = listeningKeybindAction;
+    listeningKeybindAction = null;
+    window.GameSettings.setKeybind(act, mCode);
+    return;
+  }
+
+  // В бою перехватываем СКМ/боковые кнопки мыши (чтобы браузер не делал «Назад/Вперёд»)
+  if (!isAnyModalOpen()) {
+    e.preventDefault();
+    keys.add(mCode);
+    sfx.ensureContext();
+    triggerGameplayActionByCode(mCode);
+  }
+});
+
+window.addEventListener('auxclick', (e) => {
+  const mCode = getMouseBindCode(e.button);
+  if (!mCode) return;
+  if ((listeningKeybindAction && isSettingsOpen()) || !isAnyModalOpen()) {
+    e.preventDefault();
+  }
+});
+
 window.addEventListener('mouseup', (e) => {
+  const mCode = getMouseBindCode(e.button);
+  if (mCode) keys.delete(mCode);
   if (e.button === 0) {
     mouse.leftDown = false;
     refreshLocalMovementInput();
@@ -1074,36 +1170,7 @@ window.addEventListener('keydown', (e) => {
 
   if (isAnyModalOpen()) return;
 
-  if (e.code === kb.dodge) {
-    localInput.dodgeSeq++;
-    refreshLocalMovementInput();
-    sendGuestInput(true);
-  } else if (e.code === (kb.skill || 'KeyE')) {
-    localInput.skillSeq++;
-    refreshLocalMovementInput();
-    sendGuestInput(true);
-  } else if (e.code === (kb.extraSkill || 'KeyQ')) {
-    localInput.extraSkillSeq++;
-    refreshLocalMovementInput();
-    sendGuestInput(true);
-  } else if (e.code === (kb.jjkSlot1 || 'Digit1')) {
-    selectJjkSlotFromUi(0);
-  } else if (e.code === (kb.jjkSlot2 || 'Digit2')) {
-    selectJjkSlotFromUi(1);
-  } else if (e.code === (kb.jjkSlot3 || 'Digit3')) {
-    selectJjkSlotFromUi(2);
-  } else if (e.code === (kb.jjkSlot4 || 'Digit4')) {
-    selectJjkSlotFromUi(3);
-  } else if (e.code === (kb.jjkSlot5 || 'Digit5')) {
-    selectJjkSlotFromUi(4);
-  } else if (e.code === (kb.potion || 'KeyF')) {
-    localInput.potSeq++;
-    sendGuestInput(true);
-  } else if (e.code === kb.restart) {
-    resetGame();
-  } else if (e.code === kb.mute) {
-    toggleSound();
-  } else if (e.code === 'KeyI') {
+  if (!triggerGameplayActionByCode(e.code) && e.code === 'KeyI') {
     toggleAiDebug();
   }
 });
