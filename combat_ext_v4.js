@@ -140,6 +140,7 @@ function hasActiveYutaDomain(pOrId) {
   const isObj = typeof pOrId === 'object' && pOrId !== null;
   const id = isObj ? pOrId.id : pOrId;
   if (!id || !Array.isArray(jjkDomains)) return false;
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return false;
   const posObj = isObj ? pOrId : players.find((pl) => pl && pl.id === id);
   return jjkDomains.some(
     (d) =>
@@ -155,6 +156,7 @@ function hasActiveGetoDomain(pOrId, entityPos = null) {
   const isObj = typeof pOrId === 'object' && pOrId !== null;
   const id = isObj ? pOrId.id : pOrId;
   if (!id || !Array.isArray(jjkDomains)) return false;
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return false;
   const posObj = entityPos || (isObj ? pOrId : players.find((pl) => pl && pl.id === id));
   return jjkDomains.some(
     (d) =>
@@ -254,7 +256,7 @@ function tryYutaRikaStrike(p, aimAngle) {
   p.blockHoldDuration = 0;
   p.angle = aimAngle;
   spendStamina(p, cost);
-  p.rmbCooldown = (hero.rmbCooldown || 10.0) * getAltarCooldownMult(p);
+  p.rmbCooldown = (hero.rmbCooldown || 7.5) * getAltarCooldownMult(p);
   p.staminaDelay = 0.72;
 
   // Вычисляем точку рывка-выпада Рики (~240px по курсору; останавливается на первом враге на пути)
@@ -660,7 +662,7 @@ function tryYutaCastCopied(p, inp) {
   p.blockHoldDuration = 0;
   p.angle = inp.aim;
   spendStamina(p, cost);
-  p.yutaCopyCd = (inDomain ? 3.0 : 6.5) * getAltarCooldownMult(p);
+  p.yutaCopyCd = (inDomain ? 3.0 : 5.0) * getAltarCooldownMult(p);
   p.staminaDelay = 0.65;
 
   executeYutaCopiedTech(p, techId, inp.aim, inp.aimDist || 170, enhancedId);
@@ -674,24 +676,8 @@ function tryYutaCastCopied(p, inp) {
   return true;
 }
 
-function tryYutaDomain(p, aimAngle) {
-  const hero = window.HeroCatalog.getHero('yuta');
-  if ((p.skillCooldown || 0) > 0) {
-    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#f472b6', 0.82);
-    return true;
-  }
-  const cost = hero.skillStamina || 45;
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
-    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
-    return true;
-  }
-  if (p.state !== 'idle' && p.state !== 'recovery') return true;
-
-  p.blocking = false;
-  p.blockHoldDuration = 0;
-  p.angle = aimAngle;
-  spendStamina(p, cost);
-  p.skillCooldown = (hero.skillCooldown || 55.0) * getAltarCooldownMult(p);
+function activateYutaDomain(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
   p.yutaCopyCd = Math.min(p.yutaCopyCd || 0, 1.0);
 
   // Если у Юты ещё пуст пул (например, нажал E до ПКМ), добавим базовый Взмах Рики
@@ -728,6 +714,33 @@ function tryYutaDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#e0f2fe', 18, 35, 190, 0.22, 0.52, 3.2);
   emitText(p.x, p.y - 48, 'ИСТИННАЯ И ВЗАИМНАЯ ЛЮБОВЬ!', '#f9a8d4', 1.22);
   emitLog(`${p.name} раскрывает территорию «Истинная и Взаимная Любовь» на всю арену (11.5 с)!`, 'gold');
+}
+
+function tryYutaDomain(p, aimAngle) {
+  if ((p.jjkDomCastTimer || 0) > 0) return true;
+  const hero = window.HeroCatalog.getHero('yuta');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#f472b6', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 45;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 55.0) * getAltarCooldownMult(p);
+
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'yuta_domain', aimAngle, 'Истинная и Взаимная Любовь');
+  } else {
+    activateYutaDomain(p, aimAngle);
+  }
   return true;
 }
 
@@ -758,8 +771,19 @@ function tryGetoCycleSpirit(p) {
   return true;
 }
 
-function dissolveGetoSpirit(sp) {
+function setGetoSpiritCooldown(owner, kind, tier, isVoluntary = false) {
+  if (!owner || !owner.isPlayer || owner.heroClass !== 'geto' || !kind) return;
+  if (isDevInfSkillsFor(owner)) return;
+  if (!owner.getoSpiritCds || typeof owner.getoSpiritCds !== 'object') {
+    owner.getoSpiritCds = {};
+  }
+  const cd = isVoluntary ? (tier === 'ult' ? 10.0 : 5.0) : tier === 'ult' ? 20.0 : 10.0;
+  owner.getoSpiritCds[kind] = Math.max(owner.getoSpiritCds[kind] || 0, cd);
+}
+
+function dissolveGetoSpirit(sp, isVoluntary = false) {
   if (!sp || sp.state === 'dead') return;
+  sp._dissolvedVoluntary = !!isVoluntary;
   sp.state = 'dead';
   sp.hp = 0;
   emitParticles(sp.x, sp.y, '#9333ea', 14, 25, 130, 0.18, 0.42, 3.2);
@@ -813,6 +837,15 @@ function spawnGetoSpirit(owner, spiritIdx, aimAngle) {
 function tryGetoSummonSpirit(p, aimAngle) {
   const cfg = getGetoSpiritCfg(p.getoSelectedSpirit || 0);
   const isUlt = cfg.tier === 'ult';
+  if (getGetoAliveSpirits(p.id).some((s) => s.spiritKind === cfg.kind)) {
+    emitText(p.x, p.y - 30, 'ДУХ УЖЕ НА ПОЛЕ!', cfg.color, 0.88);
+    return true;
+  }
+  const spCd = (p.getoSpiritCds && p.getoSpiritCds[cfg.kind]) || 0;
+  if (spCd > 0) {
+    emitText(p.x, p.y - 30, `${cfg.shortName}: ${spCd.toFixed(1)}с`, '#c084fc', 0.86);
+    return true;
+  }
   if ((p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ПРИЗЫВ: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.82);
     return true;
@@ -836,7 +869,7 @@ function tryGetoSummonSpirit(p, aimAngle) {
   p.staminaDelay = 0.65;
 
   // Контроль лимитов живых духов Гето:
-  // Вне Территории: макс. 2 обычных И макс. 1 ульт.
+  // Вне Территории: макс. 2 обычных ИЛИ 1 ульт.
   // Внутри Утробы проклятий: до 2 ульт ИЛИ 1 ульт + 2 обычных.
   const alive = getGetoAliveSpirits(p.id).sort((a, b) => (a.spiritSpawnTime || 0) - (b.spiritSpawnTime || 0));
   const normals = alive.filter((s) => s.spiritTier !== 'ult');
@@ -844,20 +877,22 @@ function tryGetoSummonSpirit(p, aimAngle) {
 
   if (!inDomain) {
     if (isUlt) {
-      while (ults.length >= 1) dissolveGetoSpirit(ults.shift());
+      while (ults.length >= 1) dissolveGetoSpirit(ults.shift(), true);
+      while (normals.length > 0) dissolveGetoSpirit(normals.shift(), true);
     } else {
-      while (normals.length >= 2) dissolveGetoSpirit(normals.shift());
+      while (ults.length > 0) dissolveGetoSpirit(ults.shift(), true);
+      while (normals.length >= 2) dissolveGetoSpirit(normals.shift(), true);
     }
   } else {
     if (isUlt) {
-      while (ults.length >= 2) dissolveGetoSpirit(ults.shift());
+      while (ults.length >= 2) dissolveGetoSpirit(ults.shift(), true);
       if (ults.length >= 1) {
         // Будет 2 ульта -> убираем обычных, чтобы соблюдать схему «до 2 ульт ИЛИ 1 ульт + 2 обычных»
-        while (normals.length > 0) dissolveGetoSpirit(normals.shift());
+        while (normals.length > 0) dissolveGetoSpirit(normals.shift(), true);
       }
     } else {
-      while (ults.length >= 2) dissolveGetoSpirit(ults.shift());
-      while (normals.length >= 2) dissolveGetoSpirit(normals.shift());
+      while (ults.length >= 2) dissolveGetoSpirit(ults.shift(), true);
+      while (normals.length >= 2) dissolveGetoSpirit(normals.shift(), true);
     }
   }
 
@@ -868,25 +903,8 @@ function tryGetoSummonSpirit(p, aimAngle) {
   return true;
 }
 
-function tryGetoDomain(p, aimAngle) {
-  const hero = window.HeroCatalog.getHero('geto');
-  if ((p.skillCooldown || 0) > 0) {
-    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#c084fc', 0.82);
-    return true;
-  }
-  const cost = hero.skillStamina || 45;
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
-    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
-    return true;
-  }
-  if (p.state !== 'idle' && p.state !== 'recovery') return true;
-
-  p.blocking = false;
-  p.blockHoldDuration = 0;
-  p.angle = aimAngle;
-  spendStamina(p, cost);
-  p.skillCooldown = (hero.skillCooldown || 50.0) * getAltarCooldownMult(p);
-
+function activateGetoDomain(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
   jjkDomSeqId++;
   const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
   const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
@@ -914,6 +932,33 @@ function tryGetoDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#38bdf8', 16, 35, 190, 0.22, 0.52, 3.2);
   emitText(p.x, p.y - 48, 'ТЕРРИТОРИЯ: УТРОБА ПРОКЛЯТИЙ!', '#c084fc', 1.24);
   emitLog(`${p.name} раскрывает территорию «Утроба проклятий» на 12 с (+25% статов духов, КД призыва −40%)!`, 'gold');
+}
+
+function tryGetoDomain(p, aimAngle) {
+  if ((p.jjkDomCastTimer || 0) > 0) return true;
+  const hero = window.HeroCatalog.getHero('geto');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#c084fc', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 45;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 50.0) * getAltarCooldownMult(p);
+
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'geto_domain', aimAngle, 'Утроба проклятий');
+  } else {
+    activateGetoDomain(p, aimAngle);
+  }
   return true;
 }
 
@@ -960,6 +1005,8 @@ function tryTriggerGetoSpiritSwap(defender, incomingDmg) {
   nearest.y = oldY;
   nearest.hp = 0;
   nearest.state = 'dead';
+  setGetoSpiritCooldown(defender, nearest.spiritKind, nearest.spiritTier, false);
+  nearest._getoCdApplied = true;
 
   emitSfx('dodge');
   emitSfx('parry');
@@ -1201,6 +1248,8 @@ function getGetoSlotHudList(p) {
   const kb = window.GameSettings ? window.GameSettings.get().keybinds : {};
   const fmt = window.GameSettings ? window.GameSettings.formatKeyCode : (c) => c;
   const sel = p.getoSelectedSpirit || 0;
+  const aliveKinds = new Set(getGetoAliveSpirits(p.id).map((s) => s.spiritKind));
+  const cds = p.getoSpiritCds && typeof p.getoSpiritCds === 'object' ? p.getoSpiritCds : {};
   return GETO_SPIRIT_CATALOG.map((cfg, idx) => ({
     idx,
     kind: cfg.kind,
@@ -1209,6 +1258,9 @@ function getGetoSlotHudList(p) {
     tier: cfg.tier,
     color: cfg.color,
     selected: idx === sel,
+    alive: aliveKinds.has(cfg.kind),
+    cd: cds[cfg.kind] || 0,
+    maxCd: cfg.tier === 'ult' ? 20 : 10,
     keyLabel: fmt(kb[`jjkSlot${idx + 1}`] || `Digit${idx + 1}`)
   }));
 }
@@ -1269,6 +1321,13 @@ function updateJjkPack4PlayerPreState(p, _inp, dt) {
   if (isDevInfSkillsFor(p)) {
     p.yutaCopyCd = 0;
     p.getoSwapCd = 0;
+    p.getoSpiritCds = {};
+  } else if (p.getoSpiritCds && typeof p.getoSpiritCds === 'object') {
+    for (const k of Object.keys(p.getoSpiritCds)) {
+      const rem = (p.getoSpiritCds[k] || 0) - dt;
+      if (rem <= 0) delete p.getoSpiritCds[k];
+      else p.getoSpiritCds[k] = rem;
+    }
   }
 
   // Плавное следование визуальной позиции Рики за Ютой (когда нет активного удара)
@@ -1293,10 +1352,17 @@ function updateJjkPack4StatusEffects(e, dt) {
 }
 
 function updateJjkPack4WorldEffects(_dt) {
-  // Удаляем погибших духов Гето из массива enemies, чтобы не оставались трупы-призывы
+  // Удаляем погибших духов Гето из массива enemies, вешая персональный КД на вид духа
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     if (e && e.isGetoSpirit && e.state === 'dead') {
+      if (!e._getoCdApplied) {
+        const owner = players.find((pl) => pl && pl.id === e.ownerId);
+        if (owner) {
+          setGetoSpiritCooldown(owner, e.spiritKind, e.spiritTier, !!e._dissolvedVoluntary);
+        }
+        e._getoCdApplied = true;
+      }
       enemies.splice(i, 1);
     }
   }

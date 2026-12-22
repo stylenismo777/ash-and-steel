@@ -30,6 +30,7 @@ function spendStamina(entity, amount) {
 // ============================================================================
 function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   if (gameOver || p.state === 'dead') return;
+  if ((p.jjkDomCastTimer || 0) > 0) return;
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerAttack === 'function' && tryJjkPlayerAttack(p, inp || { aim: aimAngle, aimDist: 160, atkHold: false, block: false }, isVolley)) {
     return;
@@ -120,7 +121,8 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   }
 
   p.attackDamage = baseDmg;
-  p.attackReach = hero.attackReach;
+  const p3ReachMult = typeof getJjkPack3ReachMult === 'function' ? getJjkPack3ReachMult(p) : 1.0;
+  p.attackReach = Math.round(hero.attackReach * p3ReachMult);
   p.attackArc = hero.attackArc;
   p.hitConnected = false;
   p.whiffed = false;
@@ -145,6 +147,7 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
 
 function tryPlayerDodge(p, ix, iy) {
   if (gameOver || p.state === 'dead') return;
+  if ((p.jjkDomCastTimer || 0) > 0) return;
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if ((p.disorientTimer || 0) > 0) {
     emitText(p.x, p.y - 30, 'ДЕЗОРИЕНТАЦИЯ! НЕТ РЫВКА', '#ffd86b', 0.85);
@@ -185,6 +188,7 @@ function tryPlayerDodge(p, ix, iy) {
 
 function tryPlayerPotion(p) {
   if (gameOver || p.state !== 'idle') return;
+  if ((p.jjkDomCastTimer || 0) > 0) return;
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (p.potions <= 0) {
     emitText(p.x, p.y - 28, 'ФЛЯГА ПУСТА', '#9e8f80', 0.85);
@@ -246,6 +250,7 @@ function spawnMagmaWall(owner, aimAngle) {
 
 function tryMageMagmaWall(p, aimAngle) {
   if (gameOver || p.state === 'dead') return;
+  if ((p.jjkDomCastTimer || 0) > 0) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
   if (hero.offhandKind !== 'magma_wall') return;
   if ((p.rmbCooldown || 0) > 0) {
@@ -428,6 +433,7 @@ function updateArcherClones(dt) {
 
 function tryPlayerSkill(p, aimAngle) {
   if (gameOver || p.state === 'dead') return;
+  if ((p.jjkDomCastTimer || 0) > 0) return;
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
@@ -665,6 +671,10 @@ function updatePlayer(p, inp, dt) {
   updateStatusEffects(p, dt);
   if (p.state === 'dead') return;
   if (typeof updateJjkPlayerPreState === 'function') updateJjkPlayerPreState(p, inp, dt);
+  if ((p.jjkDomCastTimer || 0) > 0 && p.state === 'stagger') {
+    p.state = 'idle';
+    p.stateTimer = 0;
+  }
 
   // Ярость игрока-Берсерка при ОЗ <= 45%: урон 30 -> 38, выносливость 95 -> 125!
   if (hero.hasRage && !p.enraged && p.hp > 0 && p.hp <= p.maxHp * 0.45) {
@@ -681,6 +691,7 @@ function updatePlayer(p, inp, dt) {
   }
 
   const isSlime = typeof isEntitySlime === 'function' && isEntitySlime(p);
+  const isDomCasting = (p.jjkDomCastTimer || 0) > 0;
   const effectiveAim = (p.invertControlTimer || 0) > 0 ? inp.aim + Math.sin(gameTime * 34) * 0.14 : inp.aim;
   const effInp = effectiveAim === inp.aim ? inp : { ...inp, aim: effectiveAim };
 
@@ -690,7 +701,7 @@ function updatePlayer(p, inp, dt) {
   }
   if ((inp.altSeq || 0) > (p.lastAltSeq || 0)) {
     p.lastAltSeq = inp.altSeq;
-    if (!isSlime) {
+    if (!isSlime && !isDomCasting) {
       if (hero.offhandKind === 'volley') {
         tryPlayerAttack(p, effectiveAim, true, effInp);
       } else if (hero.offhandKind === 'magma_wall') {
@@ -706,13 +717,13 @@ function updatePlayer(p, inp, dt) {
   }
   if ((inp.extraSkillSeq || 0) > (p.lastExtraSkillSeq || 0)) {
     p.lastExtraSkillSeq = inp.extraSkillSeq;
-    if (!isSlime && typeof handleJjkExtraSkill === 'function') {
+    if (!isSlime && !isDomCasting && typeof handleJjkExtraSkill === 'function') {
       handleJjkExtraSkill(p, effInp);
     }
   }
   if ((inp.jjkSlotSeq || 0) > (p.lastJjkSlotSeq || 0)) {
     p.lastJjkSlotSeq = inp.jjkSlotSeq;
-    if (!isSlime && typeof handleJjkSlotSelect === 'function') {
+    if (!isSlime && !isDomCasting && typeof handleJjkSlotSelect === 'function') {
       handleJjkSlotSelect(p, inp.jjkSlotSelect);
     }
   }
@@ -727,6 +738,7 @@ function updatePlayer(p, inp, dt) {
 
   const canBlockClass =
     !isSlime &&
+    !isDomCasting &&
     hero.offhandKind !== 'volley' &&
     hero.offhandKind !== 'magma_wall' &&
     hero.offhandKind !== 'gojo_red' &&
@@ -856,13 +868,15 @@ function updatePlayer(p, inp, dt) {
         cand.vx += Math.cos(pushA) * 260 * kbMult;
         cand.vy += Math.sin(pushA) * 260 * kbMult;
         cand.blocking = false;
-        cand.state = 'stagger';
-        cand.stateTimer = 0;
-        cand.stateDuration = cand.isBoss
-          ? 0.65
-          : gameMode === 'pvp' && cand.isPlayer
-            ? PVP_BALANCE.knightBashStunDuration
-            : 0.85;
+        if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = cand.isBoss
+            ? 0.65
+            : gameMode === 'pvp' && cand.isPlayer
+              ? PVP_BALANCE.knightBashStunDuration
+              : 0.85;
+        }
         emitHitstop(0.055);
         emitShake(6, 0.18);
         emitSfx('guardBreak');
@@ -1014,7 +1028,9 @@ function updatePlayer(p, inp, dt) {
             : 1.0;
     const voidSlowMult =
       (p.voidSlowTimer || 0) > 0 ? (gameMode === 'pvp' ? PVP_BALANCE.gojoVoidSlowMult : 0.55) : 1.0;
-    const mahoSpeedMult = (p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0;
+    const mahoSpeedMult =
+      ((p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0) * ((p.mahoRoarSpeedTimer || 0) > 0 ? 1.22 : 1.0);
+    const domCastSlowMult = (p.jjkDomCastTimer || 0) > 0 ? 0.45 : 1.0;
     const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
     const p3SpeedMult = typeof getJjkPack3SpeedMult === 'function' ? getJjkPack3SpeedMult(p) : 1.0;
     const p4SpeedMult = typeof getJjkPack4SpeedMult === 'function' ? getJjkPack4SpeedMult(p) : 1.0;
@@ -1025,6 +1041,7 @@ function updatePlayer(p, inp, dt) {
       slowMult *
       voidSlowMult *
       mahoSpeedMult *
+      domCastSlowMult *
       p2SpeedMult *
       p3SpeedMult *
       p4SpeedMult *

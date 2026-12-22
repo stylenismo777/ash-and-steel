@@ -117,13 +117,15 @@ function checkMeleeHit(attacker, defender) {
         stats.parries++;
         recordPlayerStat(defender, 'parries', 1);
         spendStamina(defender, 6);
-        attacker.state = 'stagger';
-        attacker.stateTimer = 0;
-        attacker.stateDuration = attacker.isPlayer
-          ? gameMode === 'pvp'
-            ? PVP_BALANCE.parryStunDuration
-            : 1.05
-          : 1.28;
+        if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(attacker))) {
+          attacker.state = 'stagger';
+          attacker.stateTimer = 0;
+          attacker.stateDuration = attacker.isPlayer
+            ? gameMode === 'pvp'
+              ? PVP_BALANCE.parryStunDuration
+              : 1.05
+            : 1.28;
+        }
         attacker.vx = Math.cos(angleFromDefToAtt) * 160;
         attacker.vy = Math.sin(angleFromDefToAtt) * 160;
 
@@ -155,9 +157,11 @@ function checkMeleeHit(attacker, defender) {
         defender.exhaustedTimer = 1.5;
         defender.blocking = false;
         defender.counterReadyTimer = 0;
-        defender.state = 'stagger';
-        defender.stateTimer = 0;
-        defender.stateDuration = 0.95;
+        if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(defender))) {
+          defender.state = 'stagger';
+          defender.stateTimer = 0;
+          defender.stateDuration = 0.95;
+        }
         const chipDmg = isHeavy || isSpin ? 16 : 8;
         if (!isDevGodModeFor(defender)) {
           defender.hp = Math.max(0, defender.hp - chipDmg);
@@ -438,18 +442,22 @@ function checkMeleeHit(attacker, defender) {
   const minDefHp = typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(defender) ? 1 : 0;
   defender.hp = Math.max(minDefHp, defender.hp - dmg);
   if (attacker.isPlayer) recordPlayerDamage(attacker, defender, prevHp - defender.hp);
+  if (typeof onJjkDomainClashDamage === 'function') {
+    onJjkDomainClashDamage(attacker, defender, dmg, { dmgType: 'melee' });
+  }
   defender.hurtFlash = 0.24;
   const kbMult = defender.isBoss ? 0.35 : 1.0;
   defender.vx += Math.cos(angleToDef) * (isHeavy ? 210 : 155) * kbMult;
   defender.vy += Math.sin(angleToDef) * (isHeavy ? 210 : 155) * kbMult;
 
-  if (defender.state === 'drinking') {
+  const defenderCastingDomain = typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(defender);
+  if (defender.state === 'drinking' && !defenderCastingDomain) {
     defender.state = 'stagger';
     defender.stateTimer = 0;
     defender.stateDuration = defender.isBoss ? 0.85 : 0.65;
     emitText(defender.x, defender.y - 46, 'ЛЕЧЕНИЕ СБИТО!', '#f5d47a', 1.05);
     emitLog(`Удар прервал глоток зелья (${defender.name})!`, defender.isPlayer ? 'blood' : 'gold');
-  } else if (!attacker.isPlayer && attacker.attackType === 'enemy_bash' && defender.state !== 'stagger') {
+  } else if (!attacker.isPlayer && attacker.attackType === 'enemy_bash' && defender.state !== 'stagger' && !defenderCastingDomain) {
     defender.state = 'stagger';
     defender.stateTimer = 0;
     defender.stateDuration = 0.65;

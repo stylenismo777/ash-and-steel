@@ -273,6 +273,7 @@ function serializeEntity(e) {
     mRot: Math.round((e.mahoWheelRot || 0) * 1000) / 1000,
     mFls: Math.round((e.mahoWheelFlash || 0) * 100) / 100,
     mBuf: Math.round((e.mahoAdaptBuffTimer || 0) * 100) / 100,
+    mRr: Math.round((e.mahoRoarSpeedTimer || 0) * 100) / 100,
     jAdS: e.jjkAdaptStacks || 0,
     jAdC: e.jjkAdaptCat || '',
     jPr: e.jjkPierceReady ? 1 : 0,
@@ -314,6 +315,17 @@ function serializeEntity(e) {
     gtHc: e.getoHitCount || 0,
     gtSw: Math.round((e.getoSwapCd || 0) * 10) / 10,
     gtSl: (e.getoSlowTimer || 0) > 0 ? 1 : 0,
+    gCds:
+      e.isPlayer && e.heroClass === 'geto' && e.getoSpiritCds
+        ? Object.fromEntries(
+            Object.entries(e.getoSpiritCds)
+              .filter(([, v]) => typeof v === 'number' && v > 0.05)
+              .map(([k, v]) => [k, Math.round(v * 10) / 10])
+          )
+        : undefined,
+    dcT: e.isPlayer && (e.jjkDomCastTimer || 0) > 0 ? Math.round(e.jjkDomCastTimer * 100) / 100 : 0,
+    dcM: e.isPlayer && (e.jjkDomCastTimer || 0) > 0 ? Math.round((e.jjkDomCastMax || 1.6) * 100) / 100 : 0,
+    dcK: e.isPlayer && (e.jjkDomCastTimer || 0) > 0 ? e.jjkDomCastKind || '' : '',
     isGs: e.isGetoSpirit ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
@@ -501,8 +513,10 @@ function sendSnapshot() {
     jjkD: jjkDomains.map((d) => ({
       id: d.id,
       o: d.ownerId,
+      on: d.ownerName || '',
       k: d.kind,
       fm: d.fullMap ? 1 : 0,
+      wc: d.wonClash ? 1 : 0,
       x: Math.round(d.x),
       y: Math.round(d.y),
       r: d.radius,
@@ -513,6 +527,19 @@ function sendSnapshot() {
     })),
     jjkS: jjkSlashes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), a: Math.round(s.angle * 1000) / 1000, l: s.len, t: Math.round(s.timer * 100) / 100, mt: s.maxTimer, h: s.heavy ? 1 : 0, c: s.color || '#ff2e4c' })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
+    clash:
+      typeof jjkDualClash !== 'undefined' && jjkDualClash && jjkDualClash.active
+        ? {
+            a: 1,
+            d1: jjkDualClash.dom1Id,
+            d2: jjkDualClash.dom2Id,
+            o1: jjkDualClash.owner1Id,
+            o2: jjkDualClash.owner2Id,
+            r: Math.round(jjkDualClash.ratio * 1000) / 1000,
+            t: Math.round(jjkDualClash.timer * 100) / 100,
+            mt: jjkDualClash.maxTimer || 7.0
+          }
+        : null,
     shop: shopState && shopState.open ? shopState : null,
     altar:
       typeof altarState !== 'undefined' && altarState && altarState.open
@@ -711,8 +738,10 @@ function applySnapshot(msg) {
   jjkDomains = (Array.isArray(msg.jjkD) ? msg.jjkD : []).map((d) => ({
     id: d.id,
     ownerId: d.o,
+    ownerName: d.on || '',
     kind: d.k,
     fullMap: !!d.fm,
+    wonClash: !!d.wc,
     x: d.x,
     y: d.y,
     radius: d.r,
@@ -724,6 +753,20 @@ function applySnapshot(msg) {
   jjkSlashes = (Array.isArray(msg.jjkS) ? msg.jjkS : []).map((s) => ({ x: s.x, y: s.y, angle: s.a, len: s.l, timer: s.t, maxTimer: s.mt || 0.22, heavy: !!s.h, color: s.c || '#ff2e4c' }));
   if (typeof jjkTripleClashTimer !== 'undefined') {
     jjkTripleClashTimer = typeof msg.jTc === 'number' ? msg.jTc : 0;
+  }
+  if (typeof jjkDualClash !== 'undefined' && jjkDualClash) {
+    if (msg.clash && msg.clash.a) {
+      jjkDualClash.active = true;
+      jjkDualClash.dom1Id = msg.clash.d1 || '';
+      jjkDualClash.dom2Id = msg.clash.d2 || '';
+      jjkDualClash.owner1Id = msg.clash.o1 || '';
+      jjkDualClash.owner2Id = msg.clash.o2 || '';
+      jjkDualClash.ratio = typeof msg.clash.r === 'number' ? msg.clash.r : 0.5;
+      jjkDualClash.timer = typeof msg.clash.t === 'number' ? msg.clash.t : 0;
+      jjkDualClash.maxTimer = msg.clash.mt || 7.0;
+    } else {
+      jjkDualClash.active = false;
+    }
   }
 }
 
@@ -755,6 +798,7 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.mahoWheelRot = s.mRot || 0;
     e.mahoWheelFlash = s.mFls || 0;
     e.mahoAdaptBuffTimer = s.mBuf || 0;
+    e.mahoRoarSpeedTimer = s.mRr || 0;
     e.jjkAdaptStacks = s.jAdS || 0;
     e.jjkAdaptCat = s.jAdC || '';
     e.jjkPierceReady = !!s.jPr;
@@ -796,6 +840,14 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.getoHitCount = s.gtHc || 0;
     e.getoSwapCd = s.gtSw || 0;
     e.getoSlowTimer = s.gtSl ? 0.5 : 0;
+    if (s.gCds && typeof s.gCds === 'object') {
+      e.getoSpiritCds = { ...s.gCds };
+    } else if (e.heroClass === 'geto') {
+      e.getoSpiritCds = {};
+    }
+    e.jjkDomCastTimer = s.dcT || 0;
+    e.jjkDomCastMax = s.dcM || 0;
+    e.jjkDomCastKind = s.dcK || '';
     e.isGetoSpirit = !!s.isGs;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';

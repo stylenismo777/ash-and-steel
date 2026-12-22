@@ -11,6 +11,7 @@ function isEntitySlime(entity) {
 
 function hasActiveHakariDomain(entity) {
   if (!entity || !entity.isPlayer || entity.heroClass !== 'hakari') return false;
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return false;
   if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
   return jjkDomains.some(
     (d) =>
@@ -20,6 +21,26 @@ function hasActiveHakariDomain(entity) {
       (d.timer || 0) > 0 &&
       (typeof isPointInDomainSector !== 'function' || isPointInDomainSector(d, entity.x, entity.y))
   );
+}
+
+function hasActiveMahitoDomain(entity) {
+  if (!entity || !entity.isPlayer || entity.heroClass !== 'mahito') return false;
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return false;
+  if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
+  return jjkDomains.some(
+    (d) =>
+      d &&
+      d.kind === 'mahito_domain' &&
+      d.ownerId === entity.id &&
+      (d.timer || 0) > 0 &&
+      (typeof isPointInDomainSector !== 'function' || isPointInDomainSector(d, entity.x, entity.y))
+  );
+}
+
+function getJjkPack3ReachMult(p) {
+  if (!p || !p.isPlayer || p.state === 'dead') return 1.0;
+  if (p.heroClass === 'mahito' && hasActiveMahitoDomain(p)) return 1.25;
+  return 1.0;
 }
 
 function getJjkPack3SpeedMult(e) {
@@ -36,8 +57,11 @@ function getJjkPack3SpeedMult(e) {
   if ((e.hakariUnluckyTimer || 0) > 0) mult *= 0.8;
 
   if (e.isPlayer) {
-    // Махито: Истинное обличье (+15%)
-    if (e.heroClass === 'mahito' && (e.mahitoTrueFormTimer || 0) > 0) mult *= 1.15;
+    // Махито: Истинное обличье (+15%) и своя активная Территория (+15%)
+    if (e.heroClass === 'mahito') {
+      if ((e.mahitoTrueFormTimer || 0) > 0) mult *= 1.15;
+      if (hasActiveMahitoDomain(e)) mult *= 1.15;
+    }
     // Касимо: Янтарь (+18%) / Истощение (−20%)
     if (e.heroClass === 'kashimo') {
       if ((e.kashimoAmberTimer || 0) > 0) mult *= 1.18;
@@ -236,66 +260,16 @@ function applyMahitoSoulCurse(target, attacker) {
   };
 }
 
-function tryMahitoDomain(p, aimAngle) {
-  const hero = window.HeroCatalog.getHero('mahito');
-  if ((p.rmbCooldown || 0) > 0) {
-    emitText(p.x, p.y - 28, `ТЕРРИТОРИЯ: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.82);
-    return true;
-  }
-  const cost = hero.rmbStamina || 45;
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
-    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
-    return true;
-  }
-  if (p.state !== 'idle' && p.state !== 'recovery') return true;
-
-  p.blocking = false;
-  p.blockHoldDuration = 0;
-  p.angle = aimAngle;
-  p.jjkLastTech = 'mahito_touch';
-  spendStamina(p, cost);
-  p.rmbCooldown = (hero.rmbCooldown || 55.0) * getAltarCooldownMult(p);
-  p.staminaDelay = 0.85;
-
-  jjkDomSeqId++;
-  const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
-  const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
-  const dur = 10.0;
-  const dom = {
-    id: `dom${jjkDomSeqId}`,
-    ownerId: p.id,
-    ownerName: p.name,
-    ownerIsPlayer: !!p.isPlayer,
-    team: p.team,
-    kind: 'mahito_domain',
-    fullMap: true,
-    x: p.x,
-    y: p.y,
-    radius: rad,
-    timer: dur,
-    maxDuration: dur,
-    tickTimer: 0
-  };
-  jjkDomains.push(dom);
-
-  emitSfx('bossRoar');
-  emitShake(8.5, 0.28);
-  emitHitCinematic(p.x, p.y, 0.4);
-  emitFireRing(p.x, p.y, 260, 0.36, 'purple');
-  emitParticles(p.x, p.y, '#9333ea', 30, 50, 250, 0.25, 0.62, 4.0);
-  emitParticles(p.x, p.y, '#d8b4fe', 16, 35, 180, 0.2, 0.5, 3.2);
-  emitText(p.x, p.y - 48, 'САМОВОПЛОЩЕНИЕ СОВЕРШЕНСТВА!', '#d8b4fe', 1.22);
-  emitLog(`${p.name} раскрывает территорию «Самовоплощение совершенства» на всю арену (10 с)!`, 'blood');
-
-  // Мгновенный честный урон по душе 7% текущего ОЗ (в рамках 45..95), НЕ умножается на +28% Истинной формы
-  // В обычной форме: +2 стака души; в Истинной форме: Проклятие души!
+function applyMahitoDomainBurst(p, dom) {
+  if (!p || !dom || dom.burstApplied) return;
+  dom.burstApplied = true;
   const inTrueForm = (p.mahitoTrueFormTimer || 0) > 0;
   for (const cand of [...players, ...enemies]) {
     if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
     if (isFriendly(p, cand)) continue;
     if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
-    if (dom.fullMap || dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
-      const rawSoulDmg = clamp(Math.round(cand.hp * 0.07), 45, 95);
+    if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius) {
+      const rawSoulDmg = clamp(Math.round(cand.hp * 0.06), 35, 55);
       const dealt = applyJjkDirectDamage(p, cand, rawSoulDmg, {
         dmgType: 'ranged',
         dmgCategory: 'mahito_soul',
@@ -318,6 +292,73 @@ function tryMahitoDomain(p, aimAngle) {
         }
       }
     }
+  }
+}
+
+function activateMahitoDomain(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
+  jjkDomSeqId++;
+  const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
+  const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
+  const dur = 10.0;
+  const dom = {
+    id: `dom${jjkDomSeqId}`,
+    ownerId: p.id,
+    ownerName: p.name,
+    ownerIsPlayer: !!p.isPlayer,
+    team: p.team,
+    kind: 'mahito_domain',
+    fullMap: true,
+    x: p.x,
+    y: p.y,
+    radius: rad,
+    timer: dur,
+    maxDuration: dur,
+    tickTimer: 2.2,
+    burstApplied: false
+  };
+  jjkDomains.push(dom);
+
+  emitSfx('bossRoar');
+  emitShake(8.5, 0.28);
+  emitHitCinematic(p.x, p.y, 0.4);
+  emitFireRing(p.x, p.y, 260, 0.36, 'purple');
+  emitParticles(p.x, p.y, '#9333ea', 30, 50, 250, 0.25, 0.62, 4.0);
+  emitParticles(p.x, p.y, '#d8b4fe', 16, 35, 180, 0.2, 0.5, 3.2);
+  emitText(p.x, p.y - 48, 'САМОВОПЛОЩЕНИЕ СОВЕРШЕНСТВА!', '#d8b4fe', 1.22);
+  emitLog(`${p.name} раскрывает территорию «Самовоплощение совершенства» на всю арену (10 с)!`, 'blood');
+
+  if (!(typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized())) {
+    applyMahitoDomainBurst(p, dom);
+  }
+}
+
+function tryMahitoDomain(p, aimAngle) {
+  if ((p.jjkDomCastTimer || 0) > 0) return true;
+  const hero = window.HeroCatalog.getHero('mahito');
+  if ((p.rmbCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `ТЕРРИТОРИЯ: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.82);
+    return true;
+  }
+  const cost = hero.rmbStamina || 45;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  p.jjkLastTech = 'mahito_touch';
+  spendStamina(p, cost);
+  p.rmbCooldown = (hero.rmbCooldown || 55.0) * getAltarCooldownMult(p);
+  p.staminaDelay = 0.85;
+
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'mahito_domain', aimAngle, 'Самовоплощение совершенства');
+  } else {
+    activateMahitoDomain(p, aimAngle);
   }
   return true;
 }
@@ -574,30 +615,8 @@ function tryHakariStanceSwap(p) {
   return true;
 }
 
-function tryHakariDomain(p, aimAngle) {
-  const hero = window.HeroCatalog.getHero('hakari');
-  if ((p.hakariJackpotTimer || 0) > 0) {
-    emitText(p.x, p.y - 28, `ДЖЕКПОТ: ${p.hakariJackpotTimer.toFixed(1)}с`, '#4ade80', 0.85);
-    return true;
-  }
-  if ((p.skillCooldown || 0) > 0) {
-    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
-    return true;
-  }
-  const cost = hero.skillStamina || 45;
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
-    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
-    return true;
-  }
-  if (p.state !== 'idle' && p.state !== 'recovery') return true;
-
-  p.blocking = false;
-  p.blockHoldDuration = 0;
-  p.angle = aimAngle;
-  spendStamina(p, cost);
-  // Базовый КД 55с (при Джекпоте замораживается до конца 12с Джекпота, при Ре-спине режется вдвое)
-  p.skillCooldown = (hero.skillCooldown || 55.0) * getAltarCooldownMult(p);
-
+function activateHakariDomain(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
   jjkDomSeqId++;
   const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
   const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
@@ -628,6 +647,38 @@ function tryHakariDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#facc15', 18, 35, 180, 0.2, 0.48, 3.2);
   emitText(p.x, p.y - 48, 'ПРАЗДНАЯ СМЕРТЕЛЬНАЯ АВАНТЮРА!', '#4ade80', 1.2);
   emitLog(`${p.name} раскрывает территорию Казино! Барабаны вращаются...`, 'gold');
+}
+
+function tryHakariDomain(p, aimAngle) {
+  if ((p.jjkDomCastTimer || 0) > 0) return true;
+  const hero = window.HeroCatalog.getHero('hakari');
+  if ((p.hakariJackpotTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ДЖЕКПОТ: ${p.hakariJackpotTimer.toFixed(1)}с`, '#4ade80', 0.85);
+    return true;
+  }
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 45;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  // Базовый КД 55с (при Джекпоте замораживается до конца 12с Джекпота, при Ре-спине режется вдвое)
+  p.skillCooldown = (hero.skillCooldown || 55.0) * getAltarCooldownMult(p);
+
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'hakari_domain', aimAngle, 'Праздная смертельная авантюра');
+  } else {
+    activateHakariDomain(p, aimAngle);
+  }
   return true;
 }
 
@@ -813,10 +864,11 @@ function updateJjkPack3PlayerPreState(p, _inp, dt) {
         });
       }
       if (p.kashimoAmberTimer <= 0) {
-        // По окончании 13с Янтаря наступает Истощение 3.5с (-20% скорости и блок ПКМ, без штрафа вх. урона)
-        p.kashimoExhaustTimer = 3.5;
-        emitText(p.x, p.y - 42, 'ИСТОЩЕНИЕ (3.5с)', '#fbbf24', 1.05);
-        emitLog(`${p.name} выходит из «Янтаря» — Истощение на 3.5 с (−20% скорости, ПКМ недоступен).`, 'steel');
+        // По окончании 13с Янтаря наступает Истощение (2.5с в PvP / 3.5с в PvE)
+        const exhaustDur = gameMode === 'pvp' ? 2.5 : 3.5;
+        p.kashimoExhaustTimer = exhaustDur;
+        emitText(p.x, p.y - 42, `ИСТОЩЕНИЕ (${exhaustDur.toFixed(1)}с)`, '#fbbf24', 1.05);
+        emitLog(`${p.name} выходит из «Янтаря» — Истощение на ${exhaustDur.toFixed(1)} с (−20% скорости, ПКМ недоступен).`, 'steel');
       }
     } else {
       if ((p.kashimoExhaustTimer || 0) > 0) {
@@ -1080,14 +1132,66 @@ function onJjkPack3MeleeHit(attacker, defender) {
 
 // Обновление доменов Пакета 3 и вспышек молний (вызывается из updateJjkWorldEffects)
 function updateJjkPack3WorldEffects(dt) {
-  for (let i = 0; i < jjkDomains.length; i++) {
-    const dom = jjkDomains[i];
-    if (!dom || dom.kind !== 'hakari_domain') continue;
-    if (!dom.casinoResolved) {
-      dom.casinoSpinTimer = Math.max(0, (dom.casinoSpinTimer || 0) - dt);
-      if (dom.casinoSpinTimer <= 0) {
-        dom.casinoResolved = true;
-        resolveHakariCasino(dom);
+  const clashNeutralized = typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized();
+  if (!clashNeutralized) {
+    for (let i = 0; i < jjkDomains.length; i++) {
+      const dom = jjkDomains[i];
+      if (!dom) continue;
+
+      if (dom.kind === 'hakari_domain') {
+        if (!dom.casinoResolved) {
+          dom.casinoSpinTimer = Math.max(0, (dom.casinoSpinTimer || 0) - dt);
+          if (dom.casinoSpinTimer <= 0) {
+            dom.casinoResolved = true;
+            resolveHakariCasino(dom);
+          }
+        }
+      } else if (dom.kind === 'mahito_domain') {
+        // «Хватка Души» каждые 2.2 с: 12 чистого урона по душе + 1 стак души (или Проклятие + замедление 1.0 с в Ист. форме)
+        dom.tickTimer = (dom.tickTimer !== undefined ? dom.tickTimer : 2.2) - dt;
+        if (dom.tickTimer <= 0) {
+          dom.tickTimer = 2.2;
+          const owner = players.find((pl) => pl && pl.id === dom.ownerId) || {
+            id: dom.ownerId,
+            name: dom.ownerName || 'Махито',
+            isPlayer: dom.ownerIsPlayer,
+            heroClass: 'mahito',
+            team: dom.team,
+            x: dom.x,
+            y: dom.y,
+            mahitoTrueFormTimer: 0
+          };
+          const inTrueForm = (owner.mahitoTrueFormTimer || 0) > 0;
+          for (const cand of [...players, ...enemies]) {
+            if (cand.id === dom.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+            if (isFriendly(owner, cand)) continue;
+            if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
+            if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+              const dealt = applyJjkDirectDamage(owner, cand, 12, {
+                dmgType: 'ranged',
+                dmgCategory: 'mahito_soul',
+                pierceArmorRatio: 1.0,
+                pierceBarrier: true,
+                fromDomain: true,
+                ignoreMahitoTrueForm: true
+              });
+              if (dealt > 0) {
+                emitParticles(cand.x, cand.y, '#c084fc', 10, 25, 125, 0.16, 0.36, 3.0);
+                emitText(cand.x, cand.y - 26, `-${dealt} ХВАТКА`, '#d8b4fe', 0.92);
+              }
+              if (cand.state !== 'dead') {
+                if (inTrueForm) {
+                  applyMahitoSoulCurse(cand, owner);
+                  if (!isDevNoDebuffsFor(cand)) {
+                    cand.slowTimer = Math.max(cand.slowTimer || 0, 1.0);
+                  }
+                } else {
+                  addMahitoSoulStacks(cand, owner, 1);
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

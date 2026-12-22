@@ -3588,6 +3588,11 @@ function render() {
   ctx.restore(); // выход из координат мира/камеры
   drawAtmosphereVignette();
 
+  // Верхняя HUD-шкала Битвы 2 Территорий (в экранных координатах канваса)
+  if (window.JjkRenderer && window.JjkRenderer.drawScreenHud) {
+    window.JjkRenderer.drawScreenHud(ctx, CANVAS_W, CANVAS_H, gameTime);
+  }
+
   if (nauseaAmp > 0.01) {
     ctx.filter = 'none';
     const nPulse = 0.5 + 0.5 * Math.sin(gameTime * 6.4);

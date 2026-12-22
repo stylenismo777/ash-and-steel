@@ -141,6 +141,18 @@ function drawFighter(e) {
     if (e.heroClass === 'mahoraga') {
       const flash = clamp((e.mahoWheelFlash || 0) / 0.6, 0, 1);
       const stacks = clamp(Math.floor(e.jjkAdaptStacks || 0), 0, 8);
+      if ((e.mahoRoarSpeedTimer || 0) > 0.01) {
+        const rPulse = 0.65 + 0.35 * Math.sin(gameTime * 16);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 228, 118, ${(0.55 + rPulse * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 14 + rPulse * 2.5, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       ctx.save();
       ctx.rotate(e.mahoWheelRot || 0);
       ctx.strokeStyle = stacks >= 8 || flash > 0.05 ? '#fff3a8' : '#e6b84c';
@@ -753,6 +765,106 @@ function drawFighter(e) {
     ctx.stroke();
   }
 
+  // Визуал каста Территории (1.6с) под игроком на полу: расширяющееся кольцо, вращающаяся печать и стягивающиеся линии
+  if (isP && (e.jjkDomCastTimer || 0) > 0) {
+    const castMax = Math.max(0.01, e.jjkDomCastMax || 1.6);
+    const castProg = 1 - clamp(e.jjkDomCastTimer / castMax, 0, 1);
+    const castCol = typeof getDomainClashColor === 'function' ? getDomainClashColor(e.jjkDomCastKind) : '#ffe07d';
+    const castPulse = 0.72 + 0.28 * Math.sin(gameTime * 18);
+    const ringR = lerp(e.radius + 14, e.radius + 54, castProg);
+
+    ctx.save();
+    // Мягкая энергетическая подложка (без shadowBlur)
+    const cg = ctx.createRadialGradient(0, 0, 4, 0, 0, ringR + 8);
+    cg.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    cg.addColorStop(0.55, 'rgba(18, 12, 24, 0.26)');
+    cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR + 8, 0, TAU);
+    ctx.fill();
+
+    // Расширяющееся внешнее кольцо + контрастная тёмная подложка
+    ctx.strokeStyle = 'rgba(10, 8, 14, 0.72)';
+    ctx.lineWidth = 5.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = castCol;
+    ctx.globalAlpha = 0.78 + 0.22 * castPulse;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, 0, TAU);
+    ctx.stroke();
+
+    // Вращающаяся магическая печать (два встречно-вращающихся многоугольника + рунные штрихи)
+    const sealR = ringR * 0.76;
+    ctx.save();
+    ctx.rotate(gameTime * 2.2);
+    ctx.strokeStyle = castCol;
+    ctx.lineWidth = 1.7;
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * TAU) / 6;
+      const sx = Math.cos(a) * sealR;
+      const sy = Math.sin(a) * sealR;
+      if (k === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // Внутренний треугольник печати
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = (k * TAU) / 3;
+      const sx = Math.cos(a) * sealR;
+      const sy = Math.sin(a) * sealR;
+      if (k === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-gameTime * 1.7);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.25;
+    ctx.globalAlpha = 0.56 + 0.24 * castProg;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = (k * TAU) / 3 + PI / 3;
+      const sx = Math.cos(a) * sealR;
+      const sy = Math.sin(a) * sealR;
+      if (k === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    // Стягивающиеся линии энергии к игроку
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 8; k++) {
+      const a = (k * TAU) / 8 + gameTime * 0.9;
+      const phase = (gameTime * 2.8 + k * 0.37) % 1;
+      const rOuter = lerp(ringR + 18, e.radius + 8, phase);
+      const rInner = Math.max(e.radius + 3, rOuter - 16);
+      ctx.strokeStyle = k % 2 === 0 ? castCol : '#ffffff';
+      ctx.globalAlpha = (1 - phase) * 0.85;
+      ctx.lineWidth = k % 2 === 0 ? 2.1 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * rOuter, Math.sin(a) * rOuter);
+      ctx.lineTo(Math.cos(a) * rInner, Math.sin(a) * rInner);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   // Тень под бойцом
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.beginPath();
@@ -931,6 +1043,47 @@ function drawFighter(e) {
         ctx.fillRect(e.x - bw * 0.5 + 1, e.y - yOff + 8, (bw - 2) * shPct, 2);
       }
     }
+    // Полоса прогресса каста Территории (1.6с) над головой игрока — хорошо видна оппоненту!
+    if (isP && (e.jjkDomCastTimer || 0) > 0) {
+      const castMax = Math.max(0.01, e.jjkDomCastMax || 1.6);
+      const castProg = 1 - clamp(e.jjkDomCastTimer / castMax, 0, 1);
+      const castCol = typeof getDomainClashColor === 'function' ? getDomainClashColor(e.jjkDomCastKind) : '#ffe07d';
+      const barW = 88;
+      const barH = 7;
+      const barX = e.x - barW * 0.5;
+      const barY = e.y - 54;
+
+      ctx.save();
+      // Тёмная контрастная подложка и рамка
+      ctx.fillStyle = 'rgba(10, 8, 14, 0.9)';
+      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+      ctx.strokeStyle = castCol;
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+      // Заполнение прогресса
+      const fillW = Math.max(0, barW * castProg);
+      ctx.fillStyle = castCol;
+      ctx.fillRect(barX, barY, fillW, barH);
+
+      // Белый блик на передней кромке заполнения
+      if (fillW > 2) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(barX + fillW - 2, barY, 2, barH);
+      }
+
+      // Контрастная подпись над полосой
+      ctx.font = '800 10px Consolas, "Courier New", monospace';
+      ctx.textAlign = 'center';
+      const castTitle = 'РАСКРЫТИЕ ТЕРРИТОРИИ';
+      ctx.fillStyle = 'rgba(8, 6, 12, 0.92)';
+      ctx.fillText(castTitle, e.x + 1, barY - 4);
+      ctx.fillText(castTitle, e.x - 1, barY - 4);
+      ctx.fillStyle = castCol;
+      ctx.fillText(castTitle, e.x, barY - 5);
+      ctx.restore();
+    }
+
     if ((e.slimeTimer || 0) > 0) {
       const pulse = 0.65 + 0.35 * Math.sin(gameTime * 16);
       ctx.fillStyle = `rgba(216, 180, 254, ${pulse})`;
@@ -1954,11 +2107,14 @@ function renderJjkSlotBar(me) {
     me.heroClass +
     '|' +
     list
-      .map((it) =>
-        isGeto
-          ? `${it.idx}:${it.kind}:${it.selected ? 1 : 0}:${it.keyLabel}`
-          : `${it.idx}:${it.techId}:${it.filled ? 1 : 0}:${it.selected ? 1 : 0}:${it.enhanced ? 1 : 0}:${it.keyLabel}`
-      )
+      .map((it) => {
+        if (isGeto) {
+          const cd = Math.max(0, Number(it.cd) || 0);
+          const cdKey = cd > 0.05 ? (cd >= 10 ? Math.ceil(cd) : Math.round(cd * 10)) : 0;
+          return `${it.idx}:${it.kind}:${it.selected ? 1 : 0}:${it.alive ? 1 : 0}:${cdKey}:${it.keyLabel}`;
+        }
+        return `${it.idx}:${it.techId}:${it.filled ? 1 : 0}:${it.selected ? 1 : 0}:${it.enhanced ? 1 : 0}:${it.keyLabel}`;
+      })
       .join(';');
 
   if (sig === lastJjkSlotBarSig) return;
@@ -1968,19 +2124,33 @@ function renderJjkSlotBar(me) {
   ui.jjkSlotBar.innerHTML = list
     .map((it) => {
       const classes = ['jjk-slot-card'];
+      const isAlive = isGeto && !!it.alive;
+      const cd = isGeto ? Math.max(0, Number(it.cd) || 0) : 0;
+      const maxCd = isGeto ? Math.max(0.1, Number(it.maxCd) || 1) : 1;
+      const onCd = isGeto && cd > 0.05;
       if (it.selected) classes.push('active');
+      if (isAlive) classes.push('alive');
+      if (onCd) classes.push('on-cd');
       if (!isGeto && !it.filled) classes.push('empty');
       if (!isGeto && it.enhanced) classes.push('enhanced');
       const badge = isGeto
-        ? it.tier === 'ult'
-          ? '<span class="jjk-slot-badge ult">УЛЬТ</span>'
-          : ''
+        ? isAlive
+          ? '<span class="jjk-slot-badge alive">НА ПОЛЕ</span>'
+          : it.tier === 'ult'
+            ? '<span class="jjk-slot-badge ult">УЛЬТ</span>'
+            : ''
         : it.enhanced
           ? '<span class="jjk-slot-badge enh">УСИЛ.</span>'
           : '';
+      const cdPct = onCd ? clamp((cd / maxCd) * 100, 0, 100).toFixed(1) : '0';
+      const cdLabel = onCd ? `${cd >= 10 ? Math.ceil(cd) : cd.toFixed(1)}с` : '';
+      const cdOverlay = onCd
+        ? `<span class="jjk-slot-cd-veil" style="height:${cdPct}%"></span>` +
+          `<span class="jjk-slot-cd-timer">${cdLabel}</span>`
+        : '';
       const svg = isGeto ? getGetoSpiritSvg(it.kind) : getYutaTechSvg(it.techId);
       const titleAttr = isGeto
-        ? `${it.name} [${it.keyLabel}]`
+        ? `${it.name}${isAlive ? ' (На поле)' : onCd ? ` (Откат ${cdLabel})` : ''} [${it.keyLabel}]`
         : it.filled
           ? `${it.name}${it.enhanced ? ' (Усилено в Территории!)' : ''} [${it.keyLabel}]`
           : `Пустой слот [${it.keyLabel}] — ударьте Рикой (ПКМ) для копирования`;
@@ -1991,6 +2161,7 @@ function renderJjkSlotBar(me) {
         badge +
         svg +
         `<span class="jjk-slot-title">${it.shortName}</span>` +
+        cdOverlay +
         '</button>'
       );
     })

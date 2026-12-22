@@ -107,10 +107,19 @@ const PROGRESS_DIFF_META = {
   hard: { label: 'Сложная', icon: '♛', cls: 'medal-hard' }
 };
 
+let heroSelectPage = 0;
+
 function renderHeroListButtons() {
   const progData = window.ProgressStore ? window.ProgressStore.getData() : null;
-  const visibleHeroes = window.HeroCatalog.getVisibleHeroOrder ? window.HeroCatalog.getVisibleHeroOrder() : window.HeroCatalog.HERO_ORDER;
-  ui.heroList.innerHTML = visibleHeroes.map((hid) => {
+  const secretUnlocked = isJjkUnlocked();
+  const baseHeroes = window.HeroCatalog.HERO_ORDER || [];
+  const secretHeroes = window.HeroCatalog.SECRET_HERO_ORDER || [];
+  if (!secretUnlocked) {
+    heroSelectPage = 0;
+  }
+  const pageHeroes = secretUnlocked && heroSelectPage === 1 ? secretHeroes : baseHeroes;
+
+  const itemsHtml = pageHeroes.map((hid) => {
     const h = window.HeroCatalog.getHero(hid);
     const active = hid === previewHeroId ? 'active' : '';
     const hp = progData && progData.heroes ? progData.heroes[hid] : null;
@@ -134,15 +143,40 @@ function renderHeroListButtons() {
     `;
   }).join('');
 
+  const pagerHtml = secretUnlocked
+    ? `
+      <div class="hero-page-bar">
+        <button type="button" class="hero-page-btn" data-dir="-1" title="Предыдущая страница">◀</button>
+        <span class="hero-page-num">${heroSelectPage + 1}</span>
+        <button type="button" class="hero-page-btn" data-dir="1" title="Следующая страница">▶</button>
+      </div>
+    `
+    : '';
+
+  ui.heroList.innerHTML = itemsHtml + pagerHtml;
+
   for (const btn of ui.heroList.querySelectorAll('.hero-item')) {
     btn.addEventListener('click', () => {
       selectPreviewHero(btn.dataset.hero);
+    });
+  }
+
+  for (const pbtn of ui.heroList.querySelectorAll('.hero-page-btn')) {
+    pbtn.addEventListener('click', () => {
+      const dir = Number(pbtn.dataset.dir) || 1;
+      heroSelectPage = (heroSelectPage + dir + 2) % 2;
+      renderHeroListButtons();
     });
   }
 }
 
 function selectPreviewHero(hid) {
   previewHeroId = window.HeroCatalog.getHero(hid).id;
+  if (isJjkUnlocked() && Array.isArray(window.HeroCatalog.SECRET_HERO_ORDER)) {
+    heroSelectPage = window.HeroCatalog.SECRET_HERO_ORDER.includes(previewHeroId) ? 1 : 0;
+  } else {
+    heroSelectPage = 0;
+  }
   const h = window.HeroCatalog.getHero(previewHeroId);
   renderHeroListButtons();
 
@@ -506,6 +540,11 @@ function handleUnlockJjkHeroes() {
   }
   syncSecretJjkUi();
   renderMapSelectButtons();
+  if (window.GameSettings) {
+    const st = window.GameSettings.get();
+    renderKeybindsUi(st);
+    renderControlsHint(st);
+  }
   if (isHeroSelectOpen()) renderHeroListButtons();
   if (isProgressModalOpen()) renderProgressModal();
   if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
@@ -839,7 +878,9 @@ let listeningKeybindAction = null;
 function renderKeybindsUi(st) {
   if (!ui.keybindsList) return;
   const kb = st.keybinds || window.GameSettings.DEFAULT_KEYBINDS;
-  ui.keybindsList.innerHTML = window.GameSettings.KEYBIND_LABELS.map((item) => {
+  const secretVisible = isJjkUnlocked();
+  const visibleItems = window.GameSettings.KEYBIND_LABELS.filter((item) => secretVisible || !item.secretOnly);
+  ui.keybindsList.innerHTML = visibleItems.map((item) => {
     const isListening = listeningKeybindAction === item.action;
     const labelText = isListening ? 'Нажмите...' : window.GameSettings.formatKeyCode(kb[item.action]);
     return `
@@ -863,12 +904,15 @@ function renderControlsHint(st) {
   if (!ui.controlsHint) return;
   const kb = st.keybinds || window.GameSettings.DEFAULT_KEYBINDS;
   const fmt = window.GameSettings.formatKeyCode;
+  const skillHint = isJjkUnlocked()
+    ? `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения`
+    : `<kbd>${fmt(kb.skill || 'KeyE')}</kbd> умение`;
   ui.controlsHint.innerHTML = `
     <div><kbd>${fmt(kb.moveUp)}</kbd><kbd>${fmt(kb.moveLeft)}</kbd><kbd>${fmt(kb.moveDown)}</kbd><kbd>${fmt(kb.moveRight)}</kbd> шаг</div>
     <div><kbd>ЛКМ</kbd> атака</div>
     <div><kbd>ПКМ</kbd> блок / приём</div>
     <div><kbd>${fmt(kb.dodge)}</kbd> уворот</div>
-    <div><kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения • <kbd>${fmt(kb.potion || 'KeyF')}</kbd> зелье</div>
+    <div>${skillHint} • <kbd>${fmt(kb.potion || 'KeyF')}</kbd> зелье</div>
   `;
 }
 

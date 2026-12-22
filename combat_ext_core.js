@@ -38,6 +38,7 @@ function clearJjkWorldState() {
 
 function hasActiveGojoDomain(entity) {
   if (!entity || !entity.isPlayer || entity.heroClass !== 'gojo') return false;
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return false;
   if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
   return jjkDomains.some(
     (d) =>
@@ -580,6 +581,9 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
   }
   if (target.isPlayer) stats.hitsTaken++;
   target.hurtFlash = Math.max(target.hurtFlash || 0, 0.22);
+  if (typeof onJjkDomainClashDamage === 'function') {
+    onJjkDomainClashDamage(attacker, target, dmg, { dmgType });
+  }
 
   if (target.hp <= 0) {
     handleEntityDeath(target, attacker);
@@ -1062,7 +1066,7 @@ function triggerMahoragaDashSlam(p) {
       cand.vx += Math.cos(pushAng) * 320 * kbMult;
       cand.vy += Math.sin(pushAng) * 320 * kbMult;
       // Гарантированное пробитие любого блока/щита!
-      if (cand.blocking || cand.state === 'guard') {
+      if ((cand.blocking || cand.state === 'guard') && !(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
         cand.blocking = false;
         cand.state = 'stagger';
         cand.stateTimer = 0;
@@ -1163,6 +1167,105 @@ function tryJjkPlayerAlt(p, inp) {
   return false;
 }
 
+function activateGojoVoid(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
+  jjkDomSeqId++;
+  const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
+  const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
+  const dur = 10.0;
+  const dom = {
+    id: `dom${jjkDomSeqId}`,
+    ownerId: p.id,
+    ownerName: p.name,
+    ownerIsPlayer: !!p.isPlayer,
+    team: p.team,
+    kind: 'void',
+    fullMap: true,
+    x: p.x,
+    y: p.y,
+    radius: rad,
+    timer: dur,
+    maxDuration: dur,
+    tickTimer: 0,
+    immuneShownIds: new Set(),
+    tojiSlowedIds: new Set()
+  };
+  jjkDomains.push(dom);
+  emitSfx('bossRoar');
+  emitShake(9, 0.3);
+  emitHitCinematic(p.x, p.y, 0.42);
+  emitParticles(p.x, p.y, '#7ae6ff', 28, 50, 260, 0.3, 0.65, 3.8);
+  emitText(p.x, p.y - 48, 'БЕЗГРАНИЧНАЯ ПУСТОТА!', '#7ae6ff', 1.25);
+  emitLog(`${p.name} раскрывает территорию на всю арену: Безграничная Пустота (10 с)!`, 'gold');
+
+  // Если раскрытие сразу вызвало Битву Территорий — авто-стан Пустоты нейтрализован до победы в клинче
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return;
+
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
+    if (dom.fullMap || dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
+      if (isMahoragaVoidImmune(cand)) {
+        dom.immuneShownIds.add(cand.id);
+        emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
+        continue;
+      }
+      // Небесное ограничение Тодзи: вместо 1.5с стана — только лёгкое замедление 0.6с, продолжает двигаться и бить!
+      if (cand.isPlayer && cand.heroClass === 'toji') {
+        dom.tojiSlowedIds.add(cand.id);
+        cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.6);
+        emitText(cand.x, cand.y - 46, 'НЕБЕСНОЕ ОГРАНИЧЕНИЕ!', '#8de8ff', 1.08);
+        continue;
+      }
+      if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
+        const domResist =
+          typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
+        if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
+          cand.blocking = false;
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = Math.max(0.2, 1.5 * domResist);
+          cand.vx = 0;
+          cand.vy = 0;
+        }
+        cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.4 * domResist);
+        emitText(cand.x, cand.y - 42, domResist < 1 ? 'ПОДАВЛЕНИЕ!' : 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.05);
+      }
+    }
+  }
+}
+
+function activateSukunaShrine(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
+  jjkDomSeqId++;
+  const rad = Math.round(Math.max(WORLD_W, WORLD_H) * 0.42);
+  const dur = 10.0;
+  jjkDomains.push({
+    id: `dom${jjkDomSeqId}`,
+    ownerId: p.id,
+    ownerName: p.name,
+    ownerIsPlayer: !!p.isPlayer,
+    team: p.team,
+    kind: 'shrine',
+    fullMap: false,
+    wonClash: false,
+    targetTickTimers: {},
+    x: p.x,
+    y: p.y,
+    radius: rad,
+    timer: dur,
+    maxDuration: dur,
+    tickTimer: 0.25
+  });
+  emitSfx('bossRoar');
+  emitShake(9.5, 0.32);
+  emitHitCinematic(p.x, p.y, 0.42);
+  emitParticles(p.x, p.y, '#ff2442', 30, 55, 270, 0.28, 0.62, 4.0);
+  emitText(p.x, p.y - 48, 'ЗЛОВЕЩЕЕ СВЯТИЛИЩЕ!', '#ff425e', 1.25);
+  emitLog(`${p.name} раскрывает территорию: Зловещее Святилище (10 с, радиус ${rad} px)!`, 'blood');
+}
+
 function tryJjkPlayerSkill(p, aimAngle) {
   if (typeof tryJjkPack2PlayerSkill === 'function' && tryJjkPack2PlayerSkill(p, aimAngle)) {
     return true;
@@ -1174,6 +1277,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
     return true;
   }
   if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
+  if ((p.jjkDomCastTimer || 0) > 0) return true;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if ((p.skillCooldown || 0) > 0) {
@@ -1186,7 +1290,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
     return true;
   }
 
-  // Махорага может прожать Принудительную Адаптацию даже из оглушения (stagger)!
+  // Махорага может прожать Рёв Колеса даже из оглушения (stagger)!
   const canUse =
     p.heroClass === 'mahoraga'
       ? p.state === 'idle' || p.state === 'recovery' || p.state === 'stagger'
@@ -1197,103 +1301,28 @@ function tryJjkPlayerSkill(p, aimAngle) {
   p.blockHoldDuration = 0;
   p.angle = aimAngle;
   spendStamina(p, cost);
-  p.skillCooldown = (hero.skillCooldown || 22.0) * getAltarCooldownMult(p);
+  p.skillCooldown = (hero.skillCooldown || 28.0) * getAltarCooldownMult(p);
 
   if (p.heroClass === 'gojo') {
-    jjkDomSeqId++;
-    const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
-    const rad = Math.ceil(Math.hypot(bounds.w, bounds.h));
-    const dur = 10.0;
-    const dom = {
-      id: `dom${jjkDomSeqId}`,
-      ownerId: p.id,
-      ownerName: p.name,
-      ownerIsPlayer: !!p.isPlayer,
-      team: p.team,
-      kind: 'void',
-      fullMap: true,
-      x: p.x,
-      y: p.y,
-      radius: rad,
-      timer: dur,
-      maxDuration: dur,
-      tickTimer: 0,
-      immuneShownIds: new Set(),
-      tojiSlowedIds: new Set()
-    };
-    jjkDomains.push(dom);
-    emitSfx('bossRoar');
-    emitShake(9, 0.3);
-    emitHitCinematic(p.x, p.y, 0.42);
-    emitParticles(p.x, p.y, '#7ae6ff', 28, 50, 260, 0.3, 0.65, 3.8);
-    emitText(p.x, p.y - 48, 'БЕЗГРАНИЧНАЯ ПУСТОТА!', '#7ae6ff', 1.25);
-    emitLog(`${p.name} раскрывает территорию на всю арену: Безграничная Пустота (10 с)!`, 'gold');
-
-    for (const cand of [...players, ...enemies]) {
-      if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
-      if (isFriendly(p, cand)) continue;
-      if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
-      if (dom.fullMap || dist(p.x, p.y, cand.x, cand.y) <= rad + cand.radius) {
-        if (isMahoragaVoidImmune(cand)) {
-          dom.immuneShownIds.add(cand.id);
-          emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
-          continue;
-        }
-        // Небесное ограничение Тодзи: вместо 1.5с стана — только лёгкое замедление 0.6с, продолжает двигаться и бить!
-        if (cand.isPlayer && cand.heroClass === 'toji') {
-          dom.tojiSlowedIds.add(cand.id);
-          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.6);
-          emitText(cand.x, cand.y - 46, 'НЕБЕСНОЕ ОГРАНИЧЕНИЕ!', '#8de8ff', 1.08);
-          continue;
-        }
-        if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
-          const domResist =
-            typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
-          cand.blocking = false;
-          cand.state = 'stagger';
-          cand.stateTimer = 0;
-          cand.stateDuration = Math.max(0.2, 1.5 * domResist);
-          cand.vx = 0;
-          cand.vy = 0;
-          cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.4 * domResist);
-          emitText(cand.x, cand.y - 42, domResist < 1 ? 'ПОДАВЛЕНИЕ!' : 'ПЕРЕГРУЗКА!', '#9ee8ff', 1.05);
-        }
-      }
+    if (typeof startJjkDomainCast === 'function') {
+      startJjkDomainCast(p, 'void', aimAngle, 'Безграничная Пустота');
+    } else {
+      activateGojoVoid(p, aimAngle);
     }
     return true;
   }
 
   if (p.heroClass === 'sukuna') {
-    jjkDomSeqId++;
-    const bounds = typeof getArenaBounds === 'function' ? getArenaBounds() : { w: WORLD_W, h: WORLD_H };
-    const rad = Math.round(Math.max(bounds.w, bounds.h) * 0.34);
-    const dur = 10.0;
-    jjkDomains.push({
-      id: `dom${jjkDomSeqId}`,
-      ownerId: p.id,
-      ownerName: p.name,
-      ownerIsPlayer: !!p.isPlayer,
-      team: p.team,
-      kind: 'shrine',
-      fullMap: false,
-      x: p.x,
-      y: p.y,
-      radius: rad,
-      timer: dur,
-      maxDuration: dur,
-      tickTimer: 0.25
-    });
-    emitSfx('bossRoar');
-    emitShake(9.5, 0.32);
-    emitHitCinematic(p.x, p.y, 0.42);
-    emitParticles(p.x, p.y, '#ff2442', 30, 55, 270, 0.28, 0.62, 4.0);
-    emitText(p.x, p.y - 48, 'ЗЛОВЕЩЕЕ СВЯТИЛИЩЕ!', '#ff425e', 1.25);
-    emitLog(`${p.name} раскрывает территорию: Зловещее Святилище (10 с, радиус ${rad} px)!`, 'blood');
+    if (typeof startJjkDomainCast === 'function') {
+      startJjkDomainCast(p, 'shrine', aimAngle, 'Зловещее Святилище');
+    } else {
+      activateSukunaShrine(p, aimAngle);
+    }
     return true;
   }
 
   if (p.heroClass === 'mahoraga') {
-    // Снимаем станы и все дебаффы (вырывается даже из Безграничной Пустоты!)
+    // «Рёв и Поворот Колеса»: снимаем станы и все дебаффы (вырывается даже из Безграничной Пустоты!)
     if (p.state === 'stagger') {
       p.state = 'idle';
       p.stateTimer = 0;
@@ -1314,21 +1343,28 @@ function tryJjkPlayerSkill(p, aimAngle) {
     p.kashimoAuraSlowTimer = 0;
     p.hakariWeakenTimer = 0;
     p.hakariUnluckyTimer = 0;
+    p.getoSlowTimer = 0;
     if ((p.slimeTimer || 0) > 0) {
       p.slimeTimer = 0;
       p.mahitoSlimeImmunity = 10.0;
     }
-    p.mahoWheelRot = (p.mahoWheelRot || 0) + PI * 0.25;
-    p.mahoWheelFlash = 0.85;
-    p.mahoAdaptBuffTimer = 4.5;
 
-    const rad = 120;
+    p.mahoWheelRot = (p.mahoWheelRot || 0) + PI * 0.25;
+    p.mahoWheelFlash = 1.0;
+    p.mahoRoarSpeedTimer = 3.5;
+
+    const healed = applyJjkHeal(p, Math.round(p.maxHp * 0.06));
+    if (healed > 0) {
+      emitText(p.x, p.y - 30, `+${healed} ОЗ`, '#7fe0a0', 1.02);
+    }
+
+    const rad = 220;
+    emitSfx('bossRoar');
+    emitShake(7.5, 0.24);
     emitFireRing(p.x, p.y, rad, 0.34, 'gold');
-    emitSfx('parry');
-    emitShake(7.0, 0.22);
-    emitParticles(p.x, p.y, '#ffd86b', 28, 60, 260, 0.25, 0.55, 4.0);
-    emitText(p.x, p.y - 46, 'ПРИНУДИТЕЛЬНАЯ АДАПТАЦИЯ!', '#ffe07d', 1.18);
-    emitLog(`${p.name} сбрасывает эффекты и усиливается (+16% скор., +15% урон на 4.5 с)!`, 'gold');
+    emitParticles(p.x, p.y, '#ffd86b', 30, 65, 290, 0.25, 0.56, 4.2);
+    emitText(p.x, p.y - 48, 'РЁВ ГЕНЕРАЛА!', '#ffe07d', 1.2);
+    emitLog(`${p.name} издаёт Рёв Колеса: сброс контроля, волна 220 px (34 ур.), +${healed} ОЗ и +22% скорости (3.5 с)!`, 'gold');
 
     for (const cand of [...players, ...enemies]) {
       if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
@@ -1336,27 +1372,18 @@ function tryJjkPlayerSkill(p, aimAngle) {
       const d = dist(p.x, p.y, cand.x, cand.y);
       if (d <= rad + cand.radius) {
         const pushAng = d > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : aimAngle;
-        const kbMult = cand.isBoss ? 0.38 : 1.0;
-        cand.vx += Math.cos(pushAng) * 340 * kbMult;
-        cand.vy += Math.sin(pushAng) * 340 * kbMult;
-        // Гарантированное пробитие любого блока/щита!
-        if (cand.blocking || cand.state === 'guard') {
-          cand.blocking = false;
-          cand.state = 'stagger';
-          cand.stateTimer = 0;
-          cand.stateDuration = 0.65;
-          emitSfx('guardBreak');
-          emitText(cand.x, cand.y - 46, 'ПРОБИТИЕ БЛОКА!', '#ffd86b', 1.08);
-        }
-        const dealt = applyJjkDirectDamage(p, cand, 20, {
+        const kbMult = cand.isBoss ? 0.35 : 1.0;
+        cand.vx += Math.cos(pushAng) * 360 * kbMult;
+        cand.vy += Math.sin(pushAng) * 360 * kbMult;
+        const dealt = applyJjkDirectDamage(p, cand, 34, {
           dmgType: 'melee',
-          dmgCategory: 'blade',
-          pierceArmorRatio: 0.4,
-          pierceBarrier: true,
+          dmgCategory: 'fist',
+          pierceArmorRatio: 0.35,
           isHeavyOrSkill: true
         });
         if (dealt > 0) {
-          emitText(cand.x, cand.y - 28, `-${dealt}`, '#ffe07d', 1.0);
+          stats.hitsLanded++;
+          emitText(cand.x, cand.y - 28, `-${dealt}`, '#ffe07d', 1.04);
         }
       }
     }
@@ -1374,6 +1401,10 @@ function updateJjkPlayerPreState(p, inp, dt) {
   p.mahoAdaptCd = Math.max(0, (p.mahoAdaptCd || 0) - dt);
   p.mahoWheelFlash = Math.max(0, (p.mahoWheelFlash || 0) - dt);
   p.mahoAdaptBuffTimer = Math.max(0, (p.mahoAdaptBuffTimer || 0) - dt);
+  p.mahoRoarSpeedTimer = Math.max(0, (p.mahoRoarSpeedTimer || 0) - dt);
+  if (typeof updateJjkDomainCast === 'function') {
+    updateJjkDomainCast(p, dt);
+  }
 
   if (isDevInfSkillsFor(p)) {
     p.gojoPurpleCd = 0;
@@ -1870,115 +1901,172 @@ function updateJjkProjectileStep(pr, idx, dt) {
 // ОБНОВЛЕНИЕ ТЕРРИТОРИЙ И ВИЗУАЛЬНЫХ РАЗРЕЗОВ (ХОСТ + КЛИЕНТ)
 // ============================================================================
 function updateJjkWorldEffects(dt) {
-  // 1. Сначала уменьшаем таймеры и удаляем истёкшие Территории
-  for (let i = jjkDomains.length - 1; i >= 0; i--) {
-    const dom = jjkDomains[i];
-    dom.timer -= dt;
-    if (dom.timer <= 0) {
-      jjkDomains.splice(i, 1);
+  // 1. Сначала уменьшаем таймеры и удаляем истёкшие Территории (в Битве 2–3 Территорий таймеры заморожены!)
+  const clashBefore = typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized();
+  if (!clashBefore) {
+    for (let i = jjkDomains.length - 1; i >= 0; i--) {
+      const dom = jjkDomains[i];
+      dom.timer -= dt;
+      if (dom.timer <= 0) {
+        jjkDomains.splice(i, 1);
+      }
     }
   }
 
-  // 1.5. Проверка столкновения 2–3 Территорий (при 3 доменах — таймер 2.5 с и раскол барьеров!)
+  // 1.5. Проверка столкновения 2–3 Территорий (2-клинч перетягивания границы / 3-клинч 2.5 с)
   if (typeof updateJjkDomainClash === 'function') {
     updateJjkDomainClash(dt);
   }
 
-  // 1.8. Активные эффекты оставшихся Территорий (с учётом секторов Вороного)
-  for (let i = jjkDomains.length - 1; i >= 0; i--) {
-    const dom = jjkDomains[i];
-    const owner = players.find((pl) => pl.id === dom.ownerId) || {
-      id: dom.ownerId,
-      name: dom.ownerName,
-      isPlayer: dom.ownerIsPlayer,
-      heroClass: dom.kind === 'void' ? 'gojo' : 'sukuna',
-      team: dom.team,
-      x: dom.x,
-      y: dom.y
-    };
+  // 1.8. Активные эффекты оставшихся Территорий (нейтрализованы во время клинча 2+ Территорий)
+  const clashNeutralized = typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized();
+  if (!clashNeutralized) {
+    for (let i = jjkDomains.length - 1; i >= 0; i--) {
+      const dom = jjkDomains[i];
+      const owner = players.find((pl) => pl.id === dom.ownerId) || {
+        id: dom.ownerId,
+        name: dom.ownerName,
+        isPlayer: dom.ownerIsPlayer,
+        heroClass: dom.kind === 'void' ? 'gojo' : 'sukuna',
+        team: dom.team,
+        x: dom.x,
+        y: dom.y
+      };
 
-    if (dom.kind === 'void') {
-      // Безграничная Пустота (10.0 с): 0–1.5 с полный стан, 1.5–3.5 с замедление и +25% урона, 3.5–10.0 с активная Территория (бафф Годжо + Битва Территорий)
-      const elapsed = Math.max(0, (dom.maxDuration || 10.0) - dom.timer);
-      if (!dom.immuneShownIds) dom.immuneShownIds = new Set();
-      if (!dom.tojiSlowedIds) dom.tojiSlowedIds = new Set();
-      for (const cand of [...players, ...enemies]) {
-        if (cand.id === dom.ownerId || cand.state === 'dead') continue;
-        if (isFriendly(owner, cand)) continue;
-        if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
-        if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
-          if (isMahoragaVoidImmune(cand)) {
-            if (!dom.immuneShownIds.has(cand.id)) {
-              dom.immuneShownIds.add(cand.id);
-              emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
-            }
-            continue;
-          }
-          // Небесное ограничение Тодзи: без стана, только одноразовое лёгкое замедление 0.6с
-          if (cand.isPlayer && cand.heroClass === 'toji') {
-            if (!dom.tojiSlowedIds.has(cand.id)) {
-              dom.tojiSlowedIds.add(cand.id);
-              cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.6);
-              emitText(cand.x, cand.y - 46, 'НЕБЕСНОЕ ОГРАНИЧЕНИЕ!', '#8de8ff', 1.08);
-            }
-            continue;
-          }
-          const domResist =
-            typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
-          const maxStunWindow = 1.5 * domResist;
-          const maxSlowWindow = 3.5 * domResist;
-          if (elapsed <= maxSlowWindow) {
-            cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.25 * domResist);
-          }
-          if (elapsed <= maxStunWindow && !isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
-            cand.blocking = false;
-            cand.state = 'stagger';
-            cand.stateTimer = 0;
-            cand.stateDuration = Math.max(0.12, maxStunWindow - elapsed);
-            cand.vx *= Math.pow(0.01, dt);
-            cand.vy *= Math.pow(0.01, dt);
-          }
-        }
-      }
-    } else if (dom.kind === 'shrine') {
-      // Зловещая Святыня (10.0 с): каждые 0.75 с случайные разрезы по всем врагам в своём секторе
-      dom.tickTimer -= dt;
-      if (dom.tickTimer <= 0) {
-        dom.tickTimer = 0.75;
-        const tickDmg = gameMode === 'pvp' ? PVP_BALANCE.sukunaShrineTickDmg : 9;
-        let hitAny = false;
-        let firstHitTarget = null;
+      if (dom.kind === 'void') {
+        // Безграничная Пустота (10.0 с / 8.0 с после клинча): 0–1.5 с полный стан, 1.5–3.5 с замедление и +25% урона
+        const elapsed = Math.max(0, (dom.maxDuration || 10.0) - dom.timer);
+        if (!dom.immuneShownIds) dom.immuneShownIds = new Set();
+        if (!dom.tojiSlowedIds) dom.tojiSlowedIds = new Set();
         for (const cand of [...players, ...enemies]) {
-          if (cand.id === dom.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+          if (cand.id === dom.ownerId || cand.state === 'dead') continue;
           if (isFriendly(owner, cand)) continue;
           if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
           if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
-            const slAng = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
-            spawnJjkSlashVisual(
-              cand.x + (Math.random() - 0.5) * 16,
-              cand.y + (Math.random() - 0.5) * 16,
-              slAng,
-              64,
-              false,
-              '#ff2442'
-            );
-            const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
-              dmgType: 'dot',
-              dmgCategory: 'sukuna_slash',
-              pierceArmorRatio: 0.5,
-              consumePredator: false,
-              fromDomain: true
-            });
-            if (dealt > 0) {
-              hitAny = true;
-              if (!firstHitTarget) firstHitTarget = cand;
-              emitText(cand.x, cand.y - 24, `-${dealt}`, '#ff425e', 0.88);
+            if (isMahoragaVoidImmune(cand)) {
+              if (!dom.immuneShownIds.has(cand.id)) {
+                dom.immuneShownIds.add(cand.id);
+                emitText(cand.x, cand.y - 46, 'АДАПТАЦИЯ: ПУСТОТА!', '#ffe07d', 1.1);
+              }
+              continue;
+            }
+            // Небесное ограничение Тодзи: без стана, только одноразовое лёгкое замедление 0.6с
+            if (cand.isPlayer && cand.heroClass === 'toji') {
+              if (!dom.tojiSlowedIds.has(cand.id)) {
+                dom.tojiSlowedIds.add(cand.id);
+                cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.6);
+                emitText(cand.x, cand.y - 46, 'НЕБЕСНОЕ ОГРАНИЧЕНИЕ!', '#8de8ff', 1.08);
+              }
+              continue;
+            }
+            const domResist =
+              typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(cand, true) : 1.0;
+            const maxStunWindow = 1.5 * domResist;
+            const maxSlowWindow = 3.5 * domResist;
+            if (elapsed <= maxSlowWindow) {
+              cand.voidSlowTimer = Math.max(cand.voidSlowTimer || 0, 0.25 * domResist);
+            }
+            if (
+              elapsed <= maxStunWindow &&
+              !isDevGodModeFor(cand) &&
+              !isBossTransitionInvuln(cand) &&
+              !(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))
+            ) {
+              cand.blocking = false;
+              cand.state = 'stagger';
+              cand.stateTimer = 0;
+              cand.stateDuration = Math.max(0.12, maxStunWindow - elapsed);
+              cand.vx *= Math.pow(0.01, dt);
+              cand.vy *= Math.pow(0.01, dt);
             }
           }
         }
-        if (hitAny) {
-          emitSfx('swing');
-          onSukunaSlashHit(owner, firstHitTarget);
+      } else if (dom.kind === 'shrine') {
+        const tickDmg = gameMode === 'pvp' ? PVP_BALANCE.sukunaShrineTickDmg : 9;
+        if (dom.wonClash) {
+          // Победа в Битве Территорий: вся арена, частота разрезов зависит от дистанции до центра Святыни!
+          if (!dom.targetTickTimers) dom.targetTickTimers = {};
+          const refDist = Math.hypot(WORLD_W, WORLD_H) * 0.52;
+          let hitAny = false;
+          let firstHitTarget = null;
+          for (const cand of [...players, ...enemies]) {
+            if (cand.id === dom.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+            if (isFriendly(owner, cand)) continue;
+            const d = dist(dom.x, dom.y, cand.x, cand.y);
+            const interval = d <= refDist * 0.32 ? 0.48 : d <= refDist * 0.68 ? 0.75 : 1.15;
+            const prevT = dom.targetTickTimers[cand.id] !== undefined ? dom.targetTickTimers[cand.id] : 0.25;
+            const nextT = prevT - dt;
+            if (nextT <= 0) {
+              dom.targetTickTimers[cand.id] = interval;
+              const slAng = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
+              spawnJjkSlashVisual(
+                cand.x + (Math.random() - 0.5) * 16,
+                cand.y + (Math.random() - 0.5) * 16,
+                slAng,
+                64,
+                false,
+                '#ff2442'
+              );
+              const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
+                dmgType: 'dot',
+                dmgCategory: 'sukuna_slash',
+                pierceArmorRatio: 0.5,
+                consumePredator: false,
+                fromDomain: true
+              });
+              if (dealt > 0) {
+                hitAny = true;
+                if (!firstHitTarget) firstHitTarget = cand;
+                emitText(cand.x, cand.y - 24, `-${dealt}`, '#ff425e', 0.88);
+              }
+            } else {
+              dom.targetTickTimers[cand.id] = nextT;
+            }
+          }
+          if (hitAny) {
+            emitSfx('swing');
+            onSukunaSlashHit(owner, firstHitTarget);
+          }
+        } else {
+          // Обычный соло-каст (полкарты): каждые 0.75 с случайные разрезы по всем врагам в радиусе
+          dom.tickTimer -= dt;
+          if (dom.tickTimer <= 0) {
+            dom.tickTimer = 0.75;
+            let hitAny = false;
+            let firstHitTarget = null;
+            for (const cand of [...players, ...enemies]) {
+              if (cand.id === dom.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+              if (isFriendly(owner, cand)) continue;
+              if (typeof isPointInDomainSector === 'function' && !isPointInDomainSector(dom, cand.x, cand.y)) continue;
+              if (dom.fullMap || dist(dom.x, dom.y, cand.x, cand.y) <= dom.radius + cand.radius * 0.5) {
+                const slAng = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
+                spawnJjkSlashVisual(
+                  cand.x + (Math.random() - 0.5) * 16,
+                  cand.y + (Math.random() - 0.5) * 16,
+                  slAng,
+                  64,
+                  false,
+                  '#ff2442'
+                );
+                const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
+                  dmgType: 'dot',
+                  dmgCategory: 'sukuna_slash',
+                  pierceArmorRatio: 0.5,
+                  consumePredator: false,
+                  fromDomain: true
+                });
+                if (dealt > 0) {
+                  hitAny = true;
+                  if (!firstHitTarget) firstHitTarget = cand;
+                  emitText(cand.x, cand.y - 24, `-${dealt}`, '#ff425e', 0.88);
+                }
+              }
+            }
+            if (hitAny) {
+              emitSfx('swing');
+              onSukunaSlashHit(owner, firstHitTarget);
+            }
+          }
         }
       }
     }
@@ -2041,16 +2129,36 @@ function drawJjkWorldFallback(ctx) {
       drawJjkPack4DomainFallback(ctx, dom, gameTime);
       continue;
     } else {
-      g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
-      g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');
-      g.addColorStop(1, 'rgba(255, 36, 66, 0.08)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(255, 58, 86, ${0.55 + pulse * 0.35})`;
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
+      if (dom.fullMap) {
+        const refDist = Math.hypot(WORLD_W, WORLD_H) * 0.52;
+        ctx.fillStyle = 'rgba(58, 6, 16, 0.34)';
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        ctx.strokeStyle = `rgba(255, 58, 86, ${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(TILE, TILE, WORLD_W - TILE * 2, WORLD_H - TILE * 2);
+        ctx.strokeStyle = `rgba(255, 46, 76, ${0.42 + pulse * 0.2})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(dom.x, dom.y, refDist * 0.32, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 118, 138, ${0.28 + pulse * 0.14})`;
+        ctx.setLineDash([14, 10]);
+        ctx.beginPath();
+        ctx.arc(dom.x, dom.y, refDist * 0.68, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        g.addColorStop(0, 'rgba(72, 8, 18, 0.42)');
+        g.addColorStop(0.72, 'rgba(42, 6, 12, 0.34)');
+        g.addColorStop(1, 'rgba(255, 36, 66, 0.08)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(dom.x, dom.y, dom.radius, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 58, 86, ${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

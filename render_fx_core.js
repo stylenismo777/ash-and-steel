@@ -1388,6 +1388,44 @@
       ctx.restore();
     }
 
+    // Золотистая пульсирующая аура скорости «Рёв Колеса» (mahoRoarSpeedTimer > 0)
+    const roarTimer = e.mahoRoarSpeedTimer || 0;
+    if (roarTimer > 0.01) {
+      const rFade = clamp(roarTimer / 0.45, 0, 1);
+      const rPulse = 0.78 + 0.22 * Math.sin(time * 15.5);
+      ctx.save();
+      ctx.globalAlpha = rFade;
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        (34 + rPulse * 5) * s,
+        'rgba(255, 244, 182, 0.26)',
+        'rgba(245, 198, 66, 0.16)',
+        'rgba(210, 146, 24, 0)'
+      );
+      ctx.rotate(time * 4.2);
+      ctx.strokeStyle = `rgba(255, 230, 126, ${(0.72 * rPulse).toFixed(3)})`;
+      ctx.lineWidth = 2.1 * s;
+      ctx.lineCap = 'round';
+      const ringR = (25.5 + rPulse * 2.4) * s;
+      for (let k = 0; k < 4; k++) {
+        const a0 = k * (PI * 0.5) + 0.14;
+        const a1 = a0 + 0.92;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, a0, a1);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(255, 250, 210, ${(0.55 * rPulse).toFixed(3)})`;
+      ctx.lineWidth = 1.15 * s;
+      ctx.setLineDash([4 * s, 7 * s]);
+      ctx.beginPath();
+      ctx.arc(0, 0, (29.5 + rPulse * 1.8) * s, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Чёрно-золотая боевая поясная повязка (колышется сзади)
     const sashG = ctx.createLinearGradient(-16 * s, 0, 4 * s, 0);
     sashG.addColorStop(0, '#121016');
@@ -2059,6 +2097,10 @@
     const maxDur = Math.max(0.1, dom.maxDuration || 4.5);
     const fadeOut = clamp((dom.timer || 0) / 0.45, 0, 1);
     const openIn = easeOut(clamp((maxDur - (dom.timer || 0)) / 0.3, 0, 1));
+    const isFullMap = !!dom.fullMap;
+    const W = typeof WORLD_W !== 'undefined' ? WORLD_W : 1152;
+    const H = typeof WORLD_H !== 'undefined' ? WORLD_H : 720;
+    const tile = typeof TILE !== 'undefined' ? TILE : 36;
     const r = (dom.radius || 320) * (0.22 + 0.78 * openIn);
     const pulse = 0.84 + 0.16 * Math.sin(gameTime * 6.8);
 
@@ -2066,93 +2108,179 @@
     ctx.translate(dom.x, dom.y);
     ctx.globalAlpha = fadeOut;
 
-    // 1. Мрачный багрово-чёрный ритуальный круг (поддерживает гигантский радиус ~588px без потери читаемости)
-    const bg = ctx.createRadialGradient(0, 0, r * 0.06, 0, 0, r);
-    bg.addColorStop(0, 'rgba(72, 6, 16, 0.56)');
-    bg.addColorStop(0.45, 'rgba(34, 4, 10, 0.44)');
-    bg.addColorStop(0.8, 'rgba(98, 10, 24, 0.34)');
-    bg.addColorStop(0.94, 'rgba(220, 24, 54, 0.30)');
-    bg.addColorStop(1, 'rgba(255, 36, 66, 0)');
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, TAU);
-    ctx.fill();
+    if (isFullMap) {
+      // Полнокартовая «Зловещая Святыня» после победы в Битве Территорий
+      const fullR = Math.hypot(W, H);
+      const refDist = fullR * 0.52;
+      const innerZoneR = refDist * 0.32;
+      const midZoneR = refDist * 0.68;
 
-    // Насыщенный багровый ореол по границе купола
-    const rimHalo = ctx.createRadialGradient(0, 0, Math.max(1, r * 0.86), 0, 0, r * 1.05);
-    rimHalo.addColorStop(0, 'rgba(255, 24, 52, 0)');
-    rimHalo.addColorStop(0.62, `rgba(255, 30, 62, ${(0.28 * pulse).toFixed(3)})`);
-    rimHalo.addColorStop(0.85, `rgba(180, 12, 34, ${(0.22 * pulse).toFixed(3)})`);
-    rimHalo.addColorStop(1, 'rgba(120, 6, 18, 0)');
-    ctx.fillStyle = rimHalo;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.05, 0, TAU);
-    ctx.fill();
+      const bgFull = ctx.createRadialGradient(0, 0, 24, 0, 0, fullR * 0.92);
+      bgFull.addColorStop(0, 'rgba(92, 8, 22, 0.56)');
+      bgFull.addColorStop(0.32, 'rgba(54, 6, 16, 0.44)');
+      bgFull.addColorStop(0.68, 'rgba(32, 4, 11, 0.36)');
+      bgFull.addColorStop(1, 'rgba(18, 3, 8, 0.32)');
+      ctx.fillStyle = bgFull;
+      ctx.fillRect(-dom.x, -dom.y, W, H);
 
-    // Внутренние ритуальные кольца и вращающееся руническое кольцо у границы
-    ctx.strokeStyle = 'rgba(255, 48, 76, 0.24)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.38, 0, TAU);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 48, 76, 0.28)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.68, 0, TAU);
-    ctx.stroke();
-
-    ctx.save();
-    ctx.rotate(-gameTime * 0.28);
-    ctx.strokeStyle = 'rgba(255, 62, 88, 0.34)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([16, 12]);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.88, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Руническое кольцо по периметру купола (количество глифов масштабируется от radius)
-    const runeCount = Math.round(clamp(r / 24, 16, 36));
-    const runeR = r * 0.94;
-    const gSz = clamp(r * 0.017, 5.5, 9.5);
-    ctx.strokeStyle = `rgba(255, 118, 138, ${(0.56 * pulse).toFixed(3)})`;
-    ctx.lineWidth = 1.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (let i = 0; i < runeCount; i++) {
-      const a = (TAU / runeCount) * i;
-      ctx.save();
-      ctx.translate(Math.cos(a) * runeR, Math.sin(a) * runeR);
-      ctx.rotate(a + PI * 0.5);
+      // Внутренняя алая зона «чаще» (refDist * 0.32)
+      const innerGlow = ctx.createRadialGradient(0, 0, 16, 0, 0, innerZoneR);
+      innerGlow.addColorStop(0, 'rgba(255, 36, 66, 0.16)');
+      innerGlow.addColorStop(0.75, 'rgba(220, 24, 54, 0.08)');
+      innerGlow.addColorStop(1, 'rgba(255, 36, 66, 0)');
+      ctx.fillStyle = innerGlow;
       ctx.beginPath();
-      if (i % 3 === 0) {
-        ctx.moveTo(0, -gSz);
-        ctx.lineTo(0, gSz);
-        ctx.moveTo(-gSz * 0.6, -gSz * 0.35);
-        ctx.lineTo(gSz * 0.6, -gSz * 0.35);
-        ctx.moveTo(-gSz * 0.45, gSz * 0.35);
-        ctx.lineTo(gSz * 0.45, gSz * 0.35);
-      } else if (i % 3 === 1) {
-        ctx.moveTo(0, -gSz);
-        ctx.lineTo(gSz * 0.55, 0);
-        ctx.lineTo(0, gSz);
-        ctx.lineTo(-gSz * 0.55, 0);
-        ctx.closePath();
-      } else {
-        ctx.moveTo(-gSz * 0.55, -gSz * 0.7);
-        ctx.lineTo(gSz * 0.55, 0);
-        ctx.lineTo(-gSz * 0.55, gSz * 0.7);
-        ctx.moveTo(gSz * 0.2, -gSz * 0.7);
-        ctx.lineTo(gSz * 0.2, gSz * 0.7);
-      }
+      ctx.arc(0, 0, innerZoneR, 0, TAU);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 46, 76, ${(0.44 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, innerZoneR, 0, TAU);
       ctx.stroke();
+
+      ctx.save();
+      ctx.rotate(gameTime * 0.24);
+      ctx.strokeStyle = `rgba(255, 132, 150, ${(0.34 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, innerZoneR - 5, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Средняя зона интенсивности (refDist * 0.68)
+      ctx.strokeStyle = `rgba(255, 86, 112, ${(0.30 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([18, 12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, midZoneR, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Вращающееся руническое кольцо вокруг Святилища на средней границе
+      ctx.save();
+      ctx.rotate(-gameTime * 0.18);
+      const runeCount = 28;
+      const runeR = innerZoneR + 10;
+      const gSz = 6.5;
+      ctx.strokeStyle = `rgba(255, 118, 138, ${(0.45 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < runeCount; i++) {
+        const a = (TAU / runeCount) * i;
+        ctx.save();
+        ctx.translate(Math.cos(a) * runeR, Math.sin(a) * runeR);
+        ctx.rotate(a + PI * 0.5);
+        ctx.beginPath();
+        if (i % 2 === 0) {
+          ctx.moveTo(0, -gSz);
+          ctx.lineTo(0, gSz);
+          ctx.moveTo(-gSz * 0.55, 0);
+          ctx.lineTo(gSz * 0.55, 0);
+        } else {
+          ctx.moveTo(0, -gSz * 0.8);
+          ctx.lineTo(gSz * 0.5, 0);
+          ctx.lineTo(0, gSz * 0.8);
+          ctx.lineTo(-gSz * 0.5, 0);
+          ctx.closePath();
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else {
+      // 1. Мрачный багрово-чёрный ритуальный круг (поддерживает гигантский радиус ~588px без потери читаемости)
+      const bg = ctx.createRadialGradient(0, 0, r * 0.06, 0, 0, r);
+      bg.addColorStop(0, 'rgba(72, 6, 16, 0.56)');
+      bg.addColorStop(0.45, 'rgba(34, 4, 10, 0.44)');
+      bg.addColorStop(0.8, 'rgba(98, 10, 24, 0.34)');
+      bg.addColorStop(0.94, 'rgba(220, 24, 54, 0.30)');
+      bg.addColorStop(1, 'rgba(255, 36, 66, 0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fill();
+
+      // Насыщенный багровый ореол по границе купола
+      const rimHalo = ctx.createRadialGradient(0, 0, Math.max(1, r * 0.86), 0, 0, r * 1.05);
+      rimHalo.addColorStop(0, 'rgba(255, 24, 52, 0)');
+      rimHalo.addColorStop(0.62, `rgba(255, 30, 62, ${(0.28 * pulse).toFixed(3)})`);
+      rimHalo.addColorStop(0.85, `rgba(180, 12, 34, ${(0.22 * pulse).toFixed(3)})`);
+      rimHalo.addColorStop(1, 'rgba(120, 6, 18, 0)');
+      ctx.fillStyle = rimHalo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.05, 0, TAU);
+      ctx.fill();
+
+      // Внутренние ритуальные кольца и вращающееся руническое кольцо у границы
+      ctx.strokeStyle = 'rgba(255, 48, 76, 0.24)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.38, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 48, 76, 0.28)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.68, 0, TAU);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.rotate(-gameTime * 0.28);
+      ctx.strokeStyle = 'rgba(255, 62, 88, 0.34)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([16, 12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.88, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Руническое кольцо по периметру купола (количество глифов масштабируется от radius)
+      const runeCount = Math.round(clamp(r / 24, 16, 36));
+      const runeR = r * 0.94;
+      const gSz = clamp(r * 0.017, 5.5, 9.5);
+      ctx.strokeStyle = `rgba(255, 118, 138, ${(0.56 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < runeCount; i++) {
+        const a = (TAU / runeCount) * i;
+        ctx.save();
+        ctx.translate(Math.cos(a) * runeR, Math.sin(a) * runeR);
+        ctx.rotate(a + PI * 0.5);
+        ctx.beginPath();
+        if (i % 3 === 0) {
+          ctx.moveTo(0, -gSz);
+          ctx.lineTo(0, gSz);
+          ctx.moveTo(-gSz * 0.6, -gSz * 0.35);
+          ctx.lineTo(gSz * 0.6, -gSz * 0.35);
+          ctx.moveTo(-gSz * 0.45, gSz * 0.35);
+          ctx.lineTo(gSz * 0.45, gSz * 0.35);
+        } else if (i % 3 === 1) {
+          ctx.moveTo(0, -gSz);
+          ctx.lineTo(gSz * 0.55, 0);
+          ctx.lineTo(0, gSz);
+          ctx.lineTo(-gSz * 0.55, 0);
+          ctx.closePath();
+        } else {
+          ctx.moveTo(-gSz * 0.55, -gSz * 0.7);
+          ctx.lineTo(gSz * 0.55, 0);
+          ctx.lineTo(-gSz * 0.55, gSz * 0.7);
+          ctx.moveTo(gSz * 0.2, -gSz * 0.7);
+          ctx.lineTo(gSz * 0.2, gSz * 0.7);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
     }
-    ctx.restore();
 
-    // 2. Динамичные белые и алые вспышки-разрезы по всей площади зоны (масштабируемые от dom.radius)
-    const slashCount = Math.round(clamp(r / 30, 10, 22));
+    // 2. Динамичные белые и алые вспышки-разрезы по всей площади зоны (масштабируемые от dom.radius или всей карты)
+    const slashSpread = isFullMap ? Math.hypot(W, H) * 0.58 : r;
+    const slashCount = isFullMap ? 26 : Math.round(clamp(r / 30, 10, 22));
     for (let i = 0; i < slashCount; i++) {
       const period = 0.34 + (i % 5) * 0.09;
       const phase = ((gameTime + i * 0.273) % period) / period;
@@ -2160,12 +2288,12 @@
       const cycleIdx = Math.floor((gameTime + i * 0.273) / period);
       const seed = cycleIdx * 131 + i * 37;
       const angPos = (seed * 2.39996) % TAU;
-      const distF = 0.16 + 0.78 * Math.sqrt(((seed * 17) % 100) / 100);
-      const sx = Math.cos(angPos) * r * distF;
-      const sy = Math.sin(angPos) * r * distF;
+      const distF = 0.12 + 0.84 * Math.sqrt(((seed * 17) % 100) / 100);
+      const sx = Math.cos(angPos) * slashSpread * distF;
+      const sy = Math.sin(angPos) * slashSpread * distF;
       const slAngle = ((seed * 53) % 314) / 100;
       const slAlpha = Math.sin((phase / 0.68) * PI);
-      const slHalf = clamp(r * (0.055 + (i % 3) * 0.022), 22, 54);
+      const slHalf = clamp(slashSpread * (0.055 + (i % 3) * 0.022), 22, 54);
       const isCrimson = i % 2 === 0;
 
       ctx.save();
@@ -2194,7 +2322,7 @@
     }
 
     // 3. TOP-DOWN СИЛУЭТ ДЕМОНИЧЕСКОГО СВЯТИЛИЩА В ЦЕНТРЕ (ступенчатый алтарь, черепа, рогатая кровля с тёмным контуром)
-    const shScale = clamp(r / 310, 0.72, 1.52);
+    const shScale = isFullMap ? 1.24 : clamp(r / 310, 0.72, 1.52);
     ctx.save();
     ctx.scale(shScale, shScale);
 
@@ -2320,26 +2448,55 @@
     ctx.fill();
     ctx.restore();
 
-    // 4. Пульсирующая кровавая граница radius
-    ctx.strokeStyle = 'rgba(18, 4, 8, 0.88)';
-    ctx.lineWidth = 7.0;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, TAU);
-    ctx.stroke();
+    // 4. Пульсирующая кровавая граница (рамка всей арены при fullMap или круг radius)
+    if (isFullMap) {
+      ctx.strokeStyle = 'rgba(18, 4, 8, 0.84)';
+      ctx.lineWidth = 7.5;
+      ctx.strokeRect(tile - dom.x, tile - dom.y, W - tile * 2, H - tile * 2);
 
-    ctx.strokeStyle = `rgba(255, 36, 66, ${(0.88 * pulse).toFixed(3)})`;
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, TAU);
-    ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 36, 66, ${(0.84 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 3.2;
+      ctx.strokeRect(tile - dom.x, tile - dom.y, W - tile * 2, H - tile * 2);
+    } else {
+      ctx.strokeStyle = 'rgba(18, 4, 8, 0.88)';
+      ctx.lineWidth = 7.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 200, 210, 0.84)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r - 1.5, 0, TAU);
-    ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 36, 66, ${(0.88 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 200, 210, 0.84)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 1.5, 0, TAU);
+      ctx.stroke();
+    }
 
     ctx.restore();
+  }
+
+  // Обрезка полуплоскости строго по живой линии разлома clash.divider (keepSign: -1 для d1, +1 для d2)
+  function clipDomainByDivider(ctx, div, keepSign) {
+    const nx = div.nx * keepSign;
+    const ny = div.ny * keepSign;
+    const tx = div.tx;
+    const ty = div.ty;
+    const span = Math.max(
+      typeof WORLD_W !== 'undefined' ? WORLD_W : 1728,
+      typeof WORLD_H !== 'undefined' ? WORLD_H : 1152
+    ) * 3.0;
+    ctx.beginPath();
+    ctx.moveTo(div.mx - tx * span, div.my - ty * span);
+    ctx.lineTo(div.mx + tx * span, div.my + ty * span);
+    ctx.lineTo(div.mx + tx * span + nx * span, div.my + ty * span + ny * span);
+    ctx.lineTo(div.mx - tx * span + nx * span, div.my - ty * span + ny * span);
+    ctx.closePath();
+    ctx.clip();
   }
 
   // Обрезка полуплоскости: оставляет точки ближе к (domX, domY), чем к (otherX, otherY)
@@ -2403,13 +2560,10 @@
 
       if (hasClash) {
         ctx.save();
-        if (clash.mode === 'dual') {
-          const other = clash.domains.find(
-            (d) => d && d !== dom && (!dom.ownerId || d.ownerId !== dom.ownerId)
-          );
-          if (other) {
-            clipDomainHalfPlane(ctx, dom.x, dom.y, other.x, other.y);
-          }
+        if (clash.mode === 'dual' && clash.divider && clash.domains.length >= 2) {
+          const d0 = clash.domains[0];
+          const isD1 = dom === d0 || dom.id === d0.id || (dom.ownerId && dom.ownerId === d0.ownerId);
+          clipDomainByDivider(ctx, clash.divider, isD1 ? -1 : 1);
         } else if (clash.mode === 'triple') {
           for (let k = 0; k < clash.domains.length; k++) {
             const other = clash.domains[k];
@@ -2544,21 +2698,85 @@
 
     if (clash && clash.mode === 'dual' && clash.divider && clash.domains.length >= 2) {
       const div = clash.divider;
-      const c1 = getCol(clash.domains[0].kind);
-      const c2 = getCol(clash.domains[1].kind);
-      const pulse = 0.5 + 0.5 * Math.sin(t * 9.5);
+      const c1 = clash.color1 || getCol(clash.domains[0].kind);
+      const c2 = clash.color2 || getCol(clash.domains[1].kind);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 10.5);
 
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, W, H);
       ctx.clip();
       drawClashCrackLine(ctx, div.x1, div.y1, div.x2, div.y2, div.nx, div.ny, c1, c2, t, 1.7);
+
+      // Пульсирующий Узел Разлома в (divider.mx, divider.my) — визуальный центр перетягивания
+      const nx = div.nx;
+      const ny = div.ny;
+      const nodeX = clamp(div.mx, 28, W - 28);
+      const nodeY = clamp(div.my, 28, H - 28);
+      const normalAng = Math.atan2(ny, nx);
+      const nodeR = 17 + pulse * 4.5;
+
+      drawSoftGlow(
+        ctx,
+        nodeX,
+        nodeY,
+        42 + pulse * 12,
+        'rgba(255, 255, 255, 0.55)',
+        'rgba(255, 224, 125, 0.24)',
+        'rgba(0, 0, 0, 0)'
+      );
+
+      // Тёмная подложка узла
+      ctx.fillStyle = 'rgba(12, 9, 16, 0.78)';
+      ctx.beginPath();
+      ctx.arc(nodeX, nodeY, nodeR - 2, 0, TAU);
+      ctx.fill();
+
+      // Двухцветное внешнее кольцо (полудуга d1 в color1, полудуга d2 в color2)
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = c1;
+      ctx.beginPath();
+      ctx.arc(nodeX, nodeY, nodeR, normalAng + PI * 0.5, normalAng + PI * 1.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = c2;
+      ctx.beginPath();
+      ctx.arc(nodeX, nodeY, nodeR, normalAng - PI * 0.5, normalAng + PI * 0.5);
+      ctx.stroke();
+
+      // Вращающийся рунный маркер (ромб + крест) внутри Узла Разлома
+      ctx.save();
+      ctx.translate(nodeX, nodeY);
+      ctx.rotate(t * 2.1);
+      const rSz = 9.5 + pulse * 1.5;
+      ctx.strokeStyle = '#fff5d6';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -rSz);
+      ctx.lineTo(rSz, 0);
+      ctx.lineTo(0, rSz);
+      ctx.lineTo(-rSz, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.rotate(-t * 4.2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-rSz * 0.72, -rSz * 0.72);
+      ctx.lineTo(rSz * 0.72, rSz * 0.72);
+      ctx.moveTo(rSz * 0.72, -rSz * 0.72);
+      ctx.lineTo(-rSz * 0.72, rSz * 0.72);
+      ctx.stroke();
+
+      // Яркое белое ядро
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2 + pulse * 1.1, 0, TAU);
+      ctx.fill();
       ctx.restore();
 
-      const lx = clamp(div.mx, 140, W - 140);
-      const ly = clamp(div.my, 88, H - 88);
-      drawSoftGlow(ctx, lx, ly, 46 + pulse * 10, 'rgba(255, 255, 255, 0.28)', 'rgba(255, 224, 125, 0.14)', 'rgba(0, 0, 0, 0)');
-      drawClashLabelBadge(ctx, lx, ly, 'БИТВА ТЕРРИТОРИЙ', '#ffe07d', '#fff4cc', pulse);
+      ctx.restore();
     } else if (clash && clash.mode === 'triple' && clash.tripleCenter && clash.domains.length >= 3) {
       const tc = clash.tripleCenter;
       const d = clash.domains;
@@ -3085,12 +3303,152 @@
     return false;
   }
 
+  // Верхняя HUD-шкала Битвы 2 Территорий (в экранных координатах канваса, по центру под #enemy-panel)
+  function drawScreenHud(ctx, canvasW, canvasH, gameTime) {
+    const clash = typeof getActiveDomainClashState === 'function' ? getActiveDomainClashState() : null;
+    if (!clash || clash.mode !== 'dual' || !clash.domains || clash.domains.length < 2) return;
+
+    const t = gameTime || 0;
+    const ratio = clamp(clash.ratio !== undefined ? clash.ratio : 0.5, 0, 1);
+    const pct1 = Math.round(ratio * 100);
+    const pct2 = 100 - pct1;
+    const c1 = clash.color1 || '#7ae6ff';
+    const c2 = clash.color2 || '#ff2e4c';
+    const name1 = clash.owner1Name || 'Маг 1';
+    const name2 = clash.owner2Name || 'Маг 2';
+    const remSec = Math.max(0, clash.dualTimer || 0).toFixed(1);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 11);
+
+    const panelW = Math.min(456, canvasW - 48);
+    const panelH = 68;
+    const px = Math.round((canvasW - panelW) * 0.5);
+    const py = 92; // Ниже #enemy-panel (top: 14px, высота ~68-74px), не перекрывает верхний HUD
+
+    ctx.save();
+
+    // Подложка панели с тёмным фоном и золотисто-пепельной рамкой
+    ctx.fillStyle = 'rgba(11, 9, 15, 0.88)';
+    ctx.strokeStyle = 'rgba(232, 196, 118, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(px, py, panelW, panelH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Внутренний тонкий акцентный кант
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(px + 2, py + 2, panelW - 4, panelH - 4, 6);
+    ctx.stroke();
+
+    // Заголовок: БИТВА ТЕРРИТОРИЙ • X.Xс
+    const cx = px + panelW * 0.5;
+    ctx.font = '800 12px "Segoe UI", Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const titleText = `БИТВА ТЕРРИТОРИЙ • ${remSec}с`;
+    ctx.fillStyle = '#09070b';
+    ctx.fillText(titleText, cx + 1, py + 14);
+    ctx.fillStyle = '#ffe69c';
+    ctx.fillText(titleText, cx, py + 13);
+
+    // Имена и проценты по краям над полосой
+    const barPad = 14;
+    const barX = px + barPad;
+    const barW = panelW - barPad * 2;
+    const barY = py + 34;
+    const barH = 12;
+
+    ctx.font = '700 11px Consolas, "Courier New", monospace';
+    ctx.textBaseline = 'middle';
+    const leftText = `${name1} ${pct1}%`;
+    const rightText = `${pct2}% ${name2}`;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#09070b';
+    ctx.fillText(leftText, barX + 1, py + 26);
+    ctx.fillStyle = c1;
+    ctx.fillText(leftText, barX, py + 25);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#09070b';
+    ctx.fillText(rightText, barX + barW + 1, py + 26);
+    ctx.fillStyle = c2;
+    ctx.fillText(rightText, barX + barW, py + 25);
+
+    // Двухцветная полоса перетягивания (обрезка по скруглённому треку)
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 5);
+    ctx.fillStyle = 'rgba(18, 16, 22, 0.96)';
+    ctx.fill();
+    ctx.clip();
+
+    const splitW = barW * ratio;
+    if (splitW > 0.5) {
+      ctx.fillStyle = c1;
+      ctx.fillRect(barX, barY, splitW, barH);
+    }
+    if (barW - splitW > 0.5) {
+      ctx.fillStyle = c2;
+      ctx.fillRect(barX + splitW, barY, barW - splitW, barH);
+    }
+
+    // Лёгкий верхний блик на полосе
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(barX, barY, barW, barH * 0.36);
+
+    // Центральная метка 50%
+    ctx.fillStyle = 'rgba(12, 10, 14, 0.55)';
+    ctx.fillRect(barX + barW * 0.5 - 1, barY, 2, barH);
+    ctx.restore();
+
+    // Рамка трека
+    ctx.strokeStyle = 'rgba(255, 240, 200, 0.34)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 5);
+    ctx.stroke();
+
+    // Яркая белая искра на стыке двух цветов
+    const splitX = barX + splitW;
+    const splitY = barY + barH * 0.5;
+    drawSoftGlow(
+      ctx,
+      splitX,
+      splitY,
+      14 + pulse * 4,
+      'rgba(255, 255, 255, 0.95)',
+      'rgba(255, 240, 180, 0.45)',
+      'rgba(255, 255, 255, 0)'
+    );
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(splitX, barY - 3 - pulse * 1.5);
+    ctx.lineTo(splitX + 3.4, splitY);
+    ctx.lineTo(splitX, barY + barH + 3 + pulse * 1.5);
+    ctx.lineTo(splitX - 3.4, splitY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Мелкая подпись снизу
+    ctx.font = '700 9.5px Consolas, "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(214, 202, 180, 0.88)';
+    ctx.fillText('БЛИЖНИЙ БОЙ ×1.6 • КОНТРОЛЬ РАЗЛОМА', cx, py + 57);
+
+    ctx.restore();
+  }
+
   window.JjkRenderer = {
     handles,
     drawModel,
     drawDead,
     drawWorldEffects,
     drawOverlayEffects,
+    drawScreenHud,
     drawProjectile
   };
 })();

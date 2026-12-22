@@ -1557,6 +1557,48 @@ body {
   gap: 6px;
 }
 
+.hero-page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hero-page-btn {
+  width: 34px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #4a3f38;
+  background: rgba(24, 21, 24, 0.94);
+  color: #e2d5c4;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.hero-page-btn:hover {
+  background: rgba(48, 38, 42, 0.96);
+  border-color: #c88b4b;
+  color: #fff3df;
+}
+
+.hero-page-btn:active {
+  transform: scale(0.95);
+}
+
+.hero-page-num {
+  min-width: 24px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f3c87b;
+  letter-spacing: 0.04em;
+}
+
 .hero-item {
   padding: 9px 11px;
   text-align: left;
@@ -3537,6 +3579,7 @@ body {
 
 .jjk-slot-card {
   position: relative;
+  overflow: hidden;
   width: 78px;
   padding: 7px 5px 5px;
   display: flex;
@@ -3580,6 +3623,53 @@ body {
 .jjk-slot-card.enhanced {
   border-color: #f6ce62;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78), 0 0 12px rgba(246, 206, 98, 0.45);
+}
+
+.jjk-slot-card.alive {
+  border-color: var(--slot-accent, #a855f7);
+  background: linear-gradient(180deg, rgba(38, 28, 52, 0.95) 0%, rgba(16, 12, 24, 0.96) 100%);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.8),
+    0 0 12px var(--slot-accent, rgba(168, 85, 247, 0.55)),
+    inset 0 0 0 1px var(--slot-accent, rgba(216, 180, 254, 0.5));
+}
+
+.jjk-slot-card.on-cd {
+  border-color: rgba(88, 78, 102, 0.5);
+  background: linear-gradient(180deg, rgba(14, 12, 18, 0.92) 0%, rgba(8, 7, 11, 0.95) 100%);
+}
+
+.jjk-slot-card.on-cd .jjk-slot-svg,
+.jjk-slot-card.on-cd .jjk-slot-title {
+  opacity: 0.36;
+  filter: grayscale(0.55);
+}
+
+.jjk-slot-cd-veil {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(6, 5, 10, 0.72);
+  border-top: 1px solid rgba(255, 232, 178, 0.42);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.jjk-slot-cd-timer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fff6dc;
+  text-shadow: 0 1px 4px #000000, 0 0 8px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+  z-index: 3;
 }
 
 .jjk-slot-key {
@@ -3629,6 +3719,16 @@ body {
   background: rgba(180, 126, 20, 0.92);
   border: 1px solid rgba(255, 232, 148, 0.8);
   color: #fff8dc;
+}
+
+.jjk-slot-badge.alive {
+  background: var(--slot-accent, #9333ea);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  color: #0b0810;
+  font-size: 7px;
+  padding: 1px 3px;
+  letter-spacing: 0.02em;
+  z-index: 2;
 }
 
 .jjk-slot-svg {

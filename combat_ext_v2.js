@@ -7,6 +7,7 @@
 // ============================================================================
 function hasActiveItadoriDomain(entity) {
   if (!entity || !entity.isPlayer || entity.heroClass !== 'itadori') return false;
+  if (typeof isJjkDomainClashNeutralized === 'function' && isJjkDomainClashNeutralized()) return false;
   if (typeof jjkDomains === 'undefined' || !Array.isArray(jjkDomains)) return false;
   return jjkDomains.some(
     (d) =>
@@ -142,7 +143,7 @@ function triggerItadoriBlackFlashEffects(attacker, defender) {
   if (defender.state !== 'dead' && !isDevGodModeFor(defender) && !isBossTransitionInvuln(defender)) {
     const resist = getJjkControlResistMult(defender, false);
     const stunDur = Math.max(0.12, Math.round(0.35 * resist * 100) / 100);
-    if (!defender.isBoss) {
+    if (!defender.isBoss && !(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(defender))) {
       defender.blocking = false;
       defender.state = 'stagger';
       defender.stateTimer = 0;
@@ -237,24 +238,8 @@ function tryItadoriBloodSpears(p, aimAngle) {
   emitText(p.x, p.y - 36, 'МАНИПУЛЯЦИЯ КРОВЬЮ!', '#ff4d6a', 1.02);
 }
 
-function tryItadoriDomain(p, aimAngle) {
-  const hero = window.HeroCatalog.getHero('itadori');
-  if ((p.skillCooldown || 0) > 0) {
-    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
-    return true;
-  }
-  const cost = hero.skillStamina || 45;
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
-    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
-    return true;
-  }
-  if (p.state !== 'idle' && p.state !== 'recovery') return true;
-
-  p.blocking = false;
-  p.blockHoldDuration = 0;
-  p.angle = aimAngle;
-  spendStamina(p, cost);
-  p.skillCooldown = (hero.skillCooldown || 90.0) * getAltarCooldownMult(p);
+function activateItadoriDomain(p, _aimAngle) {
+  if (!p || p.state === 'dead') return;
   p.itadoriBfCd = 0; // Первая гарантированная Чёрная молния доступна сразу
 
   jjkDomSeqId++;
@@ -284,6 +269,33 @@ function tryItadoriDomain(p, aimAngle) {
   emitParticles(p.x, p.y, '#ffd8a8', 16, 35, 170, 0.22, 0.52, 3.2);
   emitText(p.x, p.y - 48, 'ТЕРРИТОРИЯ: РОДНОЙ ГОРОД!', '#ff8c7a', 1.24);
   emitLog(`${p.name} раскрывает территорию «Родной город» на всю арену (11.5 с)!`, 'gold');
+}
+
+function tryItadoriDomain(p, aimAngle) {
+  if ((p.jjkDomCastTimer || 0) > 0) return true;
+  const hero = window.HeroCatalog.getHero('itadori');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return true;
+  }
+  const cost = hero.skillStamina || 45;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(20, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 55.0) * getAltarCooldownMult(p);
+
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'itadori_domain', aimAngle, 'Родной город');
+  } else {
+    activateItadoriDomain(p, aimAngle);
+  }
   return true;
 }
 
@@ -355,7 +367,7 @@ function handleTojiDashHit(p, cand, pushA, kbMult) {
   const isSpear = w.id === 'spear';
 
   // Копьё Небес пробивает блок с оглушением!
-  if (isSpear && (cand.blocking || cand.state === 'guard')) {
+  if (isSpear && (cand.blocking || cand.state === 'guard') && !(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
     cand.blocking = false;
     cand.state = 'stagger';
     cand.stateTimer = 0;
