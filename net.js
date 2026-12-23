@@ -1,25 +1,30 @@
 (() => {
   'use strict';
 
-  // STUN + бесплатные TURN-серверы Open Relay для пробития домашнего и мобильного NAT без VPN
+  // STUN + личные TURN-серверы Metered Global для пробития домашнего и мобильного NAT без VPN
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun.relay.metered.ca:80' },
     {
-      urls: 'turn:openrelay.metered.ca:80',
-      username: 'openrelayproject',
-      credential: 'openrelayproject'
+      urls: 'turn:global.relay.metered.ca:80',
+      username: '9758753b9fe054a492493057',
+      credential: 'DKe+td25npDLWpo6'
     },
     {
-      urls: 'turn:openrelay.metered.ca:443',
-      username: 'openrelayproject',
-      credential: 'openrelayproject'
+      urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+      username: '9758753b9fe054a492493057',
+      credential: 'DKe+td25npDLWpo6'
     },
     {
-      urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-      username: 'openrelayproject',
-      credential: 'openrelayproject'
+      urls: 'turn:global.relay.metered.ca:443',
+      username: '9758753b9fe054a492493057',
+      credential: 'DKe+td25npDLWpo6'
+    },
+    {
+      urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+      username: '9758753b9fe054a492493057',
+      credential: 'DKe+td25npDLWpo6'
     }
   ];
 
