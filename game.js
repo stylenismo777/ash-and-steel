@@ -129,6 +129,17 @@ function advanceToNextRoom() {
     emitText(p.x, p.y - 54, `+${maxHpBonus} МАКС. ОЗ!`, '#7fe0a0', 1.12);
     p.stamina = p.maxStamina;
     p.exhaustedTimer = 0;
+    p.skillCooldown = 0;
+    p.rmbCooldown = 0;
+    p.gojoPurpleCd = 0;
+    p.gojoInfinityCd = 0;
+    p.sukunaLmbCd = 0;
+    p.mahoAdaptCd = 0;
+    p.yutaExtraCd = 0;
+    p.getoSwapCd = 0;
+    p.itadoriBfCd = 0;
+    p.kashimoExhaustTimer = 0;
+    if (p.getoSpiritCds) p.getoSpiritCds = {};
     p.burnTimer = 0;
     p.bleedTimer = 0;
     p.slowTimer = 0;
