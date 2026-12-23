@@ -1,7 +1,14 @@
 (() => {
   'use strict';
 
-  // STUN + личные TURN-серверы Metered (Japan) для минимального пинга на ДВ и пробития NAT без VPN
+  // Быстрые STUN для прямого P2P (Radmin VPN / локалка / Redcom) — без заграничных TURN
+  const LOCAL_P2P_ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+
+  // STUN + личные TURN-серверы Metered (Japan) для ручного P2P fallback
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -104,7 +111,12 @@
   class NetManager {
     constructor() {
       this.role = 'offline'; // 'offline' | 'host' | 'guest'
-      this.transport = null; // 'firebase' | 'peerjs' | 'manual'
+      this.transport = null; // 'relay' | 'firebase' | 'peerjs' | 'manual'
+      this.roomMode = 'p2p'; // 'p2p' (Radmin VPN / прямой P2P) | 'relay' (через сервер Render)
+      try {
+        const saved = typeof localStorage !== 'undefined' && localStorage.getItem('ash_net_room_mode');
+        if (saved === 'relay' || saved === 'p2p') this.roomMode = saved;
+      } catch (_e) {}
       this.connected = false;
       this.roomCode = '';
       this.myPlayerId = 'p1';
@@ -474,7 +486,34 @@
       });
     }
 
+    setRoomMode(mode) {
+      this.roomMode = mode === 'relay' ? 'relay' : 'p2p';
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('ash_net_room_mode', this.roomMode);
+        }
+      } catch (_e) {}
+    }
+
+    getRoomMode() {
+      return this.roomMode;
+    }
+
     async createRoom() {
+      if (this.roomMode === 'p2p') {
+        return this._createRoomFirebaseLegacy();
+      }
+      return this._createRoomRelay();
+    }
+
+    async joinRoom(rawCode) {
+      if (this.roomMode === 'p2p') {
+        return this._joinRoomFirebaseLegacy(rawCode);
+      }
+      return this._joinRoomRelay(rawCode);
+    }
+
+    async _createRoomRelay() {
       this.disconnect('');
       const myGen = this._wsSessionGen;
       this.transport = 'relay';
@@ -604,7 +643,7 @@
       });
     }
 
-    async joinRoom(rawCode) {
+    async _joinRoomRelay(rawCode) {
       const code = normalizeRoomCode(rawCode);
       if (!code || code.length < 7) {
         const msg = 'Введите корректный код комнаты (например, ASH-7K2M или 7K2M).';
@@ -785,7 +824,7 @@
       }
 
       this._fbReservedSlots.add(slotId);
-      const rtc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+      const rtc = new RTCPeerConnection({ iceServers: LOCAL_P2P_ICE_SERVERS, iceCandidatePoolSize: 2 });
       this._fbPendingRtcs.add(rtc);
 
       let settled = false;
@@ -825,7 +864,7 @@
         await rtc.setRemoteDescription(new RTCSessionDescription(offerDesc));
         const answer = await rtc.createAnswer();
         await rtc.setLocalDescription(answer);
-        await this._waitIceComplete(rtc, 5000);
+        await this._waitIceComplete(rtc, 2500);
 
         if (this._fbSessionGen !== myGen) {
           clearTimeout(pendingTimeout);
@@ -947,8 +986,8 @@
         throw new Error(msg);
       }
 
-      this.onStatus(`Комната ${code} найдена! Собираем сетевой маршрут...`, 'info');
-      const rtc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+      this.onStatus(`Комната ${code} найдена! Устанавливаем прямой P2P (Radmin / локалка)...`, 'info');
+      const rtc = new RTCPeerConnection({ iceServers: LOCAL_P2P_ICE_SERVERS, iceCandidatePoolSize: 2 });
       this.rtc = rtc;
       const ch = rtc.createDataChannel('ashsteel', { ordered: true });
       this.channel = ch;
@@ -975,8 +1014,8 @@
 
         const timeout = setTimeout(() => {
           const detail = answerApplied
-            ? `Ответ хоста получен, но P2P-канал не открылся (ICE: ${rtc.iceConnectionState}). Попробуйте выключить прокси/VPN.`
-            : 'Хост не ответил за 20 сек. Убедитесь, что хост обновил страницу (Ctrl+F5) и держит комнату открытой.';
+            ? `Прямой P2P не открылся (ICE: ${rtc.iceConnectionState}). Проверьте, что все в одной сети Radmin VPN (и отключён mDNS в Chrome), либо выберите «Через сервер».`
+            : 'Хост не ответил за 20 сек. Убедитесь, что у хоста выбран тот же режим сети («Прямой P2P») и комната открыта.';
           fail(detail);
         }, 20000);
 
@@ -1023,7 +1062,7 @@
         try {
           const offer = await rtc.createOffer();
           await rtc.setLocalDescription(offer);
-          await this._waitIceComplete(rtc, 5000);
+          await this._waitIceComplete(rtc, 2500);
           if (this._fbSessionGen !== myGen || settled) return;
 
           this.onStatus(`Запрос отправлен в ${code}. Ждём ответ хоста...`, 'info');

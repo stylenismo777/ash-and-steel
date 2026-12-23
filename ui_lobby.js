@@ -2418,6 +2418,34 @@ async function copyText(text, btn) {
   }
 }
 
+// Переключатель режима связи (Прямой P2P для Radmin / Через сервер Render)
+(() => {
+  const btnP2p = document.getElementById('btn-net-mode-p2p');
+  const btnRelay = document.getElementById('btn-net-mode-relay');
+  if (!btnP2p || !btnRelay || typeof net === 'undefined') return;
+  const syncModeButtons = () => {
+    const mode = net.getRoomMode ? net.getRoomMode() : 'p2p';
+    const isP2p = mode === 'p2p';
+    btnP2p.style.borderColor = isP2p ? '#e2984b' : '';
+    btnP2p.style.color = isP2p ? '#ffd9a6' : '';
+    btnP2p.style.background = isP2p ? 'rgba(226, 152, 75, 0.16)' : '';
+    btnRelay.style.borderColor = !isP2p ? '#e2984b' : '';
+    btnRelay.style.color = !isP2p ? '#ffd9a6' : '';
+    btnRelay.style.background = !isP2p ? 'rgba(226, 152, 75, 0.16)' : '';
+  };
+  btnP2p.addEventListener('click', () => {
+    if (net.setRoomMode) net.setRoomMode('p2p');
+    syncModeButtons();
+    setNetStatus('Выбран режим: Прямой P2P (Radmin VPN / локалка, минимальный пинг). Все игроки должны выбрать этот же режим.', 'info');
+  });
+  btnRelay.addEventListener('click', () => {
+    if (net.setRoomMode) net.setRoomMode('relay');
+    syncModeButtons();
+    setNetStatus('Выбран режим: Через сервер Render (работает без Radmin VPN). Все игроки должны выбрать этот же режим.', 'info');
+  });
+  syncModeButtons();
+})();
+
 ui.btnCreateRoom.addEventListener('click', async () => {
   ui.btnCreateRoom.disabled = true;
   try {

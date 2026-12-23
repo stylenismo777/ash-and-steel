@@ -683,8 +683,13 @@
             <button class="tab-btn" id="tab-manual" data-tab="manual">Ручной P2P (1 на 1 без серверов)</button>
           </div>
 
-          <!-- Вкладка 1: Быстрый код комнаты (PeerJS + TURN) -->
+          <!-- Вкладка 1: Быстрый код комнаты (Прямой P2P для Radmin / Сервер Render) -->
           <div id="panel-quick" class="tab-panel">
+            <div class="net-mode-switch" style="display:flex; gap:8px; margin-bottom:12px; align-items:center; flex-wrap:wrap;">
+              <span style="font-size:11px; letter-spacing:0.08em; color:#b7aa98; text-transform:uppercase;">Режим связи:</span>
+              <button type="button" id="btn-net-mode-p2p" class="icon-btn" style="flex:1; min-width:170px;">Прямой P2P (Radmin / локалка)</button>
+              <button type="button" id="btn-net-mode-relay" class="icon-btn" style="flex:1; min-width:150px;">Через сервер (без Radmin)</button>
+            </div>
             <div class="two-col">
               <div class="sub-card">
                 <div class="sub-title">СОЗДАТЬ КОМНАТУ (ХОСТ)</div>
