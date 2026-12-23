@@ -281,6 +281,7 @@ const ui = {
 
   // Выбор героя
   heroSelectModal: document.getElementById('hero-select-modal'),
+  heroSelectSubtitle: document.getElementById('hero-select-subtitle'),
   btnHeroBackX: document.getElementById('btn-hero-back-x'),
   btnHeroBack: document.getElementById('btn-hero-back'),
   btnHeroTraining: document.getElementById('btn-hero-training'),
@@ -378,17 +379,34 @@ const ui = {
 
   // Сетевое лобби
   netModal: document.getElementById('net-modal'),
+  netModalTitle: document.getElementById('net-modal-title'),
   btnNetClose: document.getElementById('btn-net-close'),
-  modePvp: document.getElementById('mode-pvp'),
-  modeCoop: document.getElementById('mode-coop'),
-  modeSolo: document.getElementById('mode-solo'),
-  modeLockHint: document.getElementById('mode-lock-hint'),
   netStatusBar: document.getElementById('net-status-bar'),
   netConnectedBox: document.getElementById('net-connected-box'),
   connectedSummary: document.getElementById('connected-summary'),
   connectedPing: document.getElementById('connected-ping'),
+  lobbyRoomCodeWrap: document.getElementById('lobby-room-code-wrap'),
+  lobbyRoomCode: document.getElementById('lobby-room-code'),
+  btnLobbyCopyCode: document.getElementById('btn-lobby-copy-code'),
   lobbyPlayersList: document.getElementById('lobby-players-list'),
-  btnStartMatch: document.getElementById('btn-start-match'),
+  lobbyModeSelectBox: document.getElementById('lobby-mode-select-box'),
+  lobbyHostModeCards: document.getElementById('lobby-host-mode-cards'),
+  btnLobbyModeCoop: document.getElementById('btn-lobby-mode-coop'),
+  btnLobbyModePvp: document.getElementById('btn-lobby-mode-pvp'),
+  lobbyGuestModeWait: document.getElementById('lobby-guest-mode-wait'),
+  lobbyPrepBox: document.getElementById('lobby-prep-box'),
+  lobbyActiveModeLabel: document.getElementById('lobby-active-mode-label'),
+  btnLobbySwitchMode: document.getElementById('btn-lobby-switch-mode'),
+  lobbyPveSettings: document.getElementById('lobby-pve-settings'),
+  lobbyDiffList: document.getElementById('lobby-diff-list'),
+  lobbyDiffReadonly: document.getElementById('lobby-diff-readonly'),
+  lobbyMapReadonly: document.getElementById('lobby-map-readonly'),
+  lobbyMyHeroCard: document.getElementById('lobby-my-hero-card'),
+  lobbyCountdownBanner: document.getElementById('lobby-countdown-banner'),
+  lobbyInMatchBox: document.getElementById('lobby-in-match-box'),
+  lobbyInMatchText: document.getElementById('lobby-in-match-text'),
+  btnLobbyReturnFromMatch: document.getElementById('btn-lobby-return-from-match'),
+  btnLobbyReady: document.getElementById('btn-lobby-ready'),
   btnDisconnect: document.getElementById('btn-disconnect'),
   netConnectPanels: document.getElementById('net-connect-panels'),
 
@@ -1060,6 +1078,23 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
 // ============================================================================
 let gameMode = 'solo'; // 'solo' | 'pvp' | 'coop'
 let selectedLobbyMode = 'pvp';
+
+// Состояние онлайн-лобби (авторитетное на хосте p1, синхронизируется гостям через lobby_state)
+const LOBBY_COUNTDOWN_SEC = 3.0;
+const onlineLobby = {
+  active: false, // true, когда комната активна и игроки находятся в лобби (не в бою)
+  phase: 'mode_select', // 'mode_select' | 'hero_select' | 'countdown' | 'in_match'
+  mode: null, // null | 'coop' | 'pvp'
+  difficulty: selectedDifficulty || 'normal',
+  pvpMap: selectedMapPref || 'auto',
+  countdown: 0,
+  roomCode: '',
+  pickSeq: 0,
+  players: {}, // { p1: { id, heroId, heroChosen, picking, ready }, p2?, p3? }
+  _lastCountdownCeil: 0
+};
+let lastAutoOpenedPickSeq = 0;
+let heroSelectOnlineMode = false;
 let players = [];
 let enemies = [];
 let projectiles = [];

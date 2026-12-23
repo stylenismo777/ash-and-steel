@@ -192,7 +192,7 @@
           <button id="btn-menu-play" class="primary-btn menu-btn-lg">ИГРАТЬ</button>
           <button id="btn-menu-restart" class="secondary-btn menu-btn-lg hidden">НАЧАТЬ ЗАНОВО</button>
           <button id="btn-menu-training" class="secondary-btn menu-btn-lg">ТРЕНИРОВКА</button>
-          <button id="btn-menu-coop" class="secondary-btn menu-btn-lg">КООПЕРАТИВ</button>
+          <button id="btn-menu-coop" class="secondary-btn menu-btn-lg">ОНЛАЙН</button>
           <button id="btn-menu-progress" class="secondary-btn menu-btn-lg">ПРОГРЕСС</button>
           <button id="btn-menu-settings" class="secondary-btn menu-btn-lg">НАСТРОЙКИ</button>
         </div>
@@ -204,7 +204,7 @@
       <div class="hero-card">
         <div class="net-header">
           <div>
-            <div class="overlay-subtitle">7 КЛАССОВ • ОСМОТРИТЕ ГЕРОЯ ПЕРЕД БОЕМ</div>
+            <div id="hero-select-subtitle" class="overlay-subtitle">7 КЛАССОВ • ОСМОТРИТЕ ГЕРОЯ ПЕРЕД БОЕМ</div>
             <h2>ВЫБОР ГЕРОЯ</h2>
           </div>
           <button id="btn-hero-back-x" class="icon-btn" title="Назад в меню (Esc)">✕</button>
@@ -581,34 +581,9 @@
         <div class="net-header">
           <div>
             <div class="overlay-subtitle">WEBRTC P2P + TURN • ДО 3 ИГРОКОВ БЕЗ VPN</div>
-            <h2>СЕТЕВАЯ АРЕНА</h2>
+            <h2 id="net-modal-title">ОНЛАЙН-АРЕНА</h2>
           </div>
           <button id="btn-net-close" class="icon-btn" title="Закрыть (N / Esc)">✕</button>
-        </div>
-
-        <!-- Выбор режима боя -->
-        <div class="net-section">
-          <div class="section-title">РЕЖИМ ИГРЫ <span id="mode-lock-hint" class="muted"></span></div>
-          <div class="mode-grid">
-            <button class="mode-btn active" data-mode="pvp" id="mode-pvp">
-              <strong>PvP Арена</strong>
-              <span>1 на 1 или 1×1×1</span>
-            </button>
-            <button class="mode-btn" data-mode="coop" id="mode-coop">
-              <strong>Кооператив</strong>
-              <span>2–3 игрока против волн ИИ</span>
-            </button>
-            <button class="mode-btn" data-mode="solo" id="mode-solo">
-              <strong>Одиночная</strong>
-              <span>Оффлайн против ИИ</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Выбор арены (только для режима PvP) -->
-        <div id="pvp-map-bar" class="map-select-bar">
-          <div class="section-title">АРЕНА ДЛЯ PVP</div>
-          <div id="map-select-list" class="map-select-list"></div>
         </div>
 
         <!-- Статус подключения -->
@@ -616,20 +591,92 @@
           Оффлайн. Создайте комнату (до 3 игроков) или подключитесь по коду друга.
         </div>
 
-        <!-- Панель активного подключения / лобби -->
+        <!-- Фаза ЛОББИ (после создания комнаты хостом или подключения гостя) -->
         <div id="net-connected-box" class="connected-box hidden">
-          <div class="connected-info">
-            <span id="connected-summary">Подключено</span>
+          <!-- Шапка лобби: роль, код комнаты и пинг -->
+          <div class="lobby-topbar">
+            <div class="lobby-topbar-left">
+              <span id="connected-summary" class="lobby-role-summary">Подключено</span>
+              <div id="lobby-room-code-wrap" class="lobby-code-chip hidden">
+                <span>Код:</span>
+                <strong id="lobby-room-code">ASH-0000</strong>
+                <button id="btn-lobby-copy-code" class="lobby-mini-btn" title="Скопировать код комнаты">Копировать</button>
+              </div>
+            </div>
             <span id="connected-ping" class="ping-pill">PING: —</span>
           </div>
-          <div id="lobby-players-list" class="lobby-players-list"></div>
+
+          <!-- Слоты игроков в лобби (P1 Хост, P2 Гость 1, P3 Гость 2) -->
+          <div id="lobby-players-list" class="lobby-slots-grid"></div>
+
+          <!-- Выбор режима хостом (фаза mode_select) -->
+          <div id="lobby-mode-select-box" class="lobby-mode-select-box hidden">
+            <div class="section-title">ВЫБОР РЕЖИМА МАТЧА</div>
+            <div id="lobby-host-mode-cards" class="lobby-mode-cards">
+              <button type="button" id="btn-lobby-mode-coop" class="lobby-mode-card" data-lobby-mode="coop">
+                <div class="lobby-mode-card-tag">PvE • КООПЕРАТИВ</div>
+                <strong>КООПЕРАТИВ</strong>
+                <span>2–3 игрока плечом к плечу против волн Цитадели Пепла, мини-боссов и Колосса</span>
+              </button>
+              <button type="button" id="btn-lobby-mode-pvp" class="lobby-mode-card" data-lobby-mode="pvp">
+                <div class="lobby-mode-card-tag">PvP • АРЕНА</div>
+                <strong>PvP АРЕНА</strong>
+                <span>Дуэль 1 на 1 или схватка 1×1×1 на выбранной арене до последнего выжившего</span>
+              </button>
+            </div>
+            <div id="lobby-guest-mode-wait" class="lobby-guest-wait hidden">
+              ⏳ Ожидание выбора режима хостом...
+            </div>
+          </div>
+
+          <!-- Панель выбранного режима, настроек матча и своего героя (фазы hero_select / countdown) -->
+          <div id="lobby-prep-box" class="lobby-prep-box hidden">
+            <!-- Режим и кнопка смены режима для хоста -->
+            <div class="lobby-match-bar">
+              <div class="lobby-match-mode-info">
+                <span class="lobby-match-label">РЕЖИМ:</span>
+                <strong id="lobby-active-mode-label">PvE КООПЕРАТИВ</strong>
+              </div>
+              <button type="button" id="btn-lobby-switch-mode" class="lobby-mini-btn hidden">Сменить режим</button>
+            </div>
+
+            <!-- Настройки PvE: сложность (хост выбирает, гости видят read-only) -->
+            <div id="lobby-pve-settings" class="lobby-settings-block hidden">
+              <div class="section-title">СЛОЖНОСТЬ PvE</div>
+              <div id="lobby-diff-list" class="lobby-diff-list"></div>
+              <div id="lobby-diff-readonly" class="lobby-readonly-pill hidden"></div>
+            </div>
+
+            <!-- Настройки PvP: арена (хост выбирает, гости видят read-only) -->
+            <div id="pvp-map-bar" class="lobby-settings-block hidden">
+              <div class="section-title">АРЕНА ДЛЯ PvP</div>
+              <div id="map-select-list" class="map-select-list"></div>
+              <div id="lobby-map-readonly" class="lobby-readonly-pill hidden"></div>
+            </div>
+
+            <!-- Карточка своего выбранного героя -->
+            <div id="lobby-my-hero-card" class="lobby-my-hero-card"></div>
+
+            <!-- Баннер обратного отсчёта старта -->
+            <div id="lobby-countdown-banner" class="lobby-countdown-banner hidden">
+              ВСЕ ГОТОВЫ! ЗАПУСК ЧЕРЕЗ 3...
+            </div>
+          </div>
+
+          <!-- Статус активного боя (если открыли окно сети во время матча) -->
+          <div id="lobby-in-match-box" class="lobby-in-match-box hidden">
+            <div id="lobby-in-match-text" class="lobby-in-match-text">Идёт бой.</div>
+            <button type="button" id="btn-lobby-return-from-match" class="secondary-btn hidden">ВЕРНУТЬ ОТРЯД В ЛОББИ</button>
+          </div>
+
+          <!-- Нижние действия лобби -->
           <div class="connected-actions">
-            <button id="btn-start-match" class="primary-btn">НАЧАТЬ / ПЕРЕЗАПУСТИТЬ БОЙ</button>
-            <button id="btn-disconnect" class="danger-btn">ОТКЛЮЧИТЬСЯ</button>
+            <button type="button" id="btn-lobby-ready" class="primary-btn lobby-ready-btn">ГОТОВ</button>
+            <button type="button" id="btn-disconnect" class="danger-btn">ОТКЛЮЧИТЬСЯ</button>
           </div>
         </div>
 
-        <!-- Панель подключения -->
+        <!-- Фаза ПОДКЛЮЧЕНИЯ (чистая: только Создать комнату / Войти по коду + Ручной P2P) -->
         <div id="net-connect-panels">
           <div class="tab-bar">
             <button class="tab-btn active" id="tab-quick" data-tab="quick">По коду комнаты (до 3 игроков)</button>
@@ -641,7 +688,7 @@
             <div class="two-col">
               <div class="sub-card">
                 <div class="sub-title">СОЗДАТЬ КОМНАТУ (ХОСТ)</div>
-                <p class="sub-desc">Сгенерируйте код и отправьте 1 или 2 друзьям. Второй друг может зайти даже во время боя.</p>
+                <p class="sub-desc">Сгенерируйте код и отправьте 1 или 2 друзьям. После создания сразу откроется лобби комнаты.</p>
                 <button id="btn-create-room" class="primary-btn">СОЗДАТЬ КОМНАТУ</button>
                 <div id="room-code-box" class="code-box hidden">
                   <span id="room-code-value">ASH-0000</span>
@@ -674,7 +721,7 @@
                 <div class="sub-title">ГОСТЬ: ОТВЕТ</div>
                 <textarea id="manual-offer-in" class="net-textarea" placeholder="1. Вставьте код приглашения от хоста..."></textarea>
                 <button id="btn-manual-accept" class="primary-btn small-btn">2. Сгенерировать код ответа</button>
-                <textarea id="manual-answer-out" class="net-textarea" readonly placeholder="Отправьте этот ответ хосту — игра запустится автоматически..."></textarea>
+                <textarea id="manual-answer-out" class="net-textarea" readonly placeholder="Отправьте этот ответ хосту — откроется лобби комнаты..."></textarea>
                 <button id="btn-copy-answer" class="icon-btn full-btn">Копировать ответ</button>
               </div>
             </div>

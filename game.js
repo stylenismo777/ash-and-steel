@@ -601,6 +601,10 @@ function formatStatNumber(num) {
 
 function showEndOverlay(payload) {
   ui.overlay.classList.remove('hidden');
+  if (ui.overlayChangeHeroBtn) {
+    ui.overlayChangeHeroBtn.textContent =
+      typeof isInOnlineRoom === 'function' && isInOnlineRoom() ? 'ВЕРНУТЬСЯ В ЛОББИ' : 'ВЫБРАТЬ ДРУГОГО ГЕРОЯ';
+  }
   const myId = getMyPlayerId();
   const overlayCard = ui.overlay ? ui.overlay.querySelector('.overlay-card') : null;
   const diffCfg = window.EnemyCatalog.getDifficulty(payload.difficulty || selectedDifficulty);
@@ -761,8 +765,10 @@ function tick(now) {
   mouse.y = (mouse.screenY ?? CANVAS_H * 0.5) + cam.y;
   refreshLocalMovementInput();
 
-  // В одиночной игре ставим симуляцию на паузу, пока матч не начат или открыто любое модальное окно
+  // Ставим боевую симуляцию на паузу, пока игроки находятся в онлайн-лобби или в меню одиночной игры
+  const pausedInLobby = typeof isOnlineLobbyPaused === 'function' && isOnlineLobbyPaused();
   const pausedInSolo = !net.isOnline() && (!hasStartedGame || isAnyModalOpen());
+  const simPaused = pausedInLobby || pausedInSolo;
 
   // Анимация и вращение стоячей модельки в окне выбора героя
   if (isHeroSelectOpen() && previewCtx) {
@@ -780,18 +786,21 @@ function tick(now) {
     );
   }
 
-  if (shakeTime > 0 && !pausedInSolo) {
+  if (shakeTime > 0 && !simPaused) {
     shakeTime = Math.max(0, shakeTime - rawDt);
     if (shakeTime === 0) shakeIntensity = 0;
   }
 
-  if (hitCinematicTimer > 0 && !pausedInSolo) {
+  if (hitCinematicTimer > 0 && !simPaused) {
     hitCinematicTimer = Math.max(0, hitCinematicTimer - rawDt);
   }
   const simDt =
     hitCinematicTimer > 0 && window.GameSettings.get().enableHitCinematics !== false ? rawDt * 0.36 : rawDt;
 
-  if (pausedInSolo) {
+  if (pausedInLobby) {
+    if (typeof updateOnlineLobbyCountdown === 'function') updateOnlineLobbyCountdown(rawDt);
+    updateEffects(rawDt);
+  } else if (pausedInSolo) {
     // Живые жаровни на фоне главного меню
     updateEffects(rawDt);
   } else if (net.isGuest()) {

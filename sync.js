@@ -1116,7 +1116,28 @@ function handleNetworkEvent(ev) {
       ui.combatLog.innerHTML = '';
       ui.overlay.classList.add('hidden');
       ui.overlayTitle.classList.remove('victory');
+      onlineLobby.active = false;
+      onlineLobby.phase = 'in_match';
+      onlineLobby.countdown = 0;
+      hasStartedGame = true;
+      closeHeroDetails();
+      closeHeroSelect();
+      closeMainMenu();
       closeNetModal(true);
+      syncLobbyUi();
+      break;
+    case 'return_lobby':
+      if (endOverlayTimer) {
+        clearTimeout(endOverlayTimer);
+        endOverlayTimer = null;
+      }
+      ui.overlay.classList.add('hidden');
+      closeHeroDetails();
+      closeHeroSelect();
+      closeMainMenu();
+      onlineLobby.active = true;
+      onlineLobby.countdown = 0;
+      openNetModal(false);
       syncLobbyUi();
       break;
     case 'dev_taint':
@@ -1185,71 +1206,123 @@ net.onPing = (rtt) => {
 
 net.onConnected = (role) => {
   pvpScore = { p1: 0, p2: 0, p3: 0 };
-  hasStartedGame = true;
   closeMainMenu();
-  syncLobbyUi();
   if (role === 'host') {
-    const startMode = selectedLobbyMode === 'solo' ? 'pvp' : selectedLobbyMode;
-    selectedLobbyMode = startMode;
-    closeNetModal(true);
-    resetGame(startMode);
-    emitLog(`Друг подключился! Режим: ${startMode === 'pvp' ? 'PvP Арена' : 'Кооператив'}.`, 'gold');
+    if (!onlineLobby.active && onlineLobby.phase !== 'in_match') {
+      initHostLobbyOnRoomCreated(net.roomCode || '');
+    }
+    if (onlineLobby.phase !== 'in_match') {
+      openNetModal(false);
+    }
+    syncLobbyUi();
   } else {
-    closeNetModal(true);
-    net.send({ t: 'hero', hid: playerHeroChoices.p1 });
-    addLogLocal('Подключено к хосту! Ожидаем старт боя...', 'gold');
+    onlineLobby.active = true;
+    onlineLobby.roomCode = net.roomCode || '';
+    lastAutoOpenedPickSeq = 0;
+    net.send({ t: 'lobby_hello' });
+    openNetModal(false);
+    syncLobbyUi();
   }
 };
 
 net.onGuestJoined = (guestId) => {
-  syncLobbyUi();
-  if (!net.isHost()) return;
-  // Если второй друг зашёл (p3), добавляем его на арену или перезапускаем раунд
-  if (players.some((p) => p.id === guestId)) return;
-
-  remoteInputs[guestId] = makeEmptyInput(PI);
-  const spawnPos =
-    gameMode === 'coop'
-      ? { x: TILE * 4.6, y: CANVAS_H * 0.72, a: 0 }
-      : { x: CANVAS_W * 0.5, y: TILE * 3.0, a: PI * 0.5 };
-  const newPlayer = createPlayer(guestId, spawnPos.x, spawnPos.y, spawnPos.a);
-  players.push(newPlayer);
-
-  // В кооперативе усиливаем живых врагов при входе третьего союзника
-  if (gameMode === 'coop') {
-    for (const e of enemies) {
-      if (e.state !== 'dead') {
-        e.maxHp = Math.round(e.maxHp * 1.3);
-        e.hp = Math.round(e.hp * 1.3);
-      }
-    }
+  if (!isLobbyHost()) {
+    syncLobbyUi();
+    return;
   }
 
-  emitLog(`${newPlayer.name} вступил на арену! Игроков: ${players.length}/3`, 'gold');
-  sendSnapshot();
+  // Если матч уже идёт — добавляем нового игрока прямо в активный бой (поддержка 3-го игрока на лету)
+  if (onlineLobby.phase === 'in_match' && hasStartedGame && !gameOver) {
+    onlineLobby.players[guestId] = {
+      id: guestId,
+      heroId: playerHeroChoices[guestId] || 'knight',
+      heroChosen: true,
+      picking: false,
+      ready: true
+    };
+    if (!players.some((p) => p.id === guestId)) {
+      remoteInputs[guestId] = makeEmptyInput(PI);
+      const spawnPos =
+        gameMode === 'coop'
+          ? { x: TILE * 4.6, y: WORLD_H * 0.72, a: 0 }
+          : { x: WORLD_W * 0.5, y: TILE * 3.0, a: PI * 0.5 };
+      const newPlayer = createPlayer(guestId, spawnPos.x, spawnPos.y, spawnPos.a);
+      players.push(newPlayer);
+
+      if (gameMode === 'coop') {
+        for (const e of enemies) {
+          if (e.state !== 'dead') {
+            e.maxHp = Math.round(e.maxHp * 1.3);
+            e.hp = Math.round(e.hp * 1.3);
+          }
+        }
+      }
+      emitLog(`${newPlayer.name} вступил на арену! Игроков: ${players.length}/3`, 'gold');
+    }
+    net.sendTo(guestId, {
+      t: 'ev',
+      ev: { k: 'reset', mode: gameMode, mapId: currentMapId, diff: selectedDifficulty, pvpScore, tainted: devTaintedRun }
+    });
+    broadcastLobbyState();
+    sendSnapshot();
+    syncLobbyUi();
+    return;
+  }
+
+  // Иначе мы в фазе лобби
+  if (!onlineLobby.players.p1) {
+    initHostLobbyOnRoomCreated(net.roomCode || '');
+  }
+  onlineLobby.players[guestId] = {
+    id: guestId,
+    heroId: null,
+    heroChosen: false,
+    picking: onlineLobby.phase === 'hero_select' || onlineLobby.phase === 'countdown',
+    ready: false
+  };
+  if (onlineLobby.phase === 'countdown') {
+    onlineLobby.phase = 'hero_select';
+    onlineLobby.countdown = 0;
+    onlineLobby._lastCountdownCeil = 0;
+  }
+  broadcastLobbyState();
+  syncLobbyUi();
 };
 
 net.onGuestLeft = (guestId) => {
-  syncLobbyUi();
-  if (!net.isHost()) return;
-  const idx = players.findIndex((p) => p.id === guestId);
-  if (idx !== -1) {
-    const leftName = players[idx].name;
-    players.splice(idx, 1);
-    emitLog(`${leftName} покинул арену.`, 'blood');
-    if (typeof altarState !== 'undefined' && altarState.open) {
-      delete altarState.offersByPlayer[guestId];
-      delete altarState.chosenByPlayer[guestId];
-      if (typeof checkAltarCompletionOnHost === 'function') checkAltarCompletionOnHost();
+  if (isLobbyHost()) {
+    delete onlineLobby.players[guestId];
+    if (onlineLobby.phase === 'in_match') {
+      const idx = players.findIndex((p) => p.id === guestId);
+      if (idx !== -1) {
+        const leftName = players[idx].name;
+        players.splice(idx, 1);
+        emitLog(`${leftName} покинул арену.`, 'blood');
+        if (typeof altarState !== 'undefined' && altarState.open) {
+          delete altarState.offersByPlayer[guestId];
+          delete altarState.chosenByPlayer[guestId];
+          if (typeof checkAltarCompletionOnHost === 'function') checkAltarCompletionOnHost();
+        }
+        sendSnapshot();
+      }
+    } else {
+      checkLobbyCountdownOnHost();
     }
-    sendSnapshot();
+    broadcastLobbyState();
   }
+  syncLobbyUi();
 };
 
 net.onDisconnected = (reason) => {
+  const wasInMatch = hasStartedGame && onlineLobby.phase === 'in_match';
+  resetOnlineLobbyState();
+  closeHeroDetails();
+  closeHeroSelect();
   syncLobbyUi();
-  addLogLocal(reason || 'Сетевая сессия завершена. Возврат в одиночный режим.', 'blood');
-  resetGame('solo');
+  addLogLocal(reason || 'Сетевая сессия завершена.', 'blood');
+  if (wasInMatch) {
+    resetGame('solo');
+  }
 };
 
 net.onMessage = (msg, fromPlayerId) => {
@@ -1277,6 +1350,22 @@ net.onMessage = (msg, fromPlayerId) => {
     const pid = fromPlayerId || 'p2';
     if (msg.hid && window.HeroCatalog.HERO_CLASSES[msg.hid]) {
       playerHeroChoices[pid] = msg.hid;
+    }
+  } else if (msg.t === 'lobby_state' && net.isGuest()) {
+    applyLobbyStateFromHost(msg.state);
+  } else if (msg.t === 'lobby_hello' && isLobbyHost()) {
+    broadcastLobbyState(fromPlayerId || 'p2');
+  } else if (msg.t === 'lobby_hero_pick' && isLobbyHost()) {
+    handleLobbyHeroPickOnHost(fromPlayerId || 'p2', msg.hid);
+  } else if (msg.t === 'lobby_unpick' && isLobbyHost()) {
+    handleLobbyUnpickOnHost(fromPlayerId || 'p2');
+  } else if (msg.t === 'lobby_pick_cancel' && isLobbyHost()) {
+    handleLobbyPickCancelOnHost(fromPlayerId || 'p2');
+  } else if (msg.t === 'lobby_ready' && isLobbyHost()) {
+    handleLobbyReadyOnHost(fromPlayerId || 'p2', !!msg.ready);
+  } else if (msg.t === 'lobby_return' && isLobbyHost()) {
+    if (gameOver) {
+      returnOnlineMatchToLobby();
     }
   } else if (msg.t === 'snap' && net.isGuest()) {
     applySnapshot(msg);
