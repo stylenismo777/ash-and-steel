@@ -24,8 +24,39 @@ function tryEnemyPotion(e) {
   return true;
 }
 
+function getMobAttackSlotInterval() {
+  const diff = getDifficultyCfg();
+  if (diff.id === 'easy') return 0.90;
+  if (diff.id === 'hard') return 0.55;
+  return 0.72;
+}
+
+function canMobStartAttackOn(e, target) {
+  if (!e || !target || e.isBoss) return true;
+  const cfg = window.EnemyCatalog.getArchetype(e.archetype);
+  if (cfg && cfg.isBoss) return true;
+  const lastT = target._lastMobAttackTime || -99;
+  return gameTime - lastT >= getMobAttackSlotInterval();
+}
+
+function claimMobAttackSlot(e, target) {
+  if (!e || !target || e.isBoss) return;
+  const cfg = window.EnemyCatalog.getArchetype(e.archetype);
+  if (cfg && cfg.isBoss) return;
+  target._lastMobAttackTime = gameTime;
+}
+
 function startEnemyAttack(e, type, angleToTarget) {
   const cfg = window.EnemyCatalog.getArchetype(e.archetype);
+  if (!e.isBoss && !(cfg && cfg.isBoss) && e._slotTarget && !canMobStartAttackOn(e, e._slotTarget)) {
+    e.decisionCooldown = Math.max(e.decisionCooldown || 0, 0.18 + Math.random() * 0.14);
+    e.aiLabel = 'ВЫЖИДАЕТ';
+    e.aiLabelTone = '';
+    return false;
+  }
+  if (!e.isBoss && !(cfg && cfg.isBoss) && e._slotTarget) {
+    claimMobAttackSlot(e, e._slotTarget);
+  }
   const isRegularMob = !cfg.isBoss && !cfg.isSummon && !cfg.isGolem;
   const dmgScale = getDifficultyCfg().damageMult * (isRegularMob ? 0.8 : 1.0);
   const rageMult = (e.enraged ? 1.16 : 1.0) * dmgScale;
@@ -605,6 +636,7 @@ function updateEnemy(e, dt) {
   }
 
   const target = pickEnemyTarget(e);
+  e._slotTarget = target || null;
   if (!target) {
     e.vx *= Math.pow(0.05, dt);
     e.vy *= Math.pow(0.05, dt);
@@ -1318,7 +1350,8 @@ function updateEnemy(e, dt) {
         d < attackRange + 75 &&
         e.stamina >= cfg.staminaCostLight &&
         e.exhaustedTimer <= 0 &&
-        e.punishCooldown <= 0
+        e.punishCooldown <= 0 &&
+        canMobStartAttackOn(e, target)
       ) {
         e.lastPlayerWhiffId = target.currentAttackId || 0;
         e.punishCooldown = e.isBoss ? 1.5 : 1.05;
@@ -1394,7 +1427,7 @@ function updateEnemy(e, dt) {
           }
 
           // Активные умения врагов ближнего боя на Сложной сложности (с общим анти-спамом 2.6с для толпы!)
-          if (getDifficultyCfg().enemyActives && !e.isBoss && e.skillCooldown <= 0 && e.decisionCooldown <= 0 && enemyGlobalSkillCd <= 0 && meleeClear) {
+          if (getDifficultyCfg().enemyActives && !e.isBoss && e.skillCooldown <= 0 && e.decisionCooldown <= 0 && enemyGlobalSkillCd <= 0 && meleeClear && canMobStartAttackOn(e, target)) {
             if (e.archetype === 'guard' && d >= 68 && d <= 165 && e.stamina >= 24) {
               e.skillCooldown = 8.0;
               enemyGlobalSkillCd = 2.6;

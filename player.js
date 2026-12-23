@@ -1292,7 +1292,7 @@ function updatePlayer(p, inp, dt) {
       p.whiffed = false;
     }
   } else if (p.state === 'dodge') {
-    const spd = (hero.id === 'assassin' ? 470 : 430) * (1 - (p.stateTimer / p.stateDuration) * 0.48);
+    const spd = (hero.id === 'assassin' ? 600 : 555) * (1 - (p.stateTimer / p.stateDuration) * 0.48);
     p.vx = Math.cos(p.dodgeAngle) * spd;
     p.vy = Math.sin(p.dodgeAngle) * spd;
     if (Math.random() < 0.55) {
