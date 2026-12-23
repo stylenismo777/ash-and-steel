@@ -25,6 +25,30 @@
 
   const ROOM_PREFIX = 'ashsteel-v2-';
   const MAX_GUESTS = 2; // Хост (p1) + до 2 гостей (p2, p3) = 3 игрока
+  const FIREBASE_DB_URL = 'https://ash-and-steel-b47dc-default-rtdb.europe-west1.firebasedatabase.app';
+
+  async function fbGet(path) {
+    const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Firebase HTTP ${res.status}`);
+    return res.json();
+  }
+
+  async function fbPut(path, data) {
+    const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error(`Firebase HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function fbDelete(path, keepalive = false) {
+    return fetch(`${FIREBASE_DB_URL}/${path}.json`, {
+      method: 'DELETE',
+      keepalive: !!keepalive
+    }).catch(() => {});
+  }
 
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -74,22 +98,40 @@
   class NetManager {
     constructor() {
       this.role = 'offline'; // 'offline' | 'host' | 'guest'
-      this.transport = null; // 'peerjs' | 'manual'
+      this.transport = null; // 'firebase' | 'peerjs' | 'manual'
       this.connected = false;
       this.roomCode = '';
       this.myPlayerId = 'p1';
       this.pingMs = null;
 
-      // PeerJS state
+      // PeerJS / Firebase host guests state
       this.peer = null;
       this.peerConn = null; // соединение гостя к хосту
-      this.hostGuests = new Map(); // playerId ('p2' | 'p3') -> { conn, pingMs }
+      this.hostGuests = new Map(); // playerId ('p2' | 'p3') -> { conn?, rtc?, ch?, pingMs }
 
-      // Manual WebRTC state (1 на 1)
+      // Firebase signaling state (WebRTC P2P до 3 игроков без 0.peerjs.com)
+      this._fbPollTimer = null;
+      this._fbPolling = false;
+      this._fbHandledJoins = new Set();
+      this._fbReservedSlots = new Set();
+      this._fbPendingRtcs = new Set();
+      this._fbHostRoomCode = '';
+      this._fbSessionGen = 0;
+
+      // Manual / Guest WebRTC state
       this.rtc = null;
       this.channel = null;
 
       this.pingTimer = null;
+
+      // Чистка комнаты хоста при закрытии вкладки
+      if (typeof window !== 'undefined') {
+        window.addEventListener('beforeunload', () => {
+          if (this.role === 'host' && this.transport === 'firebase' && this._fbHostRoomCode) {
+            fbDelete(`rooms/${this._fbHostRoomCode}`, true);
+          }
+        });
+      }
 
       // Callbacks
       this.onStatus = () => {};
@@ -145,7 +187,14 @@
     send(payload) {
       try {
         if (this.role === 'host') {
-          if (this.transport === 'peerjs') {
+          if (this.transport === 'firebase') {
+            const raw = JSON.stringify(payload);
+            for (const entry of this.hostGuests.values()) {
+              if (entry.ch && entry.ch.readyState === 'open') {
+                entry.ch.send(raw);
+              }
+            }
+          } else if (this.transport === 'peerjs') {
             for (const entry of this.hostGuests.values()) {
               if (entry.conn && entry.conn.open) {
                 entry.conn.send(payload);
@@ -155,7 +204,9 @@
             this.channel.send(JSON.stringify(payload));
           }
         } else if (this.role === 'guest' && this.connected) {
-          if (this.transport === 'peerjs' && this.peerConn && this.peerConn.open) {
+          if (this.transport === 'firebase' && this.channel && this.channel.readyState === 'open') {
+            this.channel.send(JSON.stringify(payload));
+          } else if (this.transport === 'peerjs' && this.peerConn && this.peerConn.open) {
             this.peerConn.send(payload);
           } else if (this.transport === 'manual' && this.channel && this.channel.readyState === 'open') {
             this.channel.send(JSON.stringify(payload));
@@ -167,7 +218,12 @@
     sendTo(playerId, payload) {
       if (this.role !== 'host') return;
       try {
-        if (this.transport === 'peerjs') {
+        if (this.transport === 'firebase') {
+          const entry = this.hostGuests.get(playerId);
+          if (entry && entry.ch && entry.ch.readyState === 'open') {
+            entry.ch.send(JSON.stringify(payload));
+          }
+        } else if (this.transport === 'peerjs') {
           const entry = this.hostGuests.get(playerId);
           if (entry && entry.conn && entry.conn.open) {
             entry.conn.send(payload);
@@ -249,20 +305,44 @@
 
     disconnect(reason = 'Соединение разорвано') {
       const wasOnline = this.isOnline();
+      const prevHostRoom = this.role === 'host' && this.transport === 'firebase' ? this._fbHostRoomCode : '';
+      this._fbSessionGen++;
       this.connected = false;
       this.role = 'offline';
       this.transport = null;
       this.roomCode = '';
+      this._fbHostRoomCode = '';
       this.myPlayerId = 'p1';
       this.pingMs = null;
       this._stopPingLoop();
 
+      if (this._fbPollTimer) {
+        clearInterval(this._fbPollTimer);
+        this._fbPollTimer = null;
+      }
+      this._fbPolling = false;
+      this._fbHandledJoins.clear();
+      this._fbReservedSlots.clear();
+
+      for (const pRtc of this._fbPendingRtcs) {
+        try {
+          pRtc.close();
+        } catch (_e) {}
+      }
+      this._fbPendingRtcs.clear();
+
       for (const entry of this.hostGuests.values()) {
         try {
-          entry.conn.close();
+          if (entry.conn) entry.conn.close();
+          if (entry.ch) entry.ch.close();
+          if (entry.rtc) entry.rtc.close();
         } catch (_e) {}
       }
       this.hostGuests.clear();
+
+      if (prevHostRoom) {
+        fbDelete(`rooms/${prevHostRoom}`);
+      }
 
       if (this.peerConn) {
         try {
@@ -297,100 +377,157 @@
     }
 
     // ------------------------------------------------------------------------
-    // СПОСОБ 1: БЫСТРАЯ КОМНАТА ДО 3 ИГРОКОВ (PEERJS + TURN)
+    // СПОСОБ 1: БЫСТРАЯ КОМНАТА ДО 3 ИГРОКОВ (FIREBASE СИГНАЛИНГ + WEBRTC/TURN)
     // ------------------------------------------------------------------------
     _allocateGuestId() {
-      if (!this.hostGuests.has('p2')) return 'p2';
-      if (!this.hostGuests.has('p3')) return 'p3';
+      if (!this.hostGuests.has('p2') && !this._fbReservedSlots.has('p2')) return 'p2';
+      if (!this.hostGuests.has('p3') && !this._fbReservedSlots.has('p3')) return 'p3';
       return null;
     }
 
-    createRoom() {
-      return new Promise((resolve, reject) => {
-        if (!this.isPeerJsAvailable()) {
-          const msg = 'PeerJS не загрузился. Проверьте подключение к интернету или используйте «Ручной P2P».';
+    async createRoom() {
+      this.disconnect('');
+      const myGen = this._fbSessionGen;
+      this.transport = 'firebase';
+      this.role = 'host';
+      this.myPlayerId = 'p1';
+      const code = generateRoomCode();
+      this.roomCode = code;
+      this._fbHostRoomCode = code;
+
+      this.onStatus('Создаём комнату в сети...', 'info');
+      try {
+        await fbPut(`rooms/${code}`, {
+          hostAlive: true,
+          createdAt: Date.now()
+        });
+      } catch (_err) {
+        if (this._fbSessionGen === myGen) {
+          this.disconnect('');
+          const msg = 'Не удалось создать комнату (ошибка связи с Firebase). Попробуйте ещё раз.';
           this.onStatus(msg, 'err');
-          reject(new Error(msg));
+          throw new Error(msg);
+        }
+        return code;
+      }
+
+      if (this._fbSessionGen !== myGen) return code;
+
+      this.onStatus(`Комната ${code} открыта (1/3 игроков). Ждём друзей...`, 'info');
+      this._fbPollTimer = setInterval(() => {
+        this._pollFirebaseJoins(code, myGen);
+      }, 700);
+      return code;
+    }
+
+    async _pollFirebaseJoins(code, myGen) {
+      if (this._fbPolling || this._fbSessionGen !== myGen || this.role !== 'host') return;
+      this._fbPolling = true;
+      try {
+        const joins = await fbGet(`rooms/${code}/joins`);
+        if (!joins || typeof joins !== 'object' || this._fbSessionGen !== myGen) return;
+
+        for (const [guestKey, joinData] of Object.entries(joins)) {
+          if (this._fbHandledJoins.has(guestKey)) continue;
+          if (!joinData || !joinData.offer || !joinData.offer.sdp) continue;
+          this._fbHandledJoins.add(guestKey);
+          this._handleFirebaseGuestJoin(code, guestKey, joinData.offer, myGen);
+        }
+      } catch (_err) {
+        // Кратковременный сбой опроса — попробуем на следующем тике
+      } finally {
+        this._fbPolling = false;
+      }
+    }
+
+    async _handleFirebaseGuestJoin(code, guestKey, offerDesc, myGen) {
+      const slotId = this._allocateGuestId();
+      if (!slotId || this.hostGuests.size + this._fbReservedSlots.size >= MAX_GUESTS) {
+        await fbPut(`rooms/${code}/answers/${guestKey}`, { full: true }).catch(() => {});
+        fbDelete(`rooms/${code}/joins/${guestKey}`);
+        return;
+      }
+
+      this._fbReservedSlots.add(slotId);
+      const rtc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+      this._fbPendingRtcs.add(rtc);
+
+      let settled = false;
+      const cleanupSlotIfPending = () => {
+        if (settled) return;
+        settled = true;
+        this._fbReservedSlots.delete(slotId);
+        this._fbPendingRtcs.delete(rtc);
+        try {
+          rtc.close();
+        } catch (_e) {}
+      };
+
+      const pendingTimeout = setTimeout(cleanupSlotIfPending, 22000);
+
+      rtc.ondatachannel = (ev) => {
+        if (this._fbSessionGen !== myGen) {
+          cleanupSlotIfPending();
+          return;
+        }
+        clearTimeout(pendingTimeout);
+        settled = true;
+        this._fbPendingRtcs.delete(rtc);
+        this._bindFbHostChannel(rtc, ev.channel, slotId, myGen);
+      };
+
+      rtc.onconnectionstatechange = () => {
+        if (rtc.connectionState === 'failed' || rtc.connectionState === 'closed') {
+          if (!this.hostGuests.has(slotId)) {
+            clearTimeout(pendingTimeout);
+            cleanupSlotIfPending();
+          }
+        }
+      };
+
+      try {
+        await rtc.setRemoteDescription(new RTCSessionDescription(offerDesc));
+        const answer = await rtc.createAnswer();
+        await rtc.setLocalDescription(answer);
+        await this._waitIceComplete(rtc, 3500);
+
+        if (this._fbSessionGen !== myGen) {
+          clearTimeout(pendingTimeout);
+          cleanupSlotIfPending();
           return;
         }
 
-        this.disconnect('');
-        this.transport = 'peerjs';
-        this.role = 'host';
-        this.myPlayerId = 'p1';
-        const code = generateRoomCode();
-        this.roomCode = code;
-        const peerId = ROOM_PREFIX + code.replace('ASH-', '').toLowerCase();
-
-        this.onStatus('Создаём комнату в сети...', 'info');
-        const peer = new window.Peer(peerId, {
-          debug: 0,
-          config: {
-            iceServers: ICE_SERVERS,
-            iceCandidatePoolSize: 4
+        await fbPut(`rooms/${code}/answers/${guestKey}`, {
+          pid: slotId,
+          answer: {
+            type: rtc.localDescription.type,
+            sdp: rtc.localDescription.sdp
           }
         });
-        this.peer = peer;
-
-        let settled = false;
-        const timeout = setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            this.disconnect('');
-            const err = new Error('Таймаут подключения к серверу комнат (20 с). Попробуйте ещё раз.');
-            this.onStatus(err.message, 'err');
-            reject(err);
-          }
-        }, 20000);
-
-        peer.on('open', () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeout);
-          this.onStatus(`Комната ${code} открыта (1/3 игроков). Ждём друзей...`, 'info');
-          resolve(code);
-        });
-
-        peer.on('connection', (conn) => {
-          const slotId = this._allocateGuestId();
-          if (!slotId || this.hostGuests.size >= MAX_GUESTS) {
-            conn.on('open', () => {
-              conn.send({ t: 'full' });
-              setTimeout(() => conn.close(), 150);
-            });
-            return;
-          }
-          this._bindHostGuestConn(conn, slotId);
-        });
-
-        peer.on('error', (err) => {
-          clearTimeout(timeout);
-          const msg =
-            err && err.type === 'unavailable-id'
-              ? 'Код комнаты занят, нажмите «Создать комнату» ещё раз.'
-              : `Ошибка сети (${err ? err.type : 'unknown'}). Попробуйте пересоздать комнату.`;
-          this.onStatus(msg, 'err');
-          if (!settled) {
-            settled = true;
-            this.disconnect('');
-            reject(new Error(msg));
-          }
-        });
-      });
+        fbDelete(`rooms/${code}/joins/${guestKey}`);
+      } catch (_err) {
+        clearTimeout(pendingTimeout);
+        cleanupSlotIfPending();
+        fbDelete(`rooms/${code}/joins/${guestKey}`);
+      }
     }
 
-    _bindHostGuestConn(conn, slotId) {
+    _bindFbHostChannel(rtc, ch, slotId, myGen) {
       let registered = false;
 
       const onReady = () => {
-        if (registered) return;
+        if (registered || this._fbSessionGen !== myGen) return;
         registered = true;
+        this._fbReservedSlots.delete(slotId);
         const wasOffline = !this.connected;
         this.connected = true;
-        this.hostGuests.set(slotId, { conn, pingMs: null });
+        this.hostGuests.set(slotId, { rtc, ch, pingMs: null });
         this._startPingLoop();
 
-        conn.send({ t: 'welcome', pid: slotId });
+        try {
+          ch.send(JSON.stringify({ t: 'welcome', pid: slotId }));
+        } catch (_e) {}
+
         const total = 1 + this.hostGuests.size;
         this.onStatus(`Игрок ${slotId.toUpperCase()} подключился! В комнате: ${total}/3`, 'ok');
 
@@ -400,15 +537,22 @@
         this.onGuestJoined(slotId);
       };
 
-      conn.on('open', onReady);
-      conn.on('data', (data) => {
+      ch.onopen = onReady;
+      ch.onmessage = (ev) => {
         if (!registered) onReady();
-        this._handleIncoming(data, slotId);
-      });
+        this._handleIncoming(ev.data, slotId);
+      };
 
       const handleDrop = () => {
+        this._fbReservedSlots.delete(slotId);
         if (!this.hostGuests.has(slotId)) return;
         this.hostGuests.delete(slotId);
+        try {
+          ch.close();
+        } catch (_e) {}
+        try {
+          rtc.close();
+        } catch (_e) {}
         if (this.hostGuests.size === 0) {
           this.connected = false;
           this._stopPingLoop();
@@ -420,109 +564,161 @@
         this.onGuestLeft(slotId);
       };
 
-      conn.on('close', handleDrop);
-      conn.on('error', handleDrop);
+      ch.onclose = handleDrop;
+      ch.onerror = handleDrop;
+      rtc.onconnectionstatechange = () => {
+        if (rtc.connectionState === 'disconnected' || rtc.connectionState === 'failed' || rtc.connectionState === 'closed') {
+          handleDrop();
+        }
+      };
+
+      if (ch.readyState === 'open') onReady();
     }
 
-    joinRoom(rawCode) {
-      return new Promise((resolve, reject) => {
-        if (!this.isPeerJsAvailable()) {
-          const msg = 'PeerJS недоступен. Проверьте интернет или используйте «Ручной P2P».';
-          this.onStatus(msg, 'err');
-          reject(new Error(msg));
-          return;
-        }
+    async joinRoom(rawCode) {
+      const code = normalizeRoomCode(rawCode);
+      if (!code || code.length < 7) {
+        const msg = 'Введите корректный код комнаты (например, ASH-7K2M или 7K2M).';
+        this.onStatus(msg, 'err');
+        throw new Error(msg);
+      }
 
-        const code = normalizeRoomCode(rawCode);
-        if (!code || code.length < 7) {
-          const msg = 'Введите корректный код комнаты (например, ASH-7K2M или 7K2M).';
-          this.onStatus(msg, 'err');
-          reject(new Error(msg));
-          return;
-        }
+      this.disconnect('');
+      const myGen = this._fbSessionGen;
+      this.transport = 'firebase';
+      this.role = 'guest';
+      this.roomCode = code;
 
+      this.onStatus(`Ищем комнату ${code}...`, 'info');
+      let alive = null;
+      try {
+        alive = await fbGet(`rooms/${code}/hostAlive`);
+      } catch (_err) {
+        if (this._fbSessionGen === myGen) {
+          this.disconnect('');
+          const msg = 'Ошибка сети при поиске комнаты. Проверьте интернет и попробуйте снова.';
+          this.onStatus(msg, 'err');
+          throw new Error(msg);
+        }
+        return code;
+      }
+
+      if (this._fbSessionGen !== myGen) return code;
+      if (!alive) {
         this.disconnect('');
-        this.transport = 'peerjs';
-        this.role = 'guest';
-        this.roomCode = code;
-        const targetId = ROOM_PREFIX + code.replace('ASH-', '').toLowerCase();
+        const msg = `Комната ${code} не найдена. Проверьте код у хоста.`;
+        this.onStatus(msg, 'err');
+        throw new Error(msg);
+      }
 
-        this.onStatus(`Подключаемся к комнате ${code}...`, 'info');
-        const peer = new window.Peer(undefined, {
-          debug: 0,
-          config: {
-            iceServers: ICE_SERVERS,
-            iceCandidatePoolSize: 4
-          }
-        });
-        this.peer = peer;
+      this.onStatus(`Подключаемся к комнате ${code} (установка P2P)...`, 'info');
+      const rtc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+      this.rtc = rtc;
+      const ch = rtc.createDataChannel('ashsteel', { ordered: true });
+      this.channel = ch;
 
+      const guestKey = `g_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      return new Promise(async (resolve, reject) => {
         let settled = false;
-        const timeout = setTimeout(() => {
-          if (!settled) {
-            settled = true;
+        let pollTimer = null;
+
+        const fail = (msg) => {
+          if (settled) return;
+          settled = true;
+          if (pollTimer) clearInterval(pollTimer);
+          fbDelete(`rooms/${code}/joins/${guestKey}`);
+          fbDelete(`rooms/${code}/answers/${guestKey}`);
+          if (this._fbSessionGen === myGen) {
             this.disconnect('');
-            const err = new Error('Не удалось подключиться за 20 сек. Проверьте код у хоста.');
-            this.onStatus(err.message, 'err');
-            reject(err);
+            this.onStatus(msg, 'err');
           }
+          reject(new Error(msg));
+        };
+
+        const timeout = setTimeout(() => {
+          fail('Не удалось подключиться за 20 сек. Попробуйте ещё раз.');
         }, 20000);
 
-        peer.on('open', () => {
-          const conn = peer.connect(targetId, { reliable: true, serialization: 'json' });
-          this.peerConn = conn;
-
-          conn.on('open', () => {
-            // Ждём пакет welcome от хоста (с назначением p2 или p3)
-            setTimeout(() => {
-              if (!this.connected && this.peerConn && this.peerConn.open) {
-                this.myPlayerId = 'p2';
-                this._markGuestConnected();
-              }
-            }, 600);
-            if (!settled) {
-              settled = true;
-              clearTimeout(timeout);
-              resolve(code);
-            }
-          });
-
-          conn.on('data', (data) => {
-            if (data && data.t === 'full') {
-              clearTimeout(timeout);
-              this.disconnect('');
-              this.onStatus('Комната заполнена (максимум 3 игрока).', 'err');
-              return;
-            }
-            this._handleIncoming(data, 'p1');
-          });
-
-          conn.on('close', () => {
-            if (this.connected) {
-              this.disconnect('Хост закрыл комнату или соединение прервалось.');
-            }
-          });
-
-          conn.on('error', () => {
-            if (this.connected) {
-              this.disconnect('Сетевой канал был потерян.');
-            }
-          });
-        });
-
-        peer.on('error', (err) => {
+        ch.onopen = () => {
+          if (this._fbSessionGen !== myGen) return;
           clearTimeout(timeout);
-          const msg =
-            err && err.type === 'peer-unavailable'
-              ? `Комната ${code} не найдена. Проверьте код у хоста.`
-              : `Ошибка подключения (${err ? err.type : 'unknown'}).`;
-          this.onStatus(msg, 'err');
+          if (pollTimer) clearInterval(pollTimer);
+          // Ждём welcome с точным pid (или подтверждаем через 400 мс)
+          setTimeout(() => {
+            if (!this.connected && this._fbSessionGen === myGen && ch.readyState === 'open') {
+              this.myPlayerId = this.myPlayerId || 'p2';
+              this._markGuestConnected();
+            }
+          }, 400);
           if (!settled) {
             settled = true;
-            this.disconnect('');
-            reject(new Error(msg));
+            resolve(code);
           }
-        });
+        };
+
+        ch.onmessage = (ev) => {
+          if (this._fbSessionGen !== myGen) return;
+          this._handleIncoming(ev.data, 'p1');
+        };
+
+        const onDrop = () => {
+          if (this._fbSessionGen !== myGen) return;
+          if (this.connected) {
+            this.disconnect('Хост закрыл комнату или соединение прервалось.');
+          } else if (!settled) {
+            clearTimeout(timeout);
+            fail('Соединение с хостом прервалось.');
+          }
+        };
+
+        ch.onclose = onDrop;
+        ch.onerror = onDrop;
+        rtc.onconnectionstatechange = () => {
+          if (rtc.connectionState === 'failed' || rtc.connectionState === 'closed' || (rtc.connectionState === 'disconnected' && this.connected)) {
+            onDrop();
+          }
+        };
+
+        try {
+          const offer = await rtc.createOffer();
+          await rtc.setLocalDescription(offer);
+          await this._waitIceComplete(rtc, 3500);
+          if (this._fbSessionGen !== myGen || settled) return;
+
+          await fbPut(`rooms/${code}/joins/${guestKey}`, {
+            offer: {
+              type: rtc.localDescription.type,
+              sdp: rtc.localDescription.sdp
+            },
+            ts: Date.now()
+          });
+
+          let answerApplied = false;
+          pollTimer = setInterval(async () => {
+            if (settled || answerApplied || this._fbSessionGen !== myGen) return;
+            try {
+              const ans = await fbGet(`rooms/${code}/answers/${guestKey}`);
+              if (!ans || answerApplied || this._fbSessionGen !== myGen) return;
+              answerApplied = true;
+              clearInterval(pollTimer);
+              fbDelete(`rooms/${code}/answers/${guestKey}`);
+
+              if (ans.full) {
+                clearTimeout(timeout);
+                fail('Комната заполнена (максимум 3 игрока).');
+                return;
+              }
+              if (ans.pid) this.myPlayerId = ans.pid;
+              if (ans.answer && ans.answer.sdp) {
+                await rtc.setRemoteDescription(new RTCSessionDescription(ans.answer));
+              }
+            } catch (_e) {}
+          }, 550);
+        } catch (_err) {
+          clearTimeout(timeout);
+          fail('Ошибка при установке P2P-соединения.');
+        }
       });
     }
 
