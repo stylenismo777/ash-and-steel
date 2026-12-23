@@ -1,28 +1,28 @@
 (() => {
   'use strict';
 
-  // STUN + личные TURN-серверы Metered Global для пробития домашнего и мобильного NAT без VPN
+  // STUN + личные TURN-серверы Metered (Japan) для минимального пинга на ДВ и пробития NAT без VPN
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun.relay.metered.ca:80' },
     {
-      urls: 'turn:global.relay.metered.ca:80',
+      urls: 'turn:jp.relay.metered.ca:80',
       username: '9758753b9fe054a492493057',
       credential: 'DKe+td25npDLWpo6'
     },
     {
-      urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+      urls: 'turn:jp.relay.metered.ca:80?transport=tcp',
       username: '9758753b9fe054a492493057',
       credential: 'DKe+td25npDLWpo6'
     },
     {
-      urls: 'turn:global.relay.metered.ca:443',
+      urls: 'turn:jp.relay.metered.ca:443',
       username: '9758753b9fe054a492493057',
       credential: 'DKe+td25npDLWpo6'
     },
     {
-      urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+      urls: 'turns:jp.relay.metered.ca:443?transport=tcp',
       username: '9758753b9fe054a492493057',
       credential: 'DKe+td25npDLWpo6'
     }
