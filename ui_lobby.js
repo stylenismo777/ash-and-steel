@@ -1260,8 +1260,26 @@ function tryUnlockDevPanel() {
   }
 }
 
+function lockEscapeInFullscreen() {
+  try {
+    if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+      navigator.keyboard.lock(['Escape']).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function unlockEscapeFromFullscreen() {
+  try {
+    if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+      navigator.keyboard.unlock();
+    }
+  } catch (_) {}
+}
+
 function syncFullscreenButtons() {
   const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  if (isFs) lockEscapeInFullscreen();
+  else unlockEscapeFromFullscreen();
   if (ui.btnSettingsFullscreen) {
     ui.btnSettingsFullscreen.textContent = isFs ? 'Выйти из полного экрана' : 'Включить полный экран';
   }
@@ -1270,12 +1288,19 @@ function syncFullscreenButtons() {
 function toggleFullscreen() {
   const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
   if (isFs) {
+    unlockEscapeFromFullscreen();
     if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
     else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
   } else {
     const targetEl = document.documentElement;
-    if (targetEl.requestFullscreen) targetEl.requestFullscreen().catch(() => {});
-    else if (targetEl.webkitRequestFullscreen) targetEl.webkitRequestFullscreen();
+    if (targetEl.requestFullscreen) {
+      targetEl.requestFullscreen()
+        .then(() => lockEscapeInFullscreen())
+        .catch(() => {});
+    } else if (targetEl.webkitRequestFullscreen) {
+      targetEl.webkitRequestFullscreen();
+      lockEscapeInFullscreen();
+    }
   }
 }
 
@@ -1874,6 +1899,7 @@ window.addEventListener('keydown', (e) => {
   const kb = window.GameSettings.get().keybinds;
 
   if (e.code === 'Escape') {
+    e.preventDefault();
     if (isDevModalOpen()) {
       closeDevModal();
     } else if (isHeroDetailsOpen()) {
