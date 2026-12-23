@@ -30,6 +30,7 @@
 
   const ROOM_PREFIX = 'ashsteel-v2-';
   const MAX_GUESTS = 2; // Хост (p1) + до 2 гостей (p2, p3) = 3 игрока
+  const RELAY_WS_URL = 'wss://ash-and-steel.onrender.com';
   const FIREBASE_DB_URL = 'https://ash-and-steel-b47dc-default-rtdb.europe-west1.firebasedatabase.app';
 
   async function fbGet(path) {
@@ -123,6 +124,10 @@
       this._fbHostRoomCode = '';
       this._fbSessionGen = 0;
 
+      // WebSocket-релей (Render Singapore — 100 ГБ/мес, порт 443 без проблем с NAT)
+      this.ws = null;
+      this._wsSessionGen = 0;
+
       // Manual / Guest WebRTC state
       this.rtc = null;
       this.channel = null;
@@ -192,7 +197,11 @@
     send(payload) {
       try {
         if (this.role === 'host') {
-          if (this.transport === 'firebase') {
+          if (this.transport === 'relay') {
+            if (this.ws && this.ws.readyState === WebSocket.OPEN && this.hostGuests.size > 0) {
+              this.ws.send(JSON.stringify({ t: 'msg', data: payload }));
+            }
+          } else if (this.transport === 'firebase') {
             const raw = JSON.stringify(payload);
             for (const entry of this.hostGuests.values()) {
               if (entry.ch && entry.ch.readyState === 'open') {
@@ -209,7 +218,9 @@
             this.channel.send(JSON.stringify(payload));
           }
         } else if (this.role === 'guest' && this.connected) {
-          if (this.transport === 'firebase' && this.channel && this.channel.readyState === 'open') {
+          if (this.transport === 'relay' && this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({ t: 'msg', data: payload }));
+          } else if (this.transport === 'firebase' && this.channel && this.channel.readyState === 'open') {
             this.channel.send(JSON.stringify(payload));
           } else if (this.transport === 'peerjs' && this.peerConn && this.peerConn.open) {
             this.peerConn.send(payload);
@@ -223,7 +234,11 @@
     sendTo(playerId, payload) {
       if (this.role !== 'host') return;
       try {
-        if (this.transport === 'firebase') {
+        if (this.transport === 'relay') {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN && this.hostGuests.has(playerId)) {
+            this.ws.send(JSON.stringify({ t: 'msg', to: playerId, data: payload }));
+          }
+        } else if (this.transport === 'firebase') {
           const entry = this.hostGuests.get(playerId);
           if (entry && entry.ch && entry.ch.readyState === 'open') {
             entry.ch.send(JSON.stringify(payload));
@@ -312,6 +327,7 @@
       const wasOnline = this.isOnline();
       const prevHostRoom = this.role === 'host' && this.transport === 'firebase' ? this._fbHostRoomCode : '';
       this._fbSessionGen++;
+      this._wsSessionGen++;
       this.connected = false;
       this.role = 'offline';
       this.transport = null;
@@ -320,6 +336,17 @@
       this.myPlayerId = 'p1';
       this.pingMs = null;
       this._stopPingLoop();
+
+      if (this.ws) {
+        try {
+          this.ws.onopen = null;
+          this.ws.onmessage = null;
+          this.ws.onclose = null;
+          this.ws.onerror = null;
+          this.ws.close();
+        } catch (_e) {}
+        this.ws = null;
+      }
 
       if (this._fbPollTimer) {
         clearInterval(this._fbPollTimer);
@@ -382,7 +409,311 @@
     }
 
     // ------------------------------------------------------------------------
-    // СПОСОБ 1: БЫСТРАЯ КОМНАТА ДО 3 ИГРОКОВ (FIREBASE СИГНАЛИНГ + WEBRTC/TURN)
+    // СПОСОБ 1: БЫСТРАЯ КОМНАТА ДО 3 ИГРОКОВ (WEBSOCKET-РЕЛЕЙ RENDER SINGAPORE)
+    // ------------------------------------------------------------------------
+    _openRelaySocket(myGen, connectStatusText) {
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        this.onStatus(connectStatusText || 'Подключаемся к серверу комнат...', 'info');
+
+        let ws;
+        try {
+          ws = new WebSocket(RELAY_WS_URL);
+        } catch (_err) {
+          reject(new Error('Не удалось открыть соединение с сервером комнат.'));
+          return;
+        }
+        this.ws = ws;
+
+        const wakeHint = setTimeout(() => {
+          if (!settled && this._wsSessionGen === myGen) {
+            this.onStatus('Пробуждаем сервер (первый запуск ~20–40 сек)...', 'info');
+          }
+        }, 4000);
+
+        const timeout = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(wakeHint);
+          try {
+            ws.close();
+          } catch (_e) {}
+          reject(new Error('Сервер комнат не ответил за 65 секунд. Попробуйте ещё раз.'));
+        }, 65000);
+
+        ws.onopen = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(wakeHint);
+          clearTimeout(timeout);
+          if (this._wsSessionGen !== myGen) {
+            try {
+              ws.close();
+            } catch (_e) {}
+            reject(new Error('Отменено'));
+            return;
+          }
+          resolve(ws);
+        };
+
+        ws.onerror = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(wakeHint);
+          clearTimeout(timeout);
+          reject(new Error('Ошибка связи с сервером комнат. Проверьте интернет и попробуйте снова.'));
+        };
+
+        ws.onclose = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(wakeHint);
+          clearTimeout(timeout);
+          reject(new Error('Соединение с сервером комнат закрылось при подключении.'));
+        };
+      });
+    }
+
+    async createRoom() {
+      this.disconnect('');
+      const myGen = this._wsSessionGen;
+      this.transport = 'relay';
+      this.role = 'host';
+      this.myPlayerId = 'p1';
+      const code = generateRoomCode();
+      this.roomCode = code;
+
+      let ws;
+      try {
+        ws = await this._openRelaySocket(myGen, 'Подключаемся к серверу комнат (Сингапур)...');
+      } catch (err) {
+        if (this._wsSessionGen === myGen) {
+          this.disconnect('');
+          this.onStatus(err.message || 'Не удалось подключиться к серверу комнат.', 'err');
+        }
+        throw err;
+      }
+
+      if (this._wsSessionGen !== myGen) return code;
+
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const createTimeout = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          const msg = 'Сервер не подтвердил создание комнаты. Попробуйте ещё раз.';
+          if (this._wsSessionGen === myGen) {
+            this.disconnect('');
+            this.onStatus(msg, 'err');
+          }
+          reject(new Error(msg));
+        }, 12000);
+
+        ws.onmessage = (ev) => {
+          if (this._wsSessionGen !== myGen) return;
+          let msg;
+          try {
+            msg = JSON.parse(ev.data);
+          } catch (_err) {
+            return;
+          }
+          if (!msg || typeof msg !== 'object') return;
+
+          if (msg.t === 'created') {
+            if (!settled) {
+              settled = true;
+              clearTimeout(createTimeout);
+              this.roomCode = msg.code || code;
+              this.onStatus(`Комната ${this.roomCode} открыта (1/3 игроков). Ждём друзей...`, 'info');
+              resolve(this.roomCode);
+            }
+            return;
+          }
+
+          if (msg.t === 'error') {
+            if (!settled) {
+              settled = true;
+              clearTimeout(createTimeout);
+              const text = msg.msg || 'Не удалось создать комнату.';
+              this.disconnect('');
+              this.onStatus(text, 'err');
+              reject(new Error(text));
+            }
+            return;
+          }
+
+          if (msg.t === 'guest_joined') {
+            const pid = msg.pid || 'p2';
+            const hadGuests = this.hostGuests.size > 0;
+            this.hostGuests.set(pid, { pingMs: null });
+            this.connected = true;
+            this._startPingLoop();
+            this.sendTo(pid, { t: 'welcome', pid });
+            const total = 1 + this.hostGuests.size;
+            this.onStatus(`Игрок ${pid.toUpperCase()} подключился! В комнате: ${total}/3`, 'ok');
+            if (!hadGuests) {
+              this.onConnected('host', 'p1');
+            }
+            this.onGuestJoined(pid);
+            return;
+          }
+
+          if (msg.t === 'guest_left') {
+            const pid = msg.pid;
+            if (!pid || !this.hostGuests.has(pid)) return;
+            this.hostGuests.delete(pid);
+            this.onGuestLeft(pid);
+            if (this.hostGuests.size === 0) {
+              this.connected = false;
+              this._stopPingLoop();
+              this.onPing(null);
+              this.onStatus(`Игрок ${pid.toUpperCase()} отключился. Комната ${this.roomCode} ждёт друзей...`, 'warn');
+            } else {
+              this.onStatus(`Игрок ${pid.toUpperCase()} отключился. Осталось: ${1 + this.hostGuests.size}/3`, 'warn');
+            }
+            return;
+          }
+
+          if (msg.t === 'msg') {
+            this._handleIncoming(msg.data, msg.from || 'p2');
+          }
+        };
+
+        const onDrop = () => {
+          if (this._wsSessionGen !== myGen) return;
+          if (!settled) {
+            settled = true;
+            clearTimeout(createTimeout);
+            const msg = 'Соединение с сервером комнат прервалось.';
+            this.disconnect('');
+            this.onStatus(msg, 'err');
+            reject(new Error(msg));
+          } else {
+            this.disconnect('Связь с сервером комнат прервалась.');
+          }
+        };
+
+        ws.onclose = onDrop;
+        ws.onerror = onDrop;
+
+        try {
+          ws.send(JSON.stringify({ t: 'create', code }));
+        } catch (_err) {
+          onDrop();
+        }
+      });
+    }
+
+    async joinRoom(rawCode) {
+      const code = normalizeRoomCode(rawCode);
+      if (!code || code.length < 7) {
+        const msg = 'Введите корректный код комнаты (например, ASH-7K2M или 7K2M).';
+        this.onStatus(msg, 'err');
+        throw new Error(msg);
+      }
+
+      this.disconnect('');
+      const myGen = this._wsSessionGen;
+      this.transport = 'relay';
+      this.role = 'guest';
+      this.roomCode = code;
+
+      let ws;
+      try {
+        ws = await this._openRelaySocket(myGen, `Подключаемся к комнате ${code}...`);
+      } catch (err) {
+        if (this._wsSessionGen === myGen) {
+          this.disconnect('');
+          this.onStatus(err.message || 'Не удалось подключиться к серверу комнат.', 'err');
+        }
+        throw err;
+      }
+
+      if (this._wsSessionGen !== myGen) return code;
+
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const joinTimeout = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          const msg = `Не удалось войти в комнату ${code} (таймаут ответа).`;
+          if (this._wsSessionGen === myGen) {
+            this.disconnect('');
+            this.onStatus(msg, 'err');
+          }
+          reject(new Error(msg));
+        }, 12000);
+
+        ws.onmessage = (ev) => {
+          if (this._wsSessionGen !== myGen) return;
+          let msg;
+          try {
+            msg = JSON.parse(ev.data);
+          } catch (_err) {
+            return;
+          }
+          if (!msg || typeof msg !== 'object') return;
+
+          if (msg.t === 'joined') {
+            if (!settled) {
+              settled = true;
+              clearTimeout(joinTimeout);
+              this.myPlayerId = msg.pid || 'p2';
+              this._markGuestConnected();
+              resolve(code);
+            }
+            return;
+          }
+
+          if (msg.t === 'error') {
+            if (!settled) {
+              settled = true;
+              clearTimeout(joinTimeout);
+              const text = msg.msg || `Не удалось войти в комнату ${code}.`;
+              this.disconnect('');
+              this.onStatus(text, 'err');
+              reject(new Error(text));
+            }
+            return;
+          }
+
+          if (msg.t === 'host_left') {
+            this.disconnect('Хост закрыл комнату.');
+            return;
+          }
+
+          if (msg.t === 'msg') {
+            this._handleIncoming(msg.data, msg.from || 'p1');
+          }
+        };
+
+        const onDrop = () => {
+          if (this._wsSessionGen !== myGen) return;
+          if (!settled) {
+            settled = true;
+            clearTimeout(joinTimeout);
+            const msg = 'Соединение с сервером комнат прервалось.';
+            this.disconnect('');
+            this.onStatus(msg, 'err');
+            reject(new Error(msg));
+          } else if (this.connected) {
+            this.disconnect('Связь с комнатой прервалась.');
+          }
+        };
+
+        ws.onclose = onDrop;
+        ws.onerror = onDrop;
+
+        try {
+          ws.send(JSON.stringify({ t: 'join', code }));
+        } catch (_err) {
+          onDrop();
+        }
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // РЕЗЕРВ: FIREBASE СИГНАЛИНГ (НЕ ИСПОЛЬЗУЕТСЯ ПО УМОЛЧАНИЮ)
     // ------------------------------------------------------------------------
     _allocateGuestId() {
       if (!this.hostGuests.has('p2') && !this._fbReservedSlots.has('p2')) return 'p2';
@@ -390,7 +721,7 @@
       return null;
     }
 
-    async createRoom() {
+    async _createRoomFirebaseLegacy() {
       this.disconnect('');
       const myGen = this._fbSessionGen;
       this.transport = 'firebase';
@@ -580,7 +911,7 @@
       if (ch.readyState === 'open') onReady();
     }
 
-    async joinRoom(rawCode) {
+    async _joinRoomFirebaseLegacy(rawCode) {
       const code = normalizeRoomCode(rawCode);
       if (!code || code.length < 7) {
         const msg = 'Введите корректный код комнаты (например, ASH-7K2M или 7K2M).';
