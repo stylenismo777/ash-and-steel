@@ -3469,7 +3469,7 @@ function render() {
   const nauseaAmp = clamp(nauseaT / 0.6, 0, 1);
 
   if (nauseaAmp > 0.01) {
-    // Эффект «Тошноты» (как в Minecraft): плавное покачивание, волна зума и размытие
+    // Эффект «Тошноты» (без ctx.filter blur — матричные трансформации бесплатны для FPS)
     const swayX = Math.sin(gameTime * 4.2) * 14 * nauseaAmp;
     const swayY = Math.cos(gameTime * 3.5) * 10 * nauseaAmp;
     const tilt = Math.sin(gameTime * 3.1) * 0.042 * nauseaAmp;
@@ -3478,7 +3478,6 @@ function render() {
     ctx.rotate(tilt);
     ctx.scale(zoom, zoom);
     ctx.translate(-CANVAS_W * 0.5, -CANVAS_H * 0.5);
-    ctx.filter = `blur(${(1.8 * nauseaAmp).toFixed(2)}px)`;
   }
 
   if (shakeTime > 0) {
@@ -3594,19 +3593,18 @@ function render() {
   }
 
   if (nauseaAmp > 0.01) {
-    ctx.filter = 'none';
     const nPulse = 0.5 + 0.5 * Math.sin(gameTime * 6.4);
     const ng = ctx.createRadialGradient(
       CANVAS_W * 0.5,
       CANVAS_H * 0.5,
-      CANVAS_H * 0.22,
+      CANVAS_H * 0.2,
       CANVAS_W * 0.5,
       CANVAS_H * 0.5,
       CANVAS_W * 0.62
     );
     ng.addColorStop(0, 'rgba(0,0,0,0)');
-    ng.addColorStop(0.65, `rgba(116, 44, 178, ${(0.14 + nPulse * 0.08) * nauseaAmp})`);
-    ng.addColorStop(1, `rgba(54, 146, 78, ${(0.28 + nPulse * 0.1) * nauseaAmp})`);
+    ng.addColorStop(0.62, `rgba(116, 44, 178, ${(0.18 + nPulse * 0.09) * nauseaAmp})`);
+    ng.addColorStop(1, `rgba(54, 146, 78, ${(0.34 + nPulse * 0.12) * nauseaAmp})`);
     ctx.fillStyle = ng;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
