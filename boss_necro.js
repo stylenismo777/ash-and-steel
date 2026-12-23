@@ -460,6 +460,13 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
     );
     const aliveSkel = aliveSkelList.length;
 
+    const packCd = pCount === 1 ? N.summonCooldownSolo : N.summonCooldownCoop;
+    if (aliveSkel > 0) {
+      // Пока пачка скелетов жива, КД следующего полного призыва НЕ тикает (отсчёт пойдёт только после зачистки пачки!)
+      e._necroHadSkel = true;
+      e.necroSummonCd = Math.max(e.necroSummonCd || 0, packCd);
+    }
+
     if (aliveSkel > 0 && aliveSkel < maxAliveSkel) {
       e.necroPartialPackTimer = (e.necroPartialPackTimer || 0) + dt;
     } else {
