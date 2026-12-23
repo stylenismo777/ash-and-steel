@@ -481,36 +481,50 @@ function tryPlayerSkill(p, aimAngle) {
   p.skillCooldown = baseSkillCd * getAltarCooldownMult(p);
 
   if (hero.id === 'mage') {
-    const rad = 165;
-    emitFireRing(p.x, p.y, rad, 0.36);
-    emitImpactCrater(p.x, p.y, 68, 'fire');
-    emitDebris(p.x, p.y, 10, '#685b52', 85, 240, 4.0);
+    const rad = 180;
+    emitFireRing(p.x, p.y, rad, 0.42);
+    emitImpactCrater(p.x, p.y, 76, 'fire');
+    emitDebris(p.x, p.y, 14, '#685b52', 110, 310, 4.4);
     emitSfx('fireHit');
-    emitShake(7.5, 0.22);
-    emitParticles(p.x, p.y, '#ff6829', 30, 70, 270, 0.24, 0.52, 4.2);
-    emitText(p.x, p.y - 36, 'ОГНЕННАЯ ВСПЫШКА!', '#ff9645', 1.08);
+    emitShake(9.5, 0.26);
+    emitParticles(p.x, p.y, '#ff6829', 44, 110, 360, 0.28, 0.58, 4.6);
+    emitText(p.x, p.y - 36, 'ОГНЕННАЯ ВСПЫШКА!', '#ff9645', 1.12);
     for (const cand of [...players, ...enemies]) {
       if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
       if (isFriendly(p, cand)) continue;
       const d = dist(p.x, p.y, cand.x, cand.y);
       if (d <= rad + cand.radius) {
         const pushA = d > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : aimAngle;
-        const kbMult = cand.isBoss ? 0.45 : 1.0;
-        cand.vx += Math.cos(pushA) * 445 * kbMult;
-        cand.vy += Math.sin(pushA) * 445 * kbMult;
+        const kbMult = cand.isBoss ? 0.48 : 1.0;
+        // Мощная ударная волна: отбрасывает обычных врагов и игроков примерно на 5 клеток (~240 px)
+        cand.vx = Math.cos(pushA) * 1120 * kbMult;
+        cand.vy = Math.sin(pushA) * 1120 * kbMult;
+        const canStaggerPush =
+          !cand.isBoss &&
+          !isDevNoDebuffsFor(cand) &&
+          (cand.jjkDomCastTimer || 0) <= 0 &&
+          (cand.mahoRoarTimer || 0) <= 0;
+        if (canStaggerPush) {
+          const pushStag = cand.isPlayer ? 0.28 : 0.4;
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = Math.max(cand.stateDuration || 0, pushStag);
+          cand.guarding = false;
+        }
         if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
-          let dmg = applyAltarAttackModifiers(p, cand, 14);
+          let dmg = applyAltarAttackModifiers(p, cand, 26);
           if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'ranged');
           if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
             damageNecromancer(cand, dmg, p);
+            applyBurn(cand, p, 3.0);
             continue;
           }
           const prevHp = cand.hp;
           cand.hp = Math.max(0, cand.hp - dmg);
           recordPlayerDamage(p, cand, prevHp - cand.hp);
-          cand.hurtFlash = 0.22;
-          emitText(cand.x, cand.y - 28, `-${dmg}`, '#ff8447', 1.0);
-          applyBurn(cand, p, 2.7);
+          cand.hurtFlash = 0.24;
+          emitText(cand.x, cand.y - 28, `-${dmg}`, '#ff8447', 1.06);
+          applyBurn(cand, p, 3.0);
           if (cand.hp <= 0) handleEntityDeath(cand, p);
         }
       }

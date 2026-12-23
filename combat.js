@@ -603,15 +603,15 @@ function pointInRect(x, y, r, pad = 0) {
 // ============================================================================
 // ОГНЕННЫЕ МЕХАНИКИ: ВЗРЫВНАЯ ВОЛНА, АУРА ОГНЯ И ПАССИВКА «ГОРЕНИЕ»
 // ============================================================================
-function applyBurn(target, ownerProxy, duration = 2.7) {
+function applyBurn(target, ownerProxy, duration = 3.0) {
   if (!target || target.state === 'dead') return;
   const debuffMult =
     typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(target, false) : 1.0;
-  const effDur = Math.min(duration, 2.7) * debuffMult;
+  const effDur = Math.min(Math.max(duration, 3.0), 3.2) * debuffMult;
   const wasBurning = (target.burnTimer || 0) > 0;
   target.burnTimer = Math.max(target.burnTimer || 0, effDur);
   if (!wasBurning) {
-    target.burnTick = 0.9;
+    target.burnTick = 0.75;
     emitText(target.x, target.y - 44, 'ГОРЕНИЕ!', '#ff8438', 0.85);
   }
   target.burnOwner = {
@@ -772,8 +772,9 @@ function updateBurn(e, dt) {
   }
 
   if (e.burnTick <= 0 && e.burnTimer > 0) {
-    e.burnTick = 0.9;
-    let burnDmg = mitigateAltarHazardDamage(e, 2);
+    e.burnTick = 0.75;
+    const baseBurnTick = e.burnOwner && e.burnOwner.isPlayer ? 4 : 3;
+    let burnDmg = mitigateAltarHazardDamage(e, baseBurnTick);
     if (typeof applyJjkDamageModifiers === 'function') {
       const burnCat = e.burnOwner && e.burnOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'hakari_pure';
       burnDmg = applyJjkDamageModifiers(e.burnOwner, e, burnDmg, { dmgType: 'dot', dmgCategory: burnCat });
