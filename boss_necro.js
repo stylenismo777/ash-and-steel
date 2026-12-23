@@ -462,63 +462,62 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
 
     const packCd = pCount === 1 ? N.summonCooldownSolo : N.summonCooldownCoop;
     if (aliveSkel > 0) {
-      // Пока пачка скелетов жива, КД следующего полного призыва НЕ тикает (отсчёт пойдёт только после зачистки пачки!)
+      // Пока хоть один скелет из пачки жив, КД нового призыва НЕ тикает (отсчёт пойдёт строго после зачистки пачки!)
       e._necroHadSkel = true;
       e.necroSummonCd = Math.max(e.necroSummonCd || 0, packCd);
     }
 
-    if (aliveSkel > 0 && aliveSkel < maxAliveSkel) {
-      e.necroPartialPackTimer = (e.necroPartialPackTimer || 0) + dt;
-    } else {
-      e.necroPartialPackTimer = 0;
-    }
-
     const needFullRespawn = aliveSkel === 0 && e.necroSummonCd <= 0;
-    const needTopUp = aliveSkel > 0 && aliveSkel < maxAliveSkel && (e.necroPartialPackTimer || 0) >= 15.0;
 
-    if (needFullRespawn || needTopUp) {
-      let aliveMelee = aliveSkelList.filter((en) => en.archetype === 'skeleton_melee').length;
-      let aliveArcher = aliveSkelList.filter((en) => en.archetype === 'skeleton_archer').length;
-      const needMelee = Math.max(0, packPairs - aliveMelee);
-      const needArcher = Math.max(0, packPairs - aliveArcher);
-
-      for (let k = 0; k < needMelee; k++) {
+    if (needFullRespawn) {
+      for (let k = 0; k < packPairs; k++) {
         const a1 = Math.random() * TAU;
         const sx1 = clamp(e.x + Math.cos(a1) * 78, TILE * 2, WORLD_W - TILE * 2);
         const sy1 = clamp(e.y + Math.sin(a1) * 78, TILE * 2, WORLD_H - TILE * 2);
         const mSk = createEnemy(`sk_m_${Date.now()}_${k}`, sx1, sy1, 'skeleton_melee', 1.0);
+        mSk.state = 'recover';
+        mSk.stateTimer = 0.85;
+        mSk.attackCd = 1.1;
         resolveCircleRects(mSk);
         enemies.push(mSk);
       }
-      for (let k = 0; k < needArcher; k++) {
+      for (let k = 0; k < packPairs; k++) {
         const a2 = Math.random() * TAU;
         const sx2 = clamp(e.x + Math.cos(a2) * 86, TILE * 2, WORLD_W - TILE * 2);
         const sy2 = clamp(e.y + Math.sin(a2) * 86, TILE * 2, WORLD_H - TILE * 2);
         const aSk = createEnemy(`sk_a_${Date.now()}_${k}`, sx2, sy2, 'skeleton_archer', 1.0);
+        aSk.state = 'recover';
+        aSk.stateTimer = 0.85;
+        aSk.attackCd = 1.1;
         resolveCircleRects(aSk);
         enemies.push(aSk);
       }
       e.necroPartialPackTimer = 0;
-      e.necroSummonCd = pCount === 1 ? N.summonCooldownSolo : N.summonCooldownCoop;
+      e.necroSummonCd = packCd;
       emitSfx('fireball');
       emitParticles(e.x, e.y, '#9e6be8', 18, 40, 170, 0.22, 0.5, 3.6);
-      emitText(e.x, e.y - 42, needTopUp ? 'ПОДКРЕПЛЕНИЕ СКЕЛЕТОВ!' : 'ПРИЗЫВ СКЕЛЕТОВ!', '#c682ff', 1.05);
+      emitText(e.x, e.y - 42, 'ПРИЗЫВ СКЕЛЕТОВ!', '#c682ff', 1.05);
     }
   }
 
-  // 2б. Финал III фазы (если Голем убит раньше спада щита): призывает 1 случайного скелета (мечник или лучник)
-  if (e.necroPhase === 3 && e.necroDesperateFinal && e.necroSummonCd <= 0) {
+  // 2б. Финал III фазы (если Голем убит раньше спада щита): призывает 1 случайного скелета строго после паузы 8.5с
+  if (e.necroPhase === 3 && e.necroDesperateFinal) {
     const aliveSkel = enemies.filter((en) => en.state !== 'dead' && (en.archetype === 'skeleton_melee' || en.archetype === 'skeleton_archer')).length;
     const maxFinSkel = Math.max(1, Math.min(3, players.length));
-    if (aliveSkel < maxFinSkel) {
+    if (aliveSkel >= maxFinSkel) {
+      e.necroSummonCd = Math.max(e.necroSummonCd || 0, 8.5);
+    } else if (e.necroSummonCd <= 0) {
       const a1 = Math.random() * TAU;
       const sx = clamp(e.x + Math.cos(a1) * 78, TILE * 2, WORLD_W - TILE * 2);
       const sy = clamp(e.y + Math.sin(a1) * 78, TILE * 2, WORLD_H - TILE * 2);
       const arch = Math.random() < 0.5 ? 'skeleton_melee' : 'skeleton_archer';
       const sk = createEnemy(`sk_fin_${Date.now()}`, sx, sy, arch, 1.0);
+      sk.state = 'recover';
+      sk.stateTimer = 0.85;
+      sk.attackCd = 1.1;
       resolveCircleRects(sk);
       enemies.push(sk);
-      e.necroSummonCd = 5.5;
+      e.necroSummonCd = 8.5;
       emitSfx('fireball');
       emitParticles(e.x, e.y, '#b675ff', 14, 35, 150, 0.2, 0.45, 3.4);
       emitText(e.x, e.y - 42, arch === 'skeleton_melee' ? 'ПРИЗЫВ: СКЕЛЕТ-ВОИН!' : 'ПРИЗЫВ: СКЕЛЕТ-ЛУЧНИК!', '#d699ff', 1.0);
