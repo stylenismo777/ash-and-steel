@@ -489,7 +489,7 @@
         await rtc.setRemoteDescription(new RTCSessionDescription(offerDesc));
         const answer = await rtc.createAnswer();
         await rtc.setLocalDescription(answer);
-        await this._waitIceComplete(rtc, 3500);
+        await this._waitIceComplete(rtc, 5000);
 
         if (this._fbSessionGen !== myGen) {
           clearTimeout(pendingTimeout);
@@ -611,7 +611,7 @@
         throw new Error(msg);
       }
 
-      this.onStatus(`Подключаемся к комнате ${code} (установка P2P)...`, 'info');
+      this.onStatus(`Комната ${code} найдена! Собираем сетевой маршрут...`, 'info');
       const rtc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
       this.rtc = rtc;
       const ch = rtc.createDataChannel('ashsteel', { ordered: true });
@@ -622,6 +622,7 @@
       return new Promise(async (resolve, reject) => {
         let settled = false;
         let pollTimer = null;
+        let answerApplied = false;
 
         const fail = (msg) => {
           if (settled) return;
@@ -637,7 +638,10 @@
         };
 
         const timeout = setTimeout(() => {
-          fail('Не удалось подключиться за 20 сек. Попробуйте ещё раз.');
+          const detail = answerApplied
+            ? `Ответ хоста получен, но P2P-канал не открылся (ICE: ${rtc.iceConnectionState}). Попробуйте выключить прокси/VPN.`
+            : 'Хост не ответил за 20 сек. Убедитесь, что хост обновил страницу (Ctrl+F5) и держит комнату открытой.';
+          fail(detail);
         }, 20000);
 
         ch.onopen = () => {
@@ -683,9 +687,10 @@
         try {
           const offer = await rtc.createOffer();
           await rtc.setLocalDescription(offer);
-          await this._waitIceComplete(rtc, 3500);
+          await this._waitIceComplete(rtc, 5000);
           if (this._fbSessionGen !== myGen || settled) return;
 
+          this.onStatus(`Запрос отправлен в ${code}. Ждём ответ хоста...`, 'info');
           await fbPut(`rooms/${code}/joins/${guestKey}`, {
             offer: {
               type: rtc.localDescription.type,
@@ -694,7 +699,6 @@
             ts: Date.now()
           });
 
-          let answerApplied = false;
           pollTimer = setInterval(async () => {
             if (settled || answerApplied || this._fbSessionGen !== myGen) return;
             try {
@@ -711,6 +715,7 @@
               }
               if (ans.pid) this.myPlayerId = ans.pid;
               if (ans.answer && ans.answer.sdp) {
+                this.onStatus('Ответ хоста получен! Открываем P2P-канал...', 'info');
                 await rtc.setRemoteDescription(new RTCSessionDescription(ans.answer));
               }
             } catch (_e) {}
