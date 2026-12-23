@@ -743,92 +743,158 @@ function formatProgressDuration(sec) {
   return typeof formatMatchTime === 'function' ? formatMatchTime(sec) : `${Number(sec).toFixed(1)} с`;
 }
 
+let progressActiveTab = 'achievements';
+let progressHeroesFilter = 'classic';
+let progressTabsBound = false;
+
+function bindProgressTabsOnce() {
+  if (progressTabsBound || !ui.progressContent) return;
+  progressTabsBound = true;
+  ui.progressContent.addEventListener('click', (ev) => {
+    const tabBtn = ev.target.closest('[data-progress-tab]');
+    if (tabBtn) {
+      const nextTab = tabBtn.getAttribute('data-progress-tab');
+      if (nextTab === 'achievements' || nextTab === 'heroes') {
+        if (progressActiveTab !== nextTab) {
+          progressActiveTab = nextTab;
+          renderProgressModal();
+        }
+      }
+      return;
+    }
+    const groupBtn = ev.target.closest('[data-progress-hero-group]');
+    if (groupBtn) {
+      const nextGroup = groupBtn.getAttribute('data-progress-hero-group');
+      if (nextGroup === 'classic' || nextGroup === 'jjk') {
+        if (progressHeroesFilter !== nextGroup) {
+          progressHeroesFilter = nextGroup;
+          renderProgressModal();
+        }
+      }
+    }
+  });
+}
+
 function renderProgressModal() {
   if (!ui.progressContent || !window.ProgressStore) return;
+  bindProgressTabsOnce();
   const data = window.ProgressStore.getData();
   const t = data.totals;
   const achs = window.ProgressStore.getAchievements();
   const unlockedCount = achs.filter((a) => a.unlocked).length;
   const pvpWinrate = t.pvpMatches > 0 ? `${Math.round((t.pvpWins / t.pvpMatches) * 100)}%` : '—';
+  const jjkUnlocked = isJjkUnlocked();
+  if (!jjkUnlocked) progressHeroesFilter = 'classic';
 
-  const progressHeroesOrder = window.HeroCatalog.getVisibleHeroOrder ? window.HeroCatalog.getVisibleHeroOrder() : window.HeroCatalog.HERO_ORDER;
-  const heroesHtml = progressHeroesOrder.map((hid) => {
-    const h = window.HeroCatalog.getHero(hid);
-    const hp = (data.heroes && data.heroes[hid]) || { wins: 0, bestDiff: null, bestWave: 0, pvpWins: 0, pvpLosses: 0 };
-    const diffMeta = hp.bestDiff ? PROGRESS_DIFF_META[hp.bestDiff] : null;
-    const badgeHtml = diffMeta
-      ? `<span class="hero-medal ${diffMeta.cls}">${diffMeta.icon} ${diffMeta.label}</span>`
-      : `<span class="progress-hero-unbeaten">Не пройден</span>`;
-    return `
-      <div class="progress-hero-card ${hp.wins > 0 ? 'cleared' : ''}">
-        <div class="progress-hero-top">
-          <strong>${h.name}</strong>
-          ${badgeHtml}
+  const classicOrder = window.HeroCatalog.HERO_ORDER || [];
+  const secretOrder = window.HeroCatalog.SECRET_HERO_ORDER || [];
+  const activeHeroesOrder = jjkUnlocked && progressHeroesFilter === 'jjk' ? secretOrder : classicOrder;
+
+  let tabBodyHtml = '';
+  if (progressActiveTab === 'heroes') {
+    const heroesHtml = activeHeroesOrder
+      .map((hid) => {
+        const h = window.HeroCatalog.getHero(hid);
+        const hp = (data.heroes && data.heroes[hid]) || {
+          wins: 0,
+          bestDiff: null,
+          bestWave: 0,
+          pvpWins: 0,
+          pvpLosses: 0
+        };
+        const diffMeta = hp.bestDiff ? PROGRESS_DIFF_META[hp.bestDiff] : null;
+        const badgeHtml = diffMeta
+          ? `<span class="hero-medal ${diffMeta.cls}">${diffMeta.icon} ${diffMeta.label}</span>`
+          : `<span class="progress-hero-unbeaten">Не пройден</span>`;
+        return `
+          <div class="progress-hero-card ${hp.wins > 0 ? 'cleared' : ''}">
+            <div class="progress-hero-top">
+              <strong>${h.name}</strong>
+              ${badgeHtml}
+            </div>
+            <div class="progress-hero-stats">
+              PvE: <b>${hp.wins}</b> <span class="progress-dot">•</span> Зал <b>${hp.bestWave}/10</b> <span class="progress-dot">•</span> PvP <b>${hp.pvpWins}/${hp.pvpLosses}</b>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const subToggleHtml = jjkUnlocked
+      ? `
+        <div class="progress-subtoggle" role="tablist" aria-label="Категория героев">
+          <button type="button" class="progress-subtoggle-btn ${progressHeroesFilter === 'classic' ? 'active' : ''}" data-progress-hero-group="classic">Классические (${classicOrder.length})</button>
+          <button type="button" class="progress-subtoggle-btn ${progressHeroesFilter === 'jjk' ? 'active' : ''}" data-progress-hero-group="jjk">Магическая битва (${secretOrder.length})</button>
         </div>
-        <div class="progress-hero-stats">
-          <span>Победы PvE: <b>${hp.wins}</b></span>
-          <span>Лучший зал: <b>${hp.bestWave}/10</b></span>
-          <span>PvP: <b>${hp.pvpWins}П / ${hp.pvpLosses}Пор</b></span>
+      `
+      : '';
+
+    tabBodyHtml = `
+      <div class="progress-tab-pane">
+        ${subToggleHtml}
+        <div class="progress-heroes-grid">${heroesHtml}</div>
+      </div>
+    `;
+  } else {
+    const achsHtml = achs
+      .map(
+        (a) => `
+          <div class="progress-ach-card ${a.unlocked ? 'unlocked' : 'locked'}">
+            <div class="progress-ach-head">
+              <span class="progress-ach-icon">${a.unlocked ? '★' : '☆'}</span>
+              <strong>${a.title}</strong>
+              <span class="progress-ach-state">${a.unlocked ? 'Открыто' : a.progress}</span>
+            </div>
+            <p class="progress-ach-desc">${a.desc}</p>
+          </div>
+        `
+      )
+      .join('');
+
+    tabBodyHtml = `
+      <div class="progress-tab-pane">
+        <div class="progress-ach-grid">${achsHtml}</div>
+        <div class="progress-records-bar">
+          <div class="progress-rec-item"><span>Рекорд (Лёгк.)</span><strong>${formatProgressDuration(t.bestTimeByDiff.easy)}</strong></div>
+          <div class="progress-rec-item"><span>Рекорд (Обыч.)</span><strong>${formatProgressDuration(t.bestTimeByDiff.normal)}</strong></div>
+          <div class="progress-rec-item"><span>Рекорд (Слож.)</span><strong>${formatProgressDuration(t.bestTimeByDiff.hard)}</strong></div>
+          <div class="progress-rec-item"><span>Боссы (Н/П/К)</span><strong>${t.necroKills} / ${t.paladinKills} / ${t.colossusKills}</strong></div>
+          <div class="progress-rec-item"><span>Забегов</span><strong>${t.runsStarted}</strong></div>
         </div>
       </div>
     `;
-  }).join('');
-
-  const achsHtml = achs
-    .map(
-      (a) => `
-        <div class="progress-ach-card ${a.unlocked ? 'unlocked' : 'locked'}">
-          <div class="progress-ach-head">
-            <span class="progress-ach-icon">${a.unlocked ? '★' : '☆'}</span>
-            <strong>${a.title}</strong>
-            <span class="progress-ach-state">${a.progress}</span>
-          </div>
-          <p class="progress-ach-desc">${a.desc}</p>
-        </div>
-      `
-    )
-    .join('');
+  }
 
   ui.progressContent.innerHTML = `
-    <div class="progress-section">
-      <div class="section-title">СВОДКА PVE • ГЛАВА I (ЦИТАДЕЛЬ ПЕПЛА)</div>
-      <div class="progress-stats-grid">
-        <div class="stat-cell"><span>Забегов начато</span><strong>${t.runsStarted}</strong></div>
-        <div class="stat-cell"><span>Побед (Глава I)</span><strong>${t.runsWon}</strong></div>
-        <div class="stat-cell"><span>Лучший зал</span><strong>${t.bestWave} / 10</strong></div>
-        <div class="stat-cell"><span>Всего убийств</span><strong>${t.killsTotal}</strong></div>
+    <div class="progress-summary-row">
+      <div class="progress-kpi">
+        <span>Победы PvE</span>
+        <strong>${t.runsWon}</strong>
       </div>
-      <div class="progress-sub-grid">
-        <div class="stat-cell"><span>Некромант</span><strong>${t.necroKills}</strong></div>
-        <div class="stat-cell"><span>Паладин</span><strong>${t.paladinKills}</strong></div>
-        <div class="stat-cell"><span>Колосс</span><strong>${t.colossusKills}</strong></div>
+      <div class="progress-kpi">
+        <span>Лучший зал</span>
+        <strong>${t.bestWave} / 10</strong>
       </div>
-      <div class="progress-sub-grid">
-        <div class="stat-cell"><span>Рекорд (Лёгкая)</span><strong>${formatProgressDuration(t.bestTimeByDiff.easy)}</strong></div>
-        <div class="stat-cell"><span>Рекорд (Обычная)</span><strong>${formatProgressDuration(t.bestTimeByDiff.normal)}</strong></div>
-        <div class="stat-cell"><span>Рекорд (Сложная)</span><strong>${formatProgressDuration(t.bestTimeByDiff.hard)}</strong></div>
+      <div class="progress-kpi">
+        <span>PvP</span>
+        <strong>${t.pvpWins}/${t.pvpLosses} • ${pvpWinrate}</strong>
       </div>
-    </div>
-
-    <div class="progress-section">
-      <div class="section-title">СВОДКА PVP АРЕНЫ</div>
-      <div class="progress-stats-grid">
-        <div class="stat-cell"><span>Матчей</span><strong>${t.pvpMatches}</strong></div>
-        <div class="stat-cell"><span>Побед</span><strong>${t.pvpWins}</strong></div>
-        <div class="stat-cell"><span>Поражений</span><strong>${t.pvpLosses}</strong></div>
-        <div class="stat-cell"><span>Винрейт</span><strong>${pvpWinrate}</strong></div>
+      <div class="progress-kpi">
+        <span>Убито врагов</span>
+        <strong>${t.killsTotal}</strong>
+      </div>
+      <div class="progress-kpi gold">
+        <span>Достижения</span>
+        <strong>${unlockedCount} / ${achs.length}</strong>
       </div>
     </div>
 
-    <div class="progress-section">
-      <div class="section-title">ЗАСЛУГИ ГЕРОЕВ (7 КЛАССОВ)</div>
-      <div class="progress-heroes-grid">${heroesHtml}</div>
+    <div class="progress-tabs" role="tablist">
+      <button type="button" class="progress-tab-btn ${progressActiveTab === 'achievements' ? 'active' : ''}" data-progress-tab="achievements">Достижения и рекорды</button>
+      <button type="button" class="progress-tab-btn ${progressActiveTab === 'heroes' ? 'active' : ''}" data-progress-tab="heroes">Герои</button>
     </div>
 
-    <div class="progress-section">
-      <div class="section-title">ДОСТИЖЕНИЯ (${unlockedCount} / ${achs.length})</div>
-      <div class="progress-ach-grid">${achsHtml}</div>
-    </div>
+    ${tabBodyHtml}
   `;
 }
 

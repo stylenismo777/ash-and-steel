@@ -1661,28 +1661,6 @@ function syncHud() {
     renderSubBars(gameMode === 'coop' ? others : [], true);
   }
 
-  // Автоматическое затухание верхней панели, если игрок или враг/босс дерётся под ней
-  if (ui.enemyPanel) {
-    let overlapTopHud = false;
-    const checkUnderTopHud = (ent) => {
-      if (!ent || ent.state === 'dead') return false;
-      const sx = ent.x - cam.x;
-      const sy = ent.y - cam.y;
-      return sy < 135 && sx > CANVAS_W * 0.22 && sx < CANVAS_W * 0.78;
-    };
-    if (checkUnderTopHud(me)) {
-      overlapTopHud = true;
-    } else {
-      for (const en of enemies) {
-        if (checkUnderTopHud(en)) {
-          overlapTopHud = true;
-          break;
-        }
-      }
-    }
-    ui.enemyPanel.classList.toggle('hud-faded', overlapTopHud);
-  }
-
   // Инвентарь (4 слота) — иконки, подписи и кулдауны обновляются под выбранного героя
   const meHero = window.HeroCatalog.getHero(me.heroClass);
   updateHudHeroIcons(meHero.id);
@@ -1867,6 +1845,99 @@ function syncHud() {
 
   renderJjkSlotBar(me);
   renderMahoAdaptHud(me);
+  updateHudOcclusion();
+}
+
+let cachedHudOcclusionEls = null;
+
+function getHudOcclusionElements() {
+  if (!cachedHudOcclusionEls) {
+    cachedHudOcclusionEls = [
+      ui.enemyPanel || document.getElementById('enemy-panel'),
+      document.getElementById('vitals-panel'),
+      ui.inventoryPanel || document.getElementById('inventory-panel'),
+      ui.jjkSlotBar || document.getElementById('jjk-slot-bar'),
+      ui.mahoAdaptHud || document.getElementById('maho-adapt-hud'),
+      document.getElementById('altar-hud-badges'),
+      ui.combatLog || document.getElementById('combat-log'),
+      ui.controlsHint || document.getElementById('controls-hint'),
+      ui.trainingPanel || document.getElementById('training-panel')
+    ].filter(Boolean);
+  }
+  return cachedHudOcclusionEls;
+}
+
+function updateHudOcclusion() {
+  const panels = getHudOcclusionElements();
+  if (!panels.length) return;
+
+  const isOverlayOpen =
+    (ui.mainMenu && !ui.mainMenu.classList.contains('hidden')) ||
+    (ui.heroSelectModal && !ui.heroSelectModal.classList.contains('hidden')) ||
+    (ui.matchSetupModal && !ui.matchSetupModal.classList.contains('hidden')) ||
+    (ui.heroDetailsModal && !ui.heroDetailsModal.classList.contains('hidden')) ||
+    (ui.settingsModal && !ui.settingsModal.classList.contains('hidden')) ||
+    (ui.progressModal && !ui.progressModal.classList.contains('hidden')) ||
+    (ui.netModal && !ui.netModal.classList.contains('hidden')) ||
+    (ui.altarModal && !ui.altarModal.classList.contains('hidden')) ||
+    (ui.overlay && !ui.overlay.classList.contains('hidden'));
+
+  if (isOverlayOpen || !canvas) {
+    for (let i = 0; i < panels.length; i++) panels[i].classList.remove('hud-faded');
+    return;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    for (let i = 0; i < panels.length; i++) panels[i].classList.remove('hud-faded');
+    return;
+  }
+
+  const scaleX = rect.width / CANVAS_W;
+  const scaleY = rect.height / CANVAS_H;
+  const scaleR = Math.max(scaleX, scaleY);
+
+  const fighters = [];
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (!p || p.state === 'dead') continue;
+    fighters.push({
+      x: rect.left + (p.x - cam.x) * scaleX,
+      y: rect.top + (p.y - cam.y) * scaleY,
+      r: Math.max(18, (p.radius || 18) * scaleR + 18)
+    });
+  }
+  for (let i = 0; i < enemies.length; i++) {
+    const en = enemies[i];
+    if (!en || en.state === 'dead') continue;
+    fighters.push({
+      x: rect.left + (en.x - cam.x) * scaleX,
+      y: rect.top + (en.y - cam.y) * scaleY,
+      r: Math.max(18, (en.radius || 18) * scaleR + 18)
+    });
+  }
+
+  for (let i = 0; i < panels.length; i++) {
+    const el = panels[i];
+    if (el.classList.contains('hidden') || el.offsetWidth <= 0 || el.offsetHeight <= 0) {
+      el.classList.remove('hud-faded');
+      continue;
+    }
+    const br = el.getBoundingClientRect();
+    let occluded = false;
+    for (let j = 0; j < fighters.length; j++) {
+      const f = fighters[j];
+      const cx = Math.max(br.left, Math.min(f.x, br.right));
+      const cy = Math.max(br.top, Math.min(f.y, br.bottom));
+      const dx = f.x - cx;
+      const dy = f.y - cy;
+      if (dx * dx + dy * dy <= f.r * f.r) {
+        occluded = true;
+        break;
+      }
+    }
+    el.classList.toggle('hud-faded', occluded);
+  }
 }
 
 // ============================================================================

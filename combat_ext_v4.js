@@ -1352,6 +1352,39 @@ function updateJjkPack4StatusEffects(e, dt) {
 }
 
 function updateJjkPack4WorldEffects(_dt) {
+  // Возврат лишних духов Гето без КД после окончания «Утробы проклятий»
+  for (const p of players) {
+    if (!p || p.state === 'dead' || p.heroClass !== 'geto') continue;
+    const hasDomain = jjkDomains.some(
+      (d) => d && d.kind === 'geto_domain' && d.ownerId === p.id && (d.timer || 0) > 0
+    );
+    if (hasDomain) continue;
+
+    const alive = getGetoAliveSpirits(p.id).sort((a, b) => (a.spiritSpawnTime || 0) - (b.spiritSpawnTime || 0));
+    if (alive.length <= 1) continue;
+
+    const ults = alive.filter((s) => s.spiritTier === 'ult');
+    const normals = alive.filter((s) => s.spiritTier !== 'ult');
+    if ((ults.length > 0 && normals.length > 0) || ults.length > 1 || normals.length > 2) {
+      const toReturn = [];
+      if (ults.length > 0) {
+        for (let k = 0; k < ults.length - 1; k++) toReturn.push(ults[k]);
+        for (let k = 0; k < normals.length; k++) toReturn.push(normals[k]);
+      } else {
+        for (let k = 0; k < normals.length - 2; k++) toReturn.push(normals[k]);
+      }
+      for (const sp of toReturn) {
+        sp._getoCdApplied = true;
+        if (p.getoSpiritCds && sp.spiritKind) delete p.getoSpiritCds[sp.spiritKind];
+        dissolveGetoSpirit(sp, false);
+        emitText(sp.x, sp.y - 26, 'ВОЗВРАТ ДУХА', '#d8b4fe', 0.86);
+      }
+      if (toReturn.length > 0) {
+        emitLog(`${p.name}: «Утроба проклятий» рассеялась — лишние духи возвращены без КД.`, 'gold');
+      }
+    }
+  }
+
   // Удаляем погибших духов Гето из массива enemies, вешая персональный КД на вид духа
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
