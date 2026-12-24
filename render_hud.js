@@ -1097,18 +1097,26 @@ function drawFighter(e) {
         chProg = clamp((e.gojoChargeTimer - 0.2) / 0.6, 0, 1);
         chCol = '#ff4d6a';
         chTitle = 'ЗАРЯЖЕННЫЙ КРАСНЫЙ';
+      } else if (e.state === 'gojo_purple200_cast' && (e.superCastTimer || 0) > 0) {
+        chProg = clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 1.3), 0, 1);
+        chCol = '#e879f9';
+        chTitle = '200% ФИОЛЕТОВЫЙ';
       } else if (e.state === 'gojo_e_hold' && (e.gojoChargeTimer || 0) >= 0.26) {
         chProg = clamp((e.gojoChargeTimer - 0.26) / 1.04, 0, 1);
         chCol = '#e879f9';
         chTitle = '200% ФИОЛЕТОВЫЙ';
+      } else if (e.state === 'sukuna_storm_cast' && (e.superCastTimer || 0) > 0) {
+        chProg = clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 1.3), 0, 1);
+        chCol = '#ff2442';
+        chTitle = 'ШКВАЛ РАЗРЕЗОВ';
       } else if (e.state === 'sukuna_e_hold' && (e.sukunaStormCharge || 0) >= 0.26) {
         chProg = clamp((e.sukunaStormCharge - 0.26) / 1.04, 0, 1);
         chCol = '#ff2442';
         chTitle = 'ШКВАЛ РАЗРЕЗОВ';
-      } else if (e.state === 'kashimo_e_hold' && (e.kashimoChargeTimer || 0) >= 0.22) {
+      } else if (e.state === 'kashimo_rmb_hold' && (e.kashimoChargeTimer || 0) >= 0.22) {
         chProg = clamp((e.kashimoChargeTimer - 0.22) / 0.63, 0, 1);
-        chCol = (e.kashimoAmberTimer || 0) > 0 ? '#ffd86b' : '#60efff';
-        chTitle = 'ЗАРЯЖЕННАЯ МОЛНИЯ';
+        chCol = '#c084fc';
+        chTitle = 'ФИОЛЕТОВАЯ МОЛНИЯ 180°';
       }
       if (chTitle) {
         const barW = 84;

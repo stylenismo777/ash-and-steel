@@ -522,6 +522,8 @@ function switchTrainingHero(heroId) {
   nextPlayer.lastAtkSeq = localInput.atkSeq;
   nextPlayer.lastAltSeq = localInput.altSeq || 0;
   nextPlayer.lastSkillSeq = localInput.skillSeq || 0;
+  nextPlayer.lastExtraSkillSeq = localInput.extraSkillSeq || 0;
+  nextPlayer.lastSuperSeq = localInput.superSeq || 0;
   nextPlayer.lastDodgeSeq = localInput.dodgeSeq;
   nextPlayer.lastPotSeq = localInput.potSeq;
   resolveCircleRects(nextPlayer);

@@ -507,8 +507,14 @@
       ctx.beginPath();
       ctx.arc(gx, 0, orbR * 0.55, 0, TAU);
       ctx.fill();
-    } else if (gChK === 'purple200' && gChT >= 0.22) {
-      const p0 = clamp((gChT - 0.22) / 1.08, 0, 1);
+    } else if (
+      (gChK === 'purple200' && gChT >= 0.22) ||
+      (state === 'gojo_purple200_cast' && (e.superCastTimer || 0) > 0)
+    ) {
+      const p0 =
+        state === 'gojo_purple200_cast' && (e.superCastTimer || 0) > 0
+          ? clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 1.3), 0, 1)
+          : clamp((gChT - 0.22) / 1.08, 0, 1);
       const conv = easeInOut(p0);
       const sep = lerp(30 * s, 2.0 * s, conv);
       const gx = 24 * s;
@@ -929,9 +935,13 @@
       ctx.restore();
     }
 
-    // ЗАРЯДКА «ШКВАЛА МИРОВЫХ РАЗРЕЗОВ» СУКУНЫ (удержание E, 1.3с)
-    if (state === 'sukuna_e_hold' && (e.sukunaStormCharge || 0) >= 0.22) {
-      const stProg = clamp((e.sukunaStormCharge - 0.22) / 1.08, 0, 1);
+    // ЗАРЯДКА «ШКВАЛА МИРОВЫХ РАЗРЕЗОВ» СУКУНЫ (кнопка R или удержание E, 1.3с)
+    const isSukunaStormCast = state === 'sukuna_storm_cast' && (e.superCastTimer || 0) > 0;
+    const isSukunaEHold = state === 'sukuna_e_hold' && (e.sukunaStormCharge || 0) >= 0.22;
+    if (isSukunaStormCast || isSukunaEHold) {
+      const stProg = isSukunaStormCast
+        ? clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 1.3), 0, 1)
+        : clamp((e.sukunaStormCharge - 0.22) / 1.08, 0, 1);
       const pulse = 0.85 + 0.15 * Math.sin(time * 22);
       ctx.save();
       drawSoftGlow(

@@ -2539,7 +2539,7 @@
   }
 
   function drawMahitoWorm(ctx, e, opts, anim) {
-    const s = (opts && opts.bodyScale) || 1.0;
+    const s = ((opts && opts.bodyScale) || 1.0) * 1.5;
     const t = anim.time || 0;
     const hurt = anim.hurt;
     const moveAmp = clamp(anim.moveAmp || 0.75, 0.35, 1.15);

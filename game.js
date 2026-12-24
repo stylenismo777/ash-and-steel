@@ -817,6 +817,7 @@ function refreshLocalMovementInput() {
 }
 
 function tick(now) {
+  try {
   const rawDt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
 
@@ -966,7 +967,11 @@ function tick(now) {
 
   render();
   syncHud();
-  requestAnimationFrame(tick);
+  } catch (err) {
+    console.error('[Ash & Steel tick error]', err);
+  } finally {
+    requestAnimationFrame(tick);
+  }
 }
 
 
