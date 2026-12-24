@@ -106,7 +106,7 @@ const JJK_SUPER_SKILL_REGISTRY = {
     cd: 60,
     icon: 'worm',
     getCd: (p) => p.superSkillCd || 0,
-    getActive: (p) => p.state === 'mahito_worm' || (p.mahitoWormTimer || 0) > 0
+    getActive: (p) => p.state === 'mahito_worm_cast' || p.state === 'mahito_worm' || (p.mahitoWormTimer || 0) > 0
   },
   mahoraga: {
     id: 'mahoraga_leap',

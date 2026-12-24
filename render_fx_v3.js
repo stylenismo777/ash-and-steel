@@ -337,6 +337,47 @@
 
     ctx.save();
 
+    // Телеграфия каста «Монстр Трансфигурации (Душевный Червь)» (0.85с)
+    if (state === 'mahito_worm_cast' && (e.superCastTimer || 0) > 0) {
+      const wProg = clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 0.85), 0, 1);
+      const wPulse = 0.82 + 0.18 * Math.sin(time * 24);
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        (26 + wProg * 28) * s * wPulse,
+        'rgba(192, 132, 252, 0.56)',
+        'rgba(88, 28, 135, 0.36)',
+        'rgba(18, 6, 30, 0)'
+      );
+      ctx.save();
+      ctx.strokeStyle = 'rgba(18, 6, 30, 0.85)';
+      ctx.lineWidth = 4.6 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, (24 + wProg * 8) * s, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2.6 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, (24 + wProg * 8) * s, -PI * 0.5, -PI * 0.5 + TAU * wProg);
+      ctx.stroke();
+
+      // Стягивающиеся душевные нити и шипы
+      for (let k = 0; k < 6; k++) {
+        const a = time * 4.2 + (k * TAU) / 6;
+        const rOut = (36 - wProg * 12) * s;
+        const rIn = (14 + wProg * 6) * s;
+        ctx.strokeStyle = k % 2 === 0 ? 'rgba(94, 234, 212, 0.85)' : 'rgba(216, 180, 254, 0.85)';
+        ctx.lineWidth = 1.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+        ctx.lineTo(Math.cos(a + 0.35) * rIn, Math.sin(a + 0.35) * rIn);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     if (isTrueForm) {
       // =====================================================================
       // ИСТИННОЕ ОБЛИЧЬЕ МГНОВЕННОГО УБИЙСТВА ДУШИ (бронированный хитин)

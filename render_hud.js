@@ -1117,6 +1117,10 @@ function drawFighter(e) {
         chProg = clamp((e.kashimoChargeTimer - 0.22) / 0.63, 0, 1);
         chCol = '#c084fc';
         chTitle = 'ФИОЛЕТОВАЯ МОЛНИЯ 180°';
+      } else if (e.state === 'mahito_worm_cast' && (e.superCastTimer || 0) > 0) {
+        chProg = clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 0.85), 0, 1);
+        chCol = '#c084fc';
+        chTitle = 'ТРАНСФИГУРАЦИЯ ЧЕРВЯ';
       }
       if (chTitle) {
         const barW = 84;

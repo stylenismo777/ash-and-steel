@@ -1124,23 +1124,19 @@ function tryMahitoSoulWorm(p, inp) {
 
   p.blocking = false;
   p.blockHoldDuration = 0;
-  p.state = 'mahito_worm';
+  p.state = 'mahito_worm_cast';
   p.stateTimer = 0;
-  p.stateDuration = 2.5;
-  p.mahitoWormTimer = 2.5;
-  p.mahitoWormHitMap = new Map();
-  p.superSkillCd = 60.0 * getAltarCooldownMult(p);
-  p.stamina = 0;
-  p.staminaDelay = 0;
-  p.exhaustedTimer = 0;
+  p.stateDuration = 0.85;
+  p.superCastTimer = 0.85;
+  p.superCastMax = 0.85;
+  p.superCastKind = 'mahito_worm';
   if (inp && typeof inp.aim === 'number') p.angle = inp.aim;
 
-  emitSfx('bossRoar');
-  emitShake(8.0, 0.25);
-  emitFireRing(p.x, p.y, 110, 0.3, 'purple');
-  emitParticles(p.x, p.y, '#9333ea', 28, 50, 230, 0.24, 0.56, 4.0);
-  emitText(p.x, p.y - 48, 'ДУШЕВНЫЙ ЧЕРВЬ!', '#e9d5ff', 1.24);
-  emitLog(`${p.name} превращается в гигантского Душевного Червя на 2.5 с!`, 'blood');
+  emitSfx('parry');
+  emitParticles(p.x, p.y, '#a855f7', 16, 25, 130, 0.18, 0.42, 3.2);
+  emitParticles(p.x, p.y, '#5eead4', 10, 20, 100, 0.16, 0.36, 2.6);
+  emitText(p.x, p.y - 46, 'ТРАНСФИГУРАЦИЯ...', '#d8b4fe', 1.12);
+  emitLog(`${p.name} начинает трансфигурацию в Душевного Червя!`, 'blood');
   return true;
 }
 
@@ -1339,6 +1335,50 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       p.state = 'recovery';
       p.stateTimer = 0;
       p.stateDuration = 0.28;
+    }
+    return true;
+  }
+
+  // Махито: каст трансфигурации в Душевного Червя (0.85с телеграфия)
+  if (p.state === 'mahito_worm_cast') {
+    p.superCastTimer = Math.max(0, (p.superCastTimer || 0) - dt);
+    p.vx *= Math.pow(0.03, dt);
+    p.vy *= Math.pow(0.03, dt);
+    if (inp && typeof inp.aim === 'number') {
+      p.angle = rotateToward(p.angle, inp.aim, 10 * dt);
+    }
+    if (Math.random() < 26 * dt) {
+      const a = Math.random() * TAU;
+      emitParticles(
+        p.x + Math.cos(a) * 26,
+        p.y + Math.sin(a) * 26,
+        Math.random() < 0.65 ? '#a855f7' : '#5eead4',
+        1,
+        15,
+        85,
+        0.16,
+        0.34,
+        3.2
+      );
+    }
+    if (p.superCastTimer <= 0) {
+      p.superCastKind = '';
+      p.state = 'mahito_worm';
+      p.stateTimer = 0;
+      p.stateDuration = 2.5;
+      p.mahitoWormTimer = 2.5;
+      p.mahitoWormHitMap = new Map();
+      p.superSkillCd = 60.0 * getAltarCooldownMult(p);
+      p.stamina = 0;
+      p.staminaDelay = 0;
+      p.exhaustedTimer = 0;
+
+      emitSfx('bossRoar');
+      emitShake(8.0, 0.25);
+      emitFireRing(p.x, p.y, 110, 0.3, 'purple');
+      emitParticles(p.x, p.y, '#9333ea', 28, 50, 230, 0.24, 0.56, 4.0);
+      emitText(p.x, p.y - 48, 'ДУШЕВНЫЙ ЧЕРВЬ!', '#e9d5ff', 1.24);
+      emitLog(`${p.name} превращается в гигантского Душевного Червя на 2.5 с!`, 'blood');
     }
     return true;
   }
