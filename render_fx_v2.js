@@ -729,32 +729,6 @@
     ctx.quadraticCurveTo(headX + 0.5 * s, 1.8 * s, headX - 2.2 * s, 3.0 * s);
     ctx.stroke();
 
-    // Визуал одышки после Блица (клубы пара от дыхания и капли пота)
-    if (isWinded) {
-      ctx.save();
-      const breathPhase = (time * 1.45) % 1;
-      for (let b = 0; b < 3; b++) {
-        const bp = (breathPhase + b * 0.33) % 1;
-        const bx = headX + (9.5 + bp * 11.5) * s;
-        const by = (b - 1) * 3.2 * s + Math.sin(time * 4 + b * 2) * 2.2 * s;
-        const br = (2.1 + bp * 3.2) * s;
-        const ba = Math.sin(bp * PI) * 0.42;
-        ctx.fillStyle = `rgba(226, 232, 240, ${ba.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, TAU);
-        ctx.fill();
-      }
-      // Мелкая капля пота на виске
-      const dropP = (time * 2.1) % 1;
-      const dx = headX + 3.5 * s;
-      const dy = (-9.2 - dropP * 3.5) * s;
-      ctx.fillStyle = `rgba(186, 230, 253, ${(0.85 * (1 - dropP)).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(dx, dy, 1.3 * s, 2.0 * s, 0.3, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-    }
-
     if (state === 'heal') drawBloodFlask(ctx, s);
     drawVoidSlowAura(ctx, e, s, time);
     ctx.restore();
