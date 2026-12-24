@@ -207,12 +207,21 @@ function transformTargetToSlime(target, attacker) {
     target.state === 'sukuna_charging' ||
     target.state === 'gojo_purple_charge' ||
     target.state === 'sukuna_fuga_cast' ||
+    target.state === 'gojo_blue_hold' ||
+    target.state === 'gojo_red_hold' ||
+    target.state === 'gojo_e_hold' ||
+    target.state === 'sukuna_e_hold' ||
+    target.state === 'kashimo_e_hold' ||
     target.state === 'drinking'
   ) {
     target.state = 'idle';
     target.stateTimer = 0;
     target.chargeTimer = 0;
     target.sukunaCharge = 0;
+    target.sukunaStormCharge = 0;
+    target.gojoChargeKind = '';
+    target.gojoChargeTimer = 0;
+    target.kashimoChargeTimer = 0;
   }
 
   emitSfx('guardBreak');
@@ -812,12 +821,157 @@ function tryJjkPack3PlayerAlt(p, inp) {
   return false;
 }
 
+function fireKashimoChargedBolt(p, aimAngle) {
+  const cdMult = getAltarCooldownMult(p);
+  // Сжигает всю текущую проклятую энергию до 0 (сразу начинает нормально копиться обратно)
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.kashimoChargedBoltCd = 12.0 * cdMult;
+  p.kashimoChargeTimer = 0;
+  p.angle = aimAngle;
+  p.jjkLastTech = 'kashimo_bolt';
+
+  const isUlt = (p.kashimoAmberTimer || 0) > 0;
+  const maxRange = 460;
+  const halfWidth = 26;
+  const hitLen = typeof traceTrajectoryDist === 'function' ? traceTrajectoryDist(p.x, p.y, aimAngle, maxRange) : maxRange;
+  const x1 = p.x + Math.cos(aimAngle) * (p.radius + 6);
+  const y1 = p.y + Math.sin(aimAngle) * (p.radius + 6);
+  const x2 = p.x + Math.cos(aimAngle) * Math.max(p.radius + 14, hitLen);
+  const y2 = p.y + Math.sin(aimAngle) * Math.max(p.radius + 14, hitLen);
+
+  const boltColor = isUlt ? '#ffe07d' : '#7aefff';
+  emitKashimoBolt(x1, y1, x2, y2, boltColor, 8.2, 0.42);
+  emitKashimoBolt(x1, y1, x2, y2, '#ffffff', 3.6, 0.34);
+  emitSfx('bossRoar');
+  emitSfx('parry');
+  emitShake(9.5, 0.26);
+  emitParticles(x1, y1, boltColor, 20, 50, 220, 0.18, 0.4, 3.6);
+  emitParticles(x2, y2, boltColor, 26, 55, 260, 0.2, 0.46, 3.8);
+  emitText(p.x, p.y - 46, 'ЗАРЯЖЕННАЯ МОЛНИЯ!', boltColor, 1.22);
+
+  if (typeof destroyBloodSpearsOnSegment === 'function') {
+    destroyBloodSpearsOnSegment(x1, y1, x2, y2, halfWidth, boltColor, 'ИСПЕПЕЛЕНО!');
+  }
+
+  for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+    const tot = colossusTotems[ti];
+    if (tot.hp > 0 && pointToSegmentDist(tot.x, tot.y, x1, y1, x2, y2) <= halfWidth + tot.radius) {
+      hitColossusTotem(tot, p);
+    }
+  }
+
+  const chargedDmg = Math.round(42 * 1.05); // +5% к обычному (44)
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    if (pointToSegmentDist(cand.x, cand.y, x1, y1, x2, y2) <= halfWidth + cand.radius) {
+      const dealt = applyJjkDirectDamage(p, cand, chargedDmg, {
+        dmgType: 'ranged',
+        dmgCategory: isUlt ? 'kashimo_elec_ult' : 'kashimo_elec',
+        pierceArmorRatio: 0.45,
+        isHeavyOrSkill: true
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitSfx('hitHeavy');
+        emitParticles(cand.x, cand.y, boltColor, 22, 45, 220, 0.2, 0.45, 3.8);
+        emitText(cand.x, cand.y - 30, `-${dealt} ПЕРЕГРУЗКА!`, boltColor, 1.18);
+        if (cand.state !== 'dead' && !isDevNoDebuffsFor(cand)) {
+          applyKashimoShock(cand, p, isUlt);
+          if (cand.isPlayer) {
+            // В PvP: переворот экрана строго вверх ногами (180°) на 1.5с!
+            cand.kashimoInvertTimer = Math.max(cand.kashimoInvertTimer || 0, 1.5);
+            emitText(cand.x, cand.y - 52, 'ПЕРЕВОРОТ 180° (1.5с)!', '#7aefff', 1.14);
+          } else if (cand.isBoss) {
+            // Боссам без станлока: электро-сбой/замедление на 1.2с
+            cand.kashimoAuraSlowTimer = Math.max(cand.kashimoAuraSlowTimer || 0, 1.2);
+            cand.disorientTimer = Math.max(cand.disorientTimer || 0, 1.2);
+            emitText(cand.x, cand.y - 48, 'ЭЛЕКТРО-СБОЙ (1.2с)!', '#7aefff', 1.04);
+          } else {
+            // Обычным PvE мобам: электро-оглушение на 1.2с
+            cand.blocking = false;
+            cand.state = 'stagger';
+            cand.stateTimer = 0;
+            cand.stateDuration = Math.max(cand.stateDuration || 0, 1.2);
+            cand.kashimoAuraSlowTimer = Math.max(cand.kashimoAuraSlowTimer || 0, 1.2);
+            emitText(cand.x, cand.y - 48, 'ЭЛЕКТРО-ШОК (1.2с)!', '#7aefff', 1.06);
+          }
+        }
+      }
+    }
+  }
+}
+
+function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
+  if (p.state === 'kashimo_e_hold') {
+    const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
+    p.kashimoChargeTimer = (p.kashimoChargeTimer || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 12 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 210) * 0.45 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    if (!inp.skillHold) {
+      const held = p.kashimoChargeTimer;
+      p.kashimoChargeTimer = 0;
+      p.state = 'idle';
+      if (held < 0.36) {
+        tryKashimoAmber(p, p.angle);
+      }
+      return true;
+    }
+    if (p.kashimoChargeTimer >= 0.22) {
+      if ((p.kashimoExhaustTimer || 0) > 0) {
+        emitText(p.x, p.y - 34, `ИСТОЩЕНИЕ: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.88);
+        p.kashimoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if ((p.kashimoChargedBoltCd || 0) > 0) {
+        emitText(p.x, p.y - 34, `ЗАР. МОЛНИЯ: ${p.kashimoChargedBoltCd.toFixed(1)}с`, '#60efff', 0.88);
+        p.kashimoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if (p.stamina < p.maxStamina * 0.7 && !isDevInfStaminaFor(p)) {
+        emitText(p.x, p.y - 34, 'НУЖНО ≥70% ЭНЕРГИИ!', '#fbbf24', 0.9);
+        p.kashimoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if (Math.random() < 28 * dt) {
+        const col = (p.kashimoAmberTimer || 0) > 0 ? '#ffd86b' : '#60efff';
+        emitParticles(p.x + (Math.random() - 0.5) * 30, p.y + (Math.random() - 0.5) * 30, col, 1, 25, 130, 0.14, 0.3, 3.2);
+      }
+    }
+    if (p.kashimoChargeTimer >= 0.85) {
+      fireKashimoChargedBolt(p, p.angle);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.2;
+    }
+    return true;
+  }
+  return false;
+}
+
 function tryJjkPack3PlayerSkill(p, aimAngle) {
   if (p.heroClass === 'mahito') {
     return tryMahitoTrueForm(p, aimAngle);
   }
   if (p.heroClass === 'kashimo') {
-    return tryKashimoAmber(p, aimAngle);
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'kashimo_e_hold';
+    p.stateTimer = 0;
+    p.kashimoChargeTimer = 0;
+    p.attackOriginAngle = aimAngle;
+    p.angle = aimAngle;
+    return true;
   }
   if (p.heroClass === 'hakari') {
     return tryHakariDomain(p, aimAngle);

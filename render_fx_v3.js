@@ -1088,6 +1088,46 @@
       ctx.stroke();
     }
 
+    // Заряженная Молния Касимо (удержание E, 0.85с): электрическая телеграфия накопления
+    if (state === 'kashimo_e_hold' && (e.kashimoChargeTimer || 0) >= 0.18) {
+      const kProg = clamp((e.kashimoChargeTimer - 0.18) / 0.67, 0, 1);
+      const col = isAmber ? '#ffd86b' : '#60efff';
+      const pulse = 0.85 + 0.15 * Math.sin(time * 26);
+      ctx.save();
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        (22 + kProg * 18) * s * pulse,
+        'rgba(240, 252, 255, 0.68)',
+        isAmber ? 'rgba(255, 210, 80, 0.42)' : 'rgba(96, 239, 255, 0.44)',
+        'rgba(20, 80, 160, 0)'
+      );
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.4 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24 * s, -PI * 0.5, -PI * 0.5 + TAU * kProg);
+      ctx.stroke();
+      const seedBase = Math.floor(time * 22);
+      for (let i = 0; i < 4; i++) {
+        const a0 = time * 4 + (TAU / 4) * i;
+        const a1 = a0 + 1.1;
+        drawLightningArc(
+          ctx,
+          Math.cos(a0) * 14 * s,
+          Math.sin(a0) * 14 * s,
+          Math.cos(a1) * (20 + kProg * 10) * s,
+          Math.sin(a1) * (20 + kProg * 10) * s,
+          seedBase + i * 7,
+          5.5 * s,
+          i % 2 === 0 ? col : '#ffffff',
+          1.7 * s,
+          5
+        );
+      }
+      ctx.restore();
+    }
+
     // Затухающие искры при Истощении
     if (isExhaust && Math.sin(time * 9.0) > 0.35) {
       drawLightningArc(ctx, -6 * s, -8 * s, 4 * s, -12 * s, Math.floor(time * 8), 2.5 * s, 'rgba(148, 210, 224, 0.55)', 1.2 * s, 4);

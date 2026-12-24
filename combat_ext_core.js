@@ -3,6 +3,7 @@
 // (Сатору Годжо, Рёмен Сукуна, Махорага)
 
 const JJK_RANDOM_SLASH_ANGLES = [0, PI * 0.5, PI * 0.25, -PI * 0.25];
+const sukunaStorms = [];
 let jjkBattleElapsed = 0;
 let jjkHeatStep = 0;
 let jjkPvpHeatStep = 0;
@@ -32,8 +33,21 @@ function getJjkCategoryInfo(cat) {
 function clearJjkWorldState() {
   jjkDomains.length = 0;
   jjkSlashes.length = 0;
+  sukunaStorms.length = 0;
   if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) jjkBolts.length = 0;
   if (typeof clearJjkClashState === 'function') clearJjkClashState();
+  if (window.JjkRenderer && window.JjkRenderer.clearSukunaStormOverlay) {
+    window.JjkRenderer.clearSukunaStormOverlay();
+  }
+  if (typeof resetLocalScreenCssFx === 'function') resetLocalScreenCssFx();
+}
+
+function emitSukunaStormFx(phase, dur = 0.8, seed = 1) {
+  if (window.JjkRenderer && window.JjkRenderer.triggerSukunaStormOverlay) {
+    if (phase === 'clear') window.JjkRenderer.clearSukunaStormOverlay();
+    else window.JjkRenderer.triggerSukunaStormOverlay(phase, dur, seed);
+  }
+  sendNetEvent({ k: 'sukunaStorm', phase, dur, seed });
 }
 
 function hasActiveGojoDomain(entity) {
@@ -754,7 +768,8 @@ function detonateGojoBlue(pr, directHitId = null) {
 }
 
 function detonateGojoRed(pr, directHitId = null) {
-  const blastRadius = 95;
+  const isCharged = !!pr.charged;
+  const blastRadius = isCharged ? 132 : 95;
   const owner = players.find((pl) => pl.id === pr.ownerId) || {
     id: pr.ownerId,
     name: pr.ownerName,
@@ -764,12 +779,14 @@ function detonateGojoRed(pr, directHitId = null) {
     y: pr.y
   };
 
-  emitFireRing(pr.x, pr.y, blastRadius, 0.32, 'red');
-  emitImpactCrater(pr.x, pr.y, 44, 'fire');
+  emitFireRing(pr.x, pr.y, blastRadius, isCharged ? 0.4 : 0.32, 'red');
+  if (isCharged) emitFireRing(pr.x, pr.y, blastRadius * 0.58, 0.26, 'red');
+  emitImpactCrater(pr.x, pr.y, isCharged ? 66 : 44, 'fire');
   emitSfx('fireHit');
-  emitShake(7.5, 0.22);
-  emitParticles(pr.x, pr.y, '#ff2e4c', 26, 60, 280, 0.22, 0.5, 4.0);
-  emitParticles(pr.x, pr.y, '#ffd0d8', 12, 35, 180, 0.16, 0.36, 3.0);
+  if (isCharged) emitSfx('guardBreak');
+  emitShake(isCharged ? 11.0 : 7.5, isCharged ? 0.3 : 0.22);
+  emitParticles(pr.x, pr.y, '#ff2e4c', isCharged ? 38 : 26, 65, isCharged ? 350 : 280, 0.22, 0.54, isCharged ? 4.4 : 4.0);
+  emitParticles(pr.x, pr.y, '#ffd0d8', isCharged ? 18 : 12, 35, isCharged ? 230 : 180, 0.16, 0.38, 3.2);
 
   if (typeof interactJjkTechWithBloodSpears === 'function') {
     interactJjkTechWithBloodSpears('jjk_red', pr.x, pr.y, blastRadius + 30, { ownerId: pr.ownerId, burst: true });
@@ -781,9 +798,24 @@ function detonateGojoRed(pr, directHitId = null) {
     const d = dist(pr.x, pr.y, cand.x, cand.y);
     if (d <= blastRadius + cand.radius) {
       const pushAng = d > 1 ? Math.atan2(cand.y - pr.y, cand.x - pr.x) : pr.angle;
-      const kbMult = cand.isBoss ? 0.38 : 1.0;
-      cand.vx += Math.cos(pushAng) * 460 * kbMult;
-      cand.vy += Math.sin(pushAng) * 460 * kbMult;
+      const kbMult = cand.isBoss ? 0.42 : 1.0;
+      if (isCharged) {
+        cand.vx = Math.cos(pushAng) * 1180 * kbMult;
+        cand.vy = Math.sin(pushAng) * 1180 * kbMult;
+        if (
+          !cand.isBoss &&
+          !isDevNoDebuffsFor(cand) &&
+          (cand.jjkDomCastTimer || 0) <= 0
+        ) {
+          cand.blocking = false;
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = Math.max(cand.stateDuration || 0, cand.isPlayer ? 0.26 : 0.38);
+        }
+      } else {
+        cand.vx += Math.cos(pushAng) * 460 * kbMult;
+        cand.vy += Math.sin(pushAng) * 460 * kbMult;
+      }
       if (cand.id !== directHitId) {
         const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
           dmgType: 'ranged',
@@ -792,7 +824,7 @@ function detonateGojoRed(pr, directHitId = null) {
           consumePredator: false
         });
         if (dealt > 0) {
-          emitText(cand.x, cand.y - 28, `-${dealt} КРАСНЫЙ!`, '#ff4d6a', 1.05);
+          emitText(cand.x, cand.y - 28, isCharged ? `-${dealt} ЗАР. КРАСНЫЙ!` : `-${dealt} КРАСНЫЙ!`, '#ff4d6a', isCharged ? 1.15 : 1.05);
         }
       }
     }
@@ -879,17 +911,129 @@ function fireSukunaWorldSlash(p, aimAngle) {
   p.jjkLastTech = 'sukuna_dismantle';
   const baseDmg = gameMode === 'pvp' ? Math.round(44 * PVP_BALANCE.sukunaWorldSlashDamageMult) : 44;
   const speed = 680;
-  const sx = p.x + Math.cos(aimAngle) * (p.radius + 16);
-  const sy = p.y + Math.sin(aimAngle) * (p.radius + 16);
-  spawnProjectile(p, 'jjk_dismantle', sx, sy, aimAngle, baseDmg, speed, 28, {
-    life: 380 / speed,
+  const sx = p.x + Math.cos(aimAngle) * (p.radius + 18);
+  const sy = p.y + Math.sin(aimAngle) * (p.radius + 18);
+  spawnProjectile(p, 'jjk_dismantle', sx, sy, aimAngle, baseDmg, speed, 50, {
+    life: 450 / speed,
     hitIds: new Set()
   });
-  spawnJjkSlashVisual(sx, sy, aimAngle + PI * 0.5, 96, true, '#ff1e3c');
+  spawnJjkSlashVisual(sx, sy, aimAngle + PI * 0.5, 150, true, '#ff1e3c');
   emitSfx('swingHeavy');
+  emitShake(7.5, 0.2);
+  emitParticles(sx, sy, '#ff2442', 22, 55, 240, 0.2, 0.48, 3.8);
+  emitText(p.x, p.y - 40, 'МИРОВОЙ РАЗРЕЗ!', '#ff425e', 1.2);
+}
+
+function launchSukunaWorldStorm(p) {
+  const cdMult = getAltarCooldownMult(p);
+  p.sukunaStormCd = 60.0 * cdMult;
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.sukunaExhaustTimer = 3.5;
+  p.sukunaStormCharge = 0;
+  p.jjkLastTech = 'sukuna_dismantle';
+
+  const seed = Math.floor(Math.random() * 10000) + 1;
+  sukunaStorms.push({
+    ownerId: p.id,
+    ownerName: p.name,
+    ownerIsPlayer: !!p.isPlayer,
+    team: p.team,
+    phase: 'telegraph',
+    timer: 0.8,
+    ticksLeft: 5,
+    tickAccum: 0,
+    seed
+  });
+
+  emitSukunaStormFx('telegraph', 0.8, seed);
+  emitSfx('bossRoar');
+  emitShake(8.0, 0.26);
+  emitParticles(p.x, p.y, '#ff1e3c', 30, 50, 260, 0.24, 0.56, 4.0);
+  emitText(p.x, p.y - 54, 'ШКВАЛ МИРОВЫХ РАЗРЕЗОВ!', '#ff2442', 1.28);
+  emitText(p.x, p.y - 30, 'ИСТОЩЕНИЕ ХРАМА!', '#ff8096', 1.02);
+  emitLog(`${p.name} обрушивает «Шквал Мировых Разрезов» на всю арену (Истощение Храма 3.5 с)!`, 'blood');
+}
+
+function launchGojoPurple200(p) {
+  const cdMult = getAltarCooldownMult(p);
+  p.gojoPurple200Cd = 60.0 * cdMult;
+  p.gojoChargeKind = '';
+  p.gojoChargeTimer = 0;
+  p.jjkLastTech = 'gojo_purple';
+
+  const sx = p.x + Math.cos(p.angle) * (p.radius + 26);
+  const sy = p.y + Math.sin(p.angle) * (p.radius + 26);
+  const basePurple = gameMode === 'pvp' ? Math.round(56 * PVP_BALANCE.gojoPurpleDamageMult) : 56;
+  const dmg200 = Math.round(basePurple * 1.25);
+  spawnProjectile(p, 'jjk_purple', sx, sy, p.angle, dmg200, 460, 138, {
+    life: 1.9,
+    hitIds: new Set(),
+    charged: true
+  });
+
+  // Расплата «Перегрев мозга»: энергия в 0 (сразу регенерирует), стамина/перекаты свободны, 3с реверс WASD, 4с блок техник
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.gojoReverseTimer = 3.0;
+  p.gojoBrainOverheatTimer = 4.0;
+
+  emitSfx('bossRoar');
+  emitSfx('fireHit');
+  emitShake(13.5, 0.42);
+  emitHitCinematic(sx, sy, 0.48);
+  emitImpactCrater(sx, sy, 86, 'fire');
+  emitParticles(sx, sy, '#a855f7', 38, 70, 340, 0.26, 0.62, 4.8);
+  emitParticles(p.x, p.y - 8, '#dc2626', 16, 25, 110, 0.25, 0.55, 3.2);
+  emitText(p.x, p.y - 56, '200% ПУСТОЙ ФИОЛЕТОВЫЙ!', '#e879f9', 1.32);
+  emitText(p.x, p.y - 32, 'ПЕРЕГРЕВ МОЗГА!', '#ff4d6a', 1.12);
+  emitLog(`${p.name} выпускает 200% Пустой Фиолетовый и получает «Перегрев мозга» (4 с)!`, 'gold');
+}
+
+function launchGojoChargedRed(p) {
+  const cdMult = getAltarCooldownMult(p);
+  spendStamina(p, 30);
+  p.gojoRedChargeCd = 8.0 * cdMult;
+  p.rmbCooldown = Math.max(p.rmbCooldown || 0, 4.5 * cdMult);
+  p.staminaDelay = 0.85;
+  p.gojoChargeKind = '';
+  p.gojoChargeTimer = 0;
+  p.jjkLastTech = 'gojo_red';
+
+  const baseRed = gameMode === 'pvp' ? Math.round(30 * PVP_BALANCE.gojoRedDamageMult) : 30;
+  const dmg = Math.round(baseRed * 1.2);
+  const sx = p.x + Math.cos(p.angle) * (p.radius + 16);
+  const sy = p.y + Math.sin(p.angle) * (p.radius + 16);
+  spawnProjectile(p, 'jjk_red', sx, sy, p.angle, dmg, 720, 18, {
+    life: 0.95,
+    charged: true
+  });
+  emitSfx('fireball');
   emitShake(6.5, 0.18);
-  emitParticles(sx, sy, '#ff2442', 18, 50, 220, 0.2, 0.45, 3.6);
-  emitText(p.x, p.y - 40, 'МИРОВОЙ РАЗРЕЗ!', '#ff425e', 1.18);
+  emitParticles(sx, sy, '#ff2e4c', 20, 45, 210, 0.18, 0.42, 3.6);
+  emitText(p.x, p.y - 42, 'ЗАРЯЖЕННЫЙ КРАСНЫЙ!', '#ff4d6a', 1.16);
+}
+
+function launchGojoOrbitalBlue(p) {
+  const cdMult = getAltarCooldownMult(p);
+  spendStamina(p, 36);
+  p.gojoOrbitCd = 12.0 * cdMult;
+  p.gojoOrbitTimer = 1.5;
+  p.gojoOrbitLockTimer = 1.85; // 1.5с кручения + 0.35с после окончания
+  p.gojoOrbitAngle = p.angle;
+  p.gojoOrbitRadius = 75;
+  p.gojoOrbitTick = 0;
+  p.staminaDelay = 0.85;
+  p.gojoChargeKind = '';
+  p.gojoChargeTimer = 0;
+  p.jjkLastTech = 'gojo_blue';
+
+  emitSfx('parry');
+  emitShake(5.5, 0.18);
+  emitParticles(p.x, p.y, '#4cc9ff', 22, 40, 200, 0.2, 0.48, 3.6);
+  emitText(p.x, p.y - 44, 'ОРБИТАЛЬНЫЙ СИНИЙ!', '#5ce1ff', 1.18);
 }
 
 function trySukunaFuga(p, aimAngle) {
@@ -1095,12 +1239,33 @@ function triggerMahoragaDashSlam(p) {
 function tryJjkPlayerAttack(p, inp, isVolley) {
   if (isVolley) return false;
   if (p.heroClass === 'gojo') {
-    if (inp.atkHold && inp.block && tryStartGojoPurple(p, inp.aim)) {
+    if ((p.gojoBrainOverheatTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
       return true;
     }
-    return tryGojoBlue(p, inp.aim);
+    if (inp.atkHold && inp.block && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+      return true;
+    }
+    if ((p.gojoOrbitLockTimer || 0) > 0) {
+      return tryGojoBlue(p, inp.aim);
+    }
+    const canCast = p.state === 'idle' || (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.72);
+    if (!canCast) return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'gojo_blue_hold';
+    p.stateTimer = 0;
+    p.gojoChargeKind = 'blue';
+    p.gojoChargeTimer = 0;
+    p.attackOriginAngle = inp.aim;
+    p.angle = inp.aim;
+    return true;
   }
   if (p.heroClass === 'sukuna') {
+    if ((p.sukunaExhaustTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ИСТОЩЕНИЕ ХРАМА: ${p.sukunaExhaustTimer.toFixed(1)}с`, '#ff4d6a', 0.88);
+      return true;
+    }
     const hero = window.HeroCatalog.getHero('sukuna');
     const isBlockCounter = (p.counterReadyTimer || 0) > 0;
     const cost = isBlockCounter ? 14 : hero.staminaCost || 18;
@@ -1141,13 +1306,34 @@ function tryJjkPlayerAttack(p, inp, isVolley) {
 
 function tryJjkPlayerAlt(p, inp) {
   if (p.heroClass === 'gojo') {
-    if (inp.atkHold && inp.block && tryStartGojoPurple(p, inp.aim)) {
+    if ((p.gojoBrainOverheatTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
       return true;
     }
-    tryGojoRed(p, inp.aim);
+    if (inp.atkHold && inp.block && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+      return true;
+    }
+    // Во время кручения Орбитального Синего (+0.35с) разрешён только обычный быстрый Красный
+    if ((p.gojoOrbitLockTimer || 0) > 0) {
+      tryGojoRed(p, inp.aim);
+      return true;
+    }
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'gojo_red_hold';
+    p.stateTimer = 0;
+    p.gojoChargeKind = 'red';
+    p.gojoChargeTimer = 0;
+    p.attackOriginAngle = inp.aim;
+    p.angle = inp.aim;
     return true;
   }
   if (p.heroClass === 'sukuna') {
+    if ((p.sukunaExhaustTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ИСТОЩЕНИЕ ХРАМА: ${p.sukunaExhaustTimer.toFixed(1)}с`, '#ff4d6a', 0.88);
+      return true;
+    }
     trySukunaFuga(p, inp.aim);
     return true;
   }
@@ -1266,6 +1452,52 @@ function activateSukunaShrine(p, _aimAngle) {
   emitLog(`${p.name} раскрывает территорию: Зловещее Святилище (10 с, радиус ${rad} px)!`, 'blood');
 }
 
+function launchGojoVoidSkill(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('gojo');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return;
+  }
+  const cost = hero.skillStamina || 34;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return;
+  }
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 50.0) * getAltarCooldownMult(p);
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'void', aimAngle, 'Безграничная Пустота');
+  } else {
+    activateGojoVoid(p, aimAngle);
+  }
+}
+
+function launchSukunaShrineSkill(p, aimAngle) {
+  const hero = window.HeroCatalog.getHero('sukuna');
+  if ((p.skillCooldown || 0) > 0) {
+    emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
+    return;
+  }
+  const cost = hero.skillStamina || 36;
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, cost)) {
+    emitText(p.x, p.y - 28, 'НЕТ ПРОКЛ. ЭНЕРГИИ', '#d48b63', 0.85);
+    return;
+  }
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.angle = aimAngle;
+  spendStamina(p, cost);
+  p.skillCooldown = (hero.skillCooldown || 48.0) * getAltarCooldownMult(p);
+  if (typeof startJjkDomainCast === 'function') {
+    startJjkDomainCast(p, 'shrine', aimAngle, 'Зловещее Святилище');
+  } else {
+    activateSukunaShrine(p, aimAngle);
+  }
+}
+
 function tryJjkPlayerSkill(p, aimAngle) {
   if (typeof tryJjkPack2PlayerSkill === 'function' && tryJjkPack2PlayerSkill(p, aimAngle)) {
     return true;
@@ -1278,6 +1510,41 @@ function tryJjkPlayerSkill(p, aimAngle) {
   }
   if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
   if ((p.jjkDomCastTimer || 0) > 0) return true;
+
+  // Годжо и Сукуна: короткий клик E — Территория, удержание E (1.3с) — 200% Фиолетовый / Шквал Мировых Разрезов
+  if (p.heroClass === 'gojo') {
+    if ((p.gojoBrainOverheatTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
+      return true;
+    }
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'gojo_e_hold';
+    p.stateTimer = 0;
+    p.gojoChargeKind = 'purple200';
+    p.gojoChargeTimer = 0;
+    p.attackOriginAngle = aimAngle;
+    p.angle = aimAngle;
+    return true;
+  }
+
+  if (p.heroClass === 'sukuna') {
+    if ((p.sukunaExhaustTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ИСТОЩЕНИЕ ХРАМА: ${p.sukunaExhaustTimer.toFixed(1)}с`, '#ff4d6a', 0.88);
+      return true;
+    }
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'sukuna_e_hold';
+    p.stateTimer = 0;
+    p.sukunaStormCharge = 0;
+    p.attackOriginAngle = aimAngle;
+    p.angle = aimAngle;
+    return true;
+  }
+
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if ((p.skillCooldown || 0) > 0) {
@@ -1302,24 +1569,6 @@ function tryJjkPlayerSkill(p, aimAngle) {
   p.angle = aimAngle;
   spendStamina(p, cost);
   p.skillCooldown = (hero.skillCooldown || 28.0) * getAltarCooldownMult(p);
-
-  if (p.heroClass === 'gojo') {
-    if (typeof startJjkDomainCast === 'function') {
-      startJjkDomainCast(p, 'void', aimAngle, 'Безграничная Пустота');
-    } else {
-      activateGojoVoid(p, aimAngle);
-    }
-    return true;
-  }
-
-  if (p.heroClass === 'sukuna') {
-    if (typeof startJjkDomainCast === 'function') {
-      startJjkDomainCast(p, 'shrine', aimAngle, 'Зловещее Святилище');
-    } else {
-      activateSukunaShrine(p, aimAngle);
-    }
-    return true;
-  }
 
   if (p.heroClass === 'mahoraga') {
     // «Рёв и Поворот Колеса»: снимаем станы и все дебаффы (вырывается даже из Безграничной Пустоты!)
@@ -1397,7 +1646,17 @@ function updateJjkPlayerPreState(p, inp, dt) {
   // Таймеры JJK-героев (тикают у всех игроков, чтобы не залипали)
   p.voidSlowTimer = Math.max(0, (p.voidSlowTimer || 0) - dt);
   p.gojoPurpleCd = Math.max(0, (p.gojoPurpleCd || 0) - dt);
+  p.gojoOrbitCd = Math.max(0, (p.gojoOrbitCd || 0) - dt);
+  p.gojoRedChargeCd = Math.max(0, (p.gojoRedChargeCd || 0) - dt);
+  p.gojoPurple200Cd = Math.max(0, (p.gojoPurple200Cd || 0) - dt);
+  p.gojoOrbitLockTimer = Math.max(0, (p.gojoOrbitLockTimer || 0) - dt);
+  p.gojoBrainOverheatTimer = Math.max(0, (p.gojoBrainOverheatTimer || 0) - dt);
+  p.gojoReverseTimer = Math.max(0, (p.gojoReverseTimer || 0) - dt);
   p.sukunaLmbCd = Math.max(0, (p.sukunaLmbCd || 0) - dt);
+  p.sukunaStormCd = Math.max(0, (p.sukunaStormCd || 0) - dt);
+  p.sukunaExhaustTimer = Math.max(0, (p.sukunaExhaustTimer || 0) - dt);
+  p.kashimoChargedBoltCd = Math.max(0, (p.kashimoChargedBoltCd || 0) - dt);
+  p.kashimoInvertTimer = Math.max(0, (p.kashimoInvertTimer || 0) - dt);
   p.mahoAdaptCd = Math.max(0, (p.mahoAdaptCd || 0) - dt);
   p.mahoWheelFlash = Math.max(0, (p.mahoWheelFlash || 0) - dt);
   p.mahoAdaptBuffTimer = Math.max(0, (p.mahoAdaptBuffTimer || 0) - dt);
@@ -1408,11 +1667,92 @@ function updateJjkPlayerPreState(p, inp, dt) {
 
   if (isDevInfSkillsFor(p)) {
     p.gojoPurpleCd = 0;
+    p.gojoOrbitCd = 0;
+    p.gojoRedChargeCd = 0;
+    p.gojoPurple200Cd = 0;
     p.gojoInfinityCd = 0;
+    p.sukunaStormCd = 0;
+    p.kashimoChargedBoltCd = 0;
     p.mahoAdaptCd = 0;
   }
 
   if (p.heroClass === 'gojo') {
+    if ((p.gojoBrainOverheatTimer || 0) > 0 && Math.random() < 10 * dt) {
+      particles.push({
+        x: p.x + (Math.random() - 0.5) * 14,
+        y: p.y - 6 + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -14 - Math.random() * 24,
+        life: 0.34,
+        maxLife: 0.34,
+        color: '#dc2626',
+        size: 2.8
+      });
+    }
+
+    // Активный Орбитальный Синий: 1 полный оборот (360°) за 1.5с, радиус 75 -> 165 px
+    if ((p.gojoOrbitTimer || 0) > 0) {
+      p.gojoOrbitTimer = Math.max(0, p.gojoOrbitTimer - dt);
+      const prog = 1 - clamp(p.gojoOrbitTimer / 1.5, 0, 1);
+      p.gojoOrbitAngle = normalizeAngle((p.gojoOrbitAngle || 0) + (TAU / 1.5) * dt);
+      p.gojoOrbitRadius = lerp(75, 165, prog);
+      const ox = p.x + Math.cos(p.gojoOrbitAngle) * p.gojoOrbitRadius;
+      const oy = p.y + Math.sin(p.gojoOrbitAngle) * p.gojoOrbitRadius;
+
+      if (Math.random() < 26 * dt) {
+        particles.push({
+          x: ox + (Math.random() - 0.5) * 26,
+          y: oy + (Math.random() - 0.5) * 26,
+          vx: (Math.random() - 0.5) * 40,
+          vy: (Math.random() - 0.5) * 40,
+          life: 0.22,
+          maxLife: 0.22,
+          color: Math.random() < 0.5 ? '#5ce1ff' : '#e0f7ff',
+          size: 3.4
+        });
+      }
+
+      if (typeof interactJjkTechWithBloodSpears === 'function') {
+        interactJjkTechWithBloodSpears('jjk_blue', ox, oy, 150, { ownerId: p.id, dt });
+      }
+
+      p.gojoOrbitTick = (p.gojoOrbitTick || 0) - dt;
+      const doDmgTick = p.gojoOrbitTick <= 0;
+      if (doDmgTick) p.gojoOrbitTick = 0.25;
+      const tickDmg = gameMode === 'pvp' ? 7 : 8;
+
+      for (const cand of [...players, ...enemies]) {
+        if (cand.id === p.id || cand.state === 'dead') continue;
+        if (isFriendly(p, cand)) continue;
+        const d = dist(ox, oy, cand.x, cand.y);
+        // Притягивание и кручение врагов (перекат / дэш / i-frames позволяют вырваться!)
+        const dodgingOut = cand.state === 'dodge' || cand.state === 'skill_dash' || (cand.invulnTimer || 0) > 0;
+        if (!dodgingOut && d <= 130 + cand.radius) {
+          if (d > 10) {
+            const pullAng = Math.atan2(oy - cand.y, ox - cand.x);
+            const pullFactor = cand.isBoss ? 0.32 : 1.0;
+            const moveStep = Math.min(d - 8, 360 * dt) * pullFactor;
+            cand.x += Math.cos(pullAng) * moveStep;
+            cand.y += Math.sin(pullAng) * moveStep;
+            cand.vx = lerp(cand.vx, Math.cos(pullAng) * 320 * pullFactor, 10 * dt);
+            cand.vy = lerp(cand.vy, Math.sin(pullAng) * 320 * pullFactor, 10 * dt);
+            resolveCircleRects(cand);
+          }
+        }
+        if (doDmgTick && (cand.invulnTimer || 0) <= 0 && d <= 72 + cand.radius) {
+          const dealt = applyJjkDirectDamage(p, cand, tickDmg, {
+            dmgType: 'ranged',
+            dmgCategory: 'gojo_blue_red',
+            isHeavyOrSkill: false,
+            consumePredator: false
+          });
+          if (dealt > 0) {
+            emitText(cand.x, cand.y - 24, `-${dealt}`, '#5ce1ff', 0.88);
+          }
+        }
+      }
+    }
+
     if ((p.gojoInfinityTimer || 0) > 0) {
       p.gojoInfinityTimer = Math.max(0, p.gojoInfinityTimer - dt);
       if (p.gojoInfinityTimer <= 0) {
@@ -1438,7 +1778,7 @@ function updateJjkPlayerPreState(p, inp, dt) {
     // Проверка комбо ЛКМ + ПКМ -> Пустотный Фиолетовый
     if (!inp.atkHold || !inp.block) {
       p.gojoComboLock = false;
-    } else if (!p.gojoComboLock) {
+    } else if (!p.gojoComboLock && (p.gojoBrainOverheatTimer || 0) <= 0 && (p.gojoOrbitLockTimer || 0) <= 0) {
       tryStartGojoPurple(p, inp.aim);
     }
   }
@@ -1595,6 +1935,168 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
       p.stateTimer = 0;
       p.stateDuration = 0.28;
     }
+    return true;
+  }
+
+  // Годжо: удержание ЛКМ (0.9с -> Орбитальный Синий, короткий клик -> обычный Синий)
+  if (p.state === 'gojo_blue_hold') {
+    p.gojoChargeKind = 'blue';
+    p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 14 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 196) * 0.58 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    if (inp.block && p.gojoChargeTimer < 0.24 && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+      return true;
+    }
+
+    const canOrbit = (p.gojoOrbitCd || 0) <= 0 && (p.gojoOrbitLockTimer || 0) <= 0 && p.exhaustedTimer <= 0 && p.stamina >= 36;
+    if (!inp.atkHold || (!canOrbit && p.gojoChargeTimer >= 0.18)) {
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+      p.state = 'idle';
+      tryGojoBlue(p, p.angle);
+      return true;
+    }
+    if (p.gojoChargeTimer >= 0.2 && Math.random() < 22 * dt) {
+      emitParticles(p.x + Math.cos(p.angle) * 20, p.y + Math.sin(p.angle) * 20, '#5ce1ff', 1, 15, 85, 0.14, 0.3, 3.0);
+    }
+    if (p.gojoChargeTimer >= 0.9) {
+      launchGojoOrbitalBlue(p);
+      p.state = 'idle';
+      p.stateTimer = 0;
+    }
+    return true;
+  }
+
+  // Годжо: удержание ПКМ (0.8с -> Заряженный Красный, короткий клик -> обычный Красный)
+  if (p.state === 'gojo_red_hold') {
+    p.gojoChargeKind = 'red';
+    p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 14 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 196) * 0.52 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    if (inp.atkHold && p.gojoChargeTimer < 0.24 && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+      return true;
+    }
+
+    const canChargedRed = (p.gojoRedChargeCd || 0) <= 0 && (p.gojoOrbitLockTimer || 0) <= 0 && p.exhaustedTimer <= 0 && p.stamina >= 30;
+    if (!inp.block || (!canChargedRed && p.gojoChargeTimer >= 0.18)) {
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+      p.state = 'idle';
+      tryGojoRed(p, p.angle);
+      return true;
+    }
+    if (p.gojoChargeTimer >= 0.2 && Math.random() < 24 * dt) {
+      emitParticles(p.x + Math.cos(p.angle) * 22, p.y + Math.sin(p.angle) * 22, '#ff2e4c', 1, 20, 95, 0.14, 0.3, 3.2);
+    }
+    if (p.gojoChargeTimer >= 0.8) {
+      launchGojoChargedRed(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.24;
+    }
+    return true;
+  }
+
+  // Годжо: удержание E (1.3с -> 200% Пустой Фиолетовый, короткий клик -> Безграничная Пустота)
+  if (p.state === 'gojo_e_hold') {
+    p.gojoChargeKind = 'purple200';
+    p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 196) * 0.22 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    if (!inp.skillHold) {
+      const held = p.gojoChargeTimer;
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+      p.state = 'idle';
+      if (held < 0.38) {
+        launchGojoVoidSkill(p, p.angle);
+      }
+      return true;
+    }
+    if (p.gojoChargeTimer >= 0.26) {
+      if ((p.gojoOrbitLockTimer || 0) > 0) {
+        emitText(p.x, p.y - 34, 'ОРБИТА СИНЕГО АКТИВНА!', '#5ce1ff', 0.9);
+        p.gojoChargeKind = '';
+        p.gojoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if ((p.gojoPurple200Cd || 0) > 0) {
+        emitText(p.x, p.y - 34, `200% ФИОЛЕТОВЫЙ: ${p.gojoPurple200Cd.toFixed(1)}с`, '#c87aff', 0.9);
+        p.gojoChargeKind = '';
+        p.gojoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if (Math.random() < 32 * dt) {
+        const col = Math.random() < 0.34 ? '#4cc9ff' : Math.random() < 0.67 ? '#ff2e4c' : '#c084fc';
+        emitParticles(p.x + Math.cos(p.angle) * 28, p.y + Math.sin(p.angle) * 28, col, 1, 20, 120, 0.16, 0.34, 3.6);
+      }
+    }
+    if (p.gojoChargeTimer >= 1.3) {
+      launchGojoPurple200(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.32;
+    }
+    return true;
+  }
+
+  // Сукуна: удержание E (1.3с -> Шквал Мировых Разрезов, короткий клик -> Зловещее Святилище)
+  if (p.state === 'sukuna_e_hold') {
+    p.sukunaStormCharge = (p.sukunaStormCharge || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 194) * 0.14 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    if (!inp.skillHold) {
+      const held = p.sukunaStormCharge;
+      p.sukunaStormCharge = 0;
+      p.state = 'idle';
+      if (held < 0.38) {
+        launchSukunaShrineSkill(p, p.angle);
+      }
+      return true;
+    }
+    if (p.sukunaStormCharge >= 0.26) {
+      if ((p.sukunaStormCd || 0) > 0) {
+        emitText(p.x, p.y - 34, `ШКВАЛ: ${p.sukunaStormCd.toFixed(1)}с`, '#ff425e', 0.9);
+        p.sukunaStormCharge = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if (Math.random() < 30 * dt) {
+        const col = Math.random() < 0.6 ? '#ff1e3c' : '#18060c';
+        emitParticles(p.x + (Math.random() - 0.5) * 32, p.y + (Math.random() - 0.5) * 32, col, 1, 25, 115, 0.15, 0.32, 3.4);
+      }
+    }
+    if (p.sukunaStormCharge >= 1.3) {
+      launchSukunaWorldStorm(p);
+      p.state = 'idle';
+      p.stateTimer = 0;
+    }
+    return true;
+  }
+
+  if (typeof updateJjkPack3PlayerCustomState === 'function' && updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt)) {
     return true;
   }
 
@@ -1853,7 +2355,7 @@ function updateJjkProjectileStep(pr, idx, dt) {
             emitImpactCrater(cand.x, cand.y, 46, 'fire');
             emitText(cand.x, cand.y - 34, `-${dealt} ФИОЛЕТОВЫЙ!`, '#d49eff', 1.2);
           } else {
-            spawnJjkSlashVisual(cand.x, cand.y, pr.angle + PI * 0.5, 92, true, '#ff1e3c');
+            spawnJjkSlashVisual(cand.x, cand.y, pr.angle + PI * 0.5, 140, true, '#ff1e3c');
             emitBlood(cand.x, cand.y, pr.angle, true);
             emitText(cand.x, cand.y - 32, `-${dealt} МИРОВОЙ РАЗРЕЗ!`, '#ff425e', 1.15);
             onSukunaSlashHit(owner, cand);
@@ -2072,7 +2574,77 @@ function updateJjkWorldEffects(dt) {
     }
   }
 
-  // 2. Таймеры визуальных разрезов и эффекты Пакетов 3 и 4
+  // 2. Таймеры визуальных разрезов, Шквал Мировых Разрезов Сукуны и эффекты Пакетов 3 и 4
+  for (let si = sukunaStorms.length - 1; si >= 0; si--) {
+    const st = sukunaStorms[si];
+    st.timer -= dt;
+    if (st.phase === 'telegraph') {
+      if (st.timer <= 0) {
+        st.phase = 'barrage';
+        st.timer = 0.7;
+        st.ticksLeft = 5;
+        st.tickAccum = 0;
+        emitSukunaStormFx('barrage', 0.7, st.seed);
+        emitSfx('swingHeavy');
+        emitShake(11.0, 0.35);
+      }
+    } else if (st.phase === 'barrage') {
+      st.tickAccum -= dt;
+      if (st.tickAccum <= 0 && st.ticksLeft > 0) {
+        st.ticksLeft--;
+        st.tickAccum = 0.14;
+        const owner = players.find((pl) => pl.id === st.ownerId) || {
+          id: st.ownerId,
+          name: st.ownerName,
+          isPlayer: st.ownerIsPlayer,
+          heroClass: 'sukuna',
+          team: st.team,
+          x: WORLD_W * 0.5,
+          y: WORLD_H * 0.5
+        };
+        const baseTickDmg = gameMode === 'pvp' ? 13 : 16;
+        let hitAny = false;
+        let firstHit = null;
+        for (const cand of [...players, ...enemies]) {
+          if (cand.id === st.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
+          if (isFriendly(owner, cand)) continue;
+          const blocked = !!(cand.blocking || cand.state === 'guard');
+          const tickDmg = blocked ? Math.max(1, Math.round(baseTickDmg * 0.55)) : baseTickDmg;
+          const slAng = JJK_RANDOM_SLASH_ANGLES[Math.floor(Math.random() * JJK_RANDOM_SLASH_ANGLES.length)];
+          spawnJjkSlashVisual(
+            cand.x + (Math.random() - 0.5) * 24,
+            cand.y + (Math.random() - 0.5) * 24,
+            slAng,
+            96,
+            true,
+            '#ff1e3c'
+          );
+          const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
+            dmgType: 'ranged',
+            dmgCategory: 'sukuna_slash',
+            pierceArmorRatio: 0.5,
+            isHeavyOrSkill: true,
+            consumePredator: false
+          });
+          if (dealt > 0) {
+            hitAny = true;
+            if (!firstHit) firstHit = cand;
+            emitBlood(cand.x, cand.y, slAng, false);
+            emitText(cand.x, cand.y - 26, blocked ? `-${dealt} БЛОК` : `-${dealt}`, blocked ? '#d6c8b4' : '#ff2e4c', 0.94);
+          }
+        }
+        if (hitAny) {
+          emitSfx('hit');
+          onSukunaSlashHit(owner, firstHit);
+        } else {
+          emitSfx('swing');
+        }
+      }
+      if (st.timer <= 0 && st.ticksLeft <= 0) {
+        sukunaStorms.splice(si, 1);
+      }
+    }
+  }
   if (typeof updateJjkPack3WorldEffects === 'function') {
     updateJjkPack3WorldEffects(dt);
   }

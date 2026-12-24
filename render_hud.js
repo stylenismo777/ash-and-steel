@@ -1084,11 +1084,72 @@ function drawFighter(e) {
       ctx.restore();
     }
 
+    // Полоса прогресса зарядки новых усиленных техник (Годжо / Сукуна / Касимо)
+    if (isP) {
+      let chProg = 0;
+      let chCol = '';
+      let chTitle = '';
+      if (e.state === 'gojo_blue_hold' && (e.gojoChargeTimer || 0) >= 0.2) {
+        chProg = clamp((e.gojoChargeTimer - 0.2) / 0.7, 0, 1);
+        chCol = '#5ce1ff';
+        chTitle = 'ОРБИТАЛЬНЫЙ СИНИЙ';
+      } else if (e.state === 'gojo_red_hold' && (e.gojoChargeTimer || 0) >= 0.2) {
+        chProg = clamp((e.gojoChargeTimer - 0.2) / 0.6, 0, 1);
+        chCol = '#ff4d6a';
+        chTitle = 'ЗАРЯЖЕННЫЙ КРАСНЫЙ';
+      } else if (e.state === 'gojo_e_hold' && (e.gojoChargeTimer || 0) >= 0.26) {
+        chProg = clamp((e.gojoChargeTimer - 0.26) / 1.04, 0, 1);
+        chCol = '#e879f9';
+        chTitle = '200% ФИОЛЕТОВЫЙ';
+      } else if (e.state === 'sukuna_e_hold' && (e.sukunaStormCharge || 0) >= 0.26) {
+        chProg = clamp((e.sukunaStormCharge - 0.26) / 1.04, 0, 1);
+        chCol = '#ff2442';
+        chTitle = 'ШКВАЛ РАЗРЕЗОВ';
+      } else if (e.state === 'kashimo_e_hold' && (e.kashimoChargeTimer || 0) >= 0.22) {
+        chProg = clamp((e.kashimoChargeTimer - 0.22) / 0.63, 0, 1);
+        chCol = (e.kashimoAmberTimer || 0) > 0 ? '#ffd86b' : '#60efff';
+        chTitle = 'ЗАРЯЖЕННАЯ МОЛНИЯ';
+      }
+      if (chTitle) {
+        const barW = 84;
+        const barH = 6;
+        const barX = e.x - barW * 0.5;
+        const barY = e.y - 52;
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 8, 14, 0.9)';
+        ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+        ctx.strokeStyle = chCol;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(barX - 1, barY - 1, barW + 2, barH + 2);
+        ctx.fillStyle = chCol;
+        ctx.fillRect(barX, barY, barW * chProg, barH);
+        ctx.font = '800 9.5px Consolas, "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(8, 6, 12, 0.92)';
+        ctx.fillText(chTitle, e.x + 1, barY - 4);
+        ctx.fillStyle = chCol;
+        ctx.fillText(chTitle, e.x, barY - 5);
+        ctx.restore();
+      }
+    }
+
     if ((e.slimeTimer || 0) > 0) {
       const pulse = 0.65 + 0.35 * Math.sin(gameTime * 16);
       ctx.fillStyle = `rgba(216, 180, 254, ${pulse})`;
       ctx.fillText(`СЛИЗЕНЬ (${e.slimeTimer.toFixed(1)}с)`, e.x, e.y - 48);
-    } else if (isP && ((e.invertTimer || 0) > 0 || (e.invertControlTimer || 0) > 0)) {
+    } else if (isP && (e.gojoBrainOverheatTimer || 0) > 0) {
+      const pulse = 0.65 + 0.35 * Math.sin(gameTime * 20);
+      ctx.fillStyle = `rgba(255, 86, 112, ${pulse})`;
+      ctx.fillText(`ПЕРЕГРЕВ МОЗГА! (${e.gojoBrainOverheatTimer.toFixed(1)}с)`, e.x, e.y - 48);
+    } else if (isP && (e.sukunaExhaustTimer || 0) > 0) {
+      const pulse = 0.65 + 0.35 * Math.sin(gameTime * 18);
+      ctx.fillStyle = `rgba(255, 96, 120, ${pulse})`;
+      ctx.fillText(`ИСТОЩЕНИЕ ХРАМА! (${e.sukunaExhaustTimer.toFixed(1)}с)`, e.x, e.y - 48);
+    } else if (isP && (e.kashimoInvertTimer || 0) > 0) {
+      const pulse = 0.65 + 0.35 * Math.sin(gameTime * 24);
+      ctx.fillStyle = `rgba(122, 239, 255, ${pulse})`;
+      ctx.fillText(`ПЕРЕВОРОТ 180°! (${e.kashimoInvertTimer.toFixed(1)}с)`, e.x, e.y - 48);
+    } else if (isP && ((e.invertTimer || 0) > 0 || (e.invertControlTimer || 0) > 0 || (e.gojoReverseTimer || 0) > 0)) {
       const pulse = 0.65 + 0.35 * Math.sin(gameTime * 22);
       ctx.fillStyle = (e.invertControlTimer || 0) > 0 ? `rgba(96, 239, 255, ${pulse})` : `rgba(214, 134, 255, ${pulse})`;
       ctx.fillText('ИНВЕРСИЯ!', e.x, e.y - 46);

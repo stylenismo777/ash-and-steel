@@ -269,7 +269,20 @@ function serializeEntity(e) {
     vSlw: (e.voidSlowTimer || 0) > 0 ? 1 : 0,
     gInf: Math.round((e.gojoInfinityTimer || 0) * 100) / 100,
     gPur: Math.round((e.gojoPurpleCd || 0) * 10) / 10,
+    gObCd: Math.round((e.gojoOrbitCd || 0) * 10) / 10,
+    gRcCd: Math.round((e.gojoRedChargeCd || 0) * 10) / 10,
+    gP2Cd: Math.round((e.gojoPurple200Cd || 0) * 10) / 10,
+    gChK: e.gojoChargeKind || '',
+    gChT: Math.round((e.gojoChargeTimer || 0) * 100) / 100,
+    gObT: Math.round((e.gojoOrbitTimer || 0) * 100) / 100,
+    gObA: Math.round((e.gojoOrbitAngle || 0) * 1000) / 1000,
+    gObR: Math.round(e.gojoOrbitRadius || 75),
+    gBrO: Math.round((e.gojoBrainOverheatTimer || 0) * 100) / 100,
+    gRev: Math.round((e.gojoReverseTimer || 0) * 100) / 100,
     sChg: Math.round((e.sukunaCharge || 0) * 100) / 100,
+    sStCd: Math.round((e.sukunaStormCd || 0) * 10) / 10,
+    sStCh: Math.round((e.sukunaStormCharge || 0) * 100) / 100,
+    sExh: Math.round((e.sukunaExhaustTimer || 0) * 100) / 100,
     mRot: Math.round((e.mahoWheelRot || 0) * 1000) / 1000,
     mFls: Math.round((e.mahoWheelFlash || 0) * 100) / 100,
     mBuf: Math.round((e.mahoAdaptBuffTimer || 0) * 100) / 100,
@@ -293,6 +306,9 @@ function serializeEntity(e) {
     ksEx: Math.round((e.kashimoExhaustTimer || 0) * 10) / 10,
     ksSh: (e.kashimoShockTimer || 0) > 0 ? 1 : 0,
     ksSl: (e.kashimoAuraSlowTimer || 0) > 0 ? 1 : 0,
+    ksCbCd: Math.round((e.kashimoChargedBoltCd || 0) * 10) / 10,
+    ksChT: Math.round((e.kashimoChargeTimer || 0) * 100) / 100,
+    ksInv: Math.round((e.kashimoInvertTimer || 0) * 100) / 100,
     invC: Math.round((e.invertControlTimer || 0) * 10) / 10,
     hkSt: e.hakariStance || 'phys',
     hkStT: Math.round((e.hakariStanceTimer || 0) * 10) / 10,
@@ -399,7 +415,8 @@ function serializeProjectile(pr) {
     vx: Math.round(pr.vx),
     vy: Math.round(pr.vy),
     a: Math.round(pr.angle * 1000) / 1000,
-    r: pr.radius
+    r: pr.radius,
+    ch: pr.charged ? 1 : 0
   };
 }
 
@@ -616,7 +633,8 @@ function applySnapshot(msg) {
         vx: s.vx,
         vy: s.vy,
         angle: s.a,
-        radius: s.r
+        radius: s.r,
+        charged: !!s.ch
       };
     } else {
       pr.targetX = s.x;
@@ -625,6 +643,7 @@ function applySnapshot(msg) {
       pr.vy = s.vy;
       pr.angle = s.a;
       pr.radius = s.r;
+      pr.charged = !!s.ch;
     }
     return pr;
   });
@@ -794,7 +813,20 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.voidSlowTimer = s.vSlw ? 0.5 : 0;
     e.gojoInfinityTimer = s.gInf || 0;
     e.gojoPurpleCd = s.gPur || 0;
+    e.gojoOrbitCd = s.gObCd || 0;
+    e.gojoRedChargeCd = s.gRcCd || 0;
+    e.gojoPurple200Cd = s.gP2Cd || 0;
+    e.gojoChargeKind = s.gChK || '';
+    e.gojoChargeTimer = s.gChT || 0;
+    e.gojoOrbitTimer = s.gObT || 0;
+    e.gojoOrbitAngle = s.gObA || 0;
+    e.gojoOrbitRadius = s.gObR || 75;
+    e.gojoBrainOverheatTimer = s.gBrO || 0;
+    e.gojoReverseTimer = s.gRev || 0;
     e.sukunaCharge = s.sChg || 0;
+    e.sukunaStormCd = s.sStCd || 0;
+    e.sukunaStormCharge = s.sStCh || 0;
+    e.sukunaExhaustTimer = s.sExh || 0;
     e.mahoWheelRot = s.mRot || 0;
     e.mahoWheelFlash = s.mFls || 0;
     e.mahoAdaptBuffTimer = s.mBuf || 0;
@@ -818,6 +850,9 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.kashimoExhaustTimer = s.ksEx || 0;
     e.kashimoShockTimer = s.ksSh ? 0.5 : 0;
     e.kashimoAuraSlowTimer = s.ksSl ? 0.5 : 0;
+    e.kashimoChargedBoltCd = s.ksCbCd || 0;
+    e.kashimoChargeTimer = s.ksChT || 0;
+    e.kashimoInvertTimer = s.ksInv || 0;
     e.invertControlTimer = s.invC || 0;
     e.hakariStance = s.hkSt || 'phys';
     e.hakariStanceTimer = s.hkStT || 0;
@@ -1072,6 +1107,15 @@ function handleNetworkEvent(ev) {
         spawnKashimoBoltLocal(ev.x1, ev.y1, ev.x2, ev.y2, ev.color || '#60efff', ev.width || 4.2, ev.life || 0.28);
       }
       break;
+    case 'sukunaStorm':
+      if (window.JjkRenderer && window.JjkRenderer.triggerSukunaStormOverlay) {
+        if (ev.phase === 'clear') {
+          window.JjkRenderer.clearSukunaStormOverlay();
+        } else {
+          window.JjkRenderer.triggerSukunaStormOverlay(ev.phase || 'telegraph', ev.dur || 0.8, ev.seed || 1);
+        }
+      }
+      break;
     case 'domainShatter':
       if (typeof triggerDomainShatterLocal === 'function') {
         triggerDomainShatterLocal(ev.x || 0, ev.y || 0, ev.colors || null, ev.centers || null);
@@ -1180,6 +1224,7 @@ function sendGuestInput(force = false) {
     ad: Math.round(localInput.aimDist || 160),
     blk: localInput.block ? 1 : 0,
     ah: localInput.atkHold ? 1 : 0,
+    skh: localInput.skillHold ? 1 : 0,
     exh: localInput.extraSkill ? 1 : 0,
     atk: localInput.atkSeq,
     alt: localInput.altSeq,
@@ -1336,6 +1381,7 @@ net.onMessage = (msg, fromPlayerId) => {
       aimDist: clamp(Number(msg.ad) || 160, 0, 320),
       block: !!msg.blk,
       atkHold: !!msg.ah,
+      skillHold: !!msg.skh,
       extraSkill: !!msg.exh,
       atkSeq: Number(msg.atk) || 0,
       altSeq: Number(msg.alt) || 0,

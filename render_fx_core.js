@@ -472,6 +472,65 @@
       }
     }
 
+    // ТЕЛЕГРАФИЯ НОВЫХ ЗАРЯЖЕННЫХ ТЕХНИК ГОДЖО (Орбитальный Синий / Заряженный Красный / 200% Пустой Фиолетовый)
+    const gChK = e.gojoChargeKind || '';
+    const gChT = e.gojoChargeTimer || 0;
+    if (gChK === 'blue' && gChT >= 0.16) {
+      const p0 = clamp((gChT - 0.16) / 0.74, 0, 1);
+      const orbR = (6 + p0 * 14) * s;
+      const gx = 20 * s;
+      drawSoftGlow(ctx, gx, 0, orbR * 2.2, 'rgba(225, 252, 255, 0.95)', 'rgba(76, 201, 255, 0.72)', 'rgba(24, 96, 220, 0)');
+      ctx.save();
+      ctx.translate(gx, 0);
+      ctx.rotate(time * 8.5);
+      ctx.strokeStyle = 'rgba(180, 245, 255, 0.85)';
+      ctx.lineWidth = 1.8 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, orbR * 1.15, 0, PI * 1.3);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#e8fcff';
+      ctx.beginPath();
+      ctx.arc(gx, 0, orbR * 0.55, 0, TAU);
+      ctx.fill();
+    } else if (gChK === 'red' && gChT >= 0.16) {
+      const p0 = clamp((gChT - 0.16) / 0.64, 0, 1);
+      const orbR = (6 + p0 * 15) * s;
+      const gx = 20 * s;
+      drawSoftGlow(ctx, gx, 0, orbR * 2.3, 'rgba(255, 232, 238, 0.96)', 'rgba(255, 36, 68, 0.78)', 'rgba(160, 10, 32, 0)');
+      ctx.strokeStyle = 'rgba(255, 160, 180, 0.88)';
+      ctx.lineWidth = 2.0 * s;
+      ctx.beginPath();
+      ctx.arc(gx, 0, orbR * (1.05 + 0.12 * Math.sin(time * 20)), 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = '#fff0f4';
+      ctx.beginPath();
+      ctx.arc(gx, 0, orbR * 0.55, 0, TAU);
+      ctx.fill();
+    } else if (gChK === 'purple200' && gChT >= 0.22) {
+      const p0 = clamp((gChT - 0.22) / 1.08, 0, 1);
+      const conv = easeInOut(p0);
+      const sep = lerp(30 * s, 2.0 * s, conv);
+      const gx = 24 * s;
+      drawSoftGlow(ctx, gx, -sep, (14 + p0 * 10) * s, 'rgba(220, 252, 255, 0.96)', 'rgba(76, 201, 255, 0.72)', 'rgba(20, 90, 220, 0)');
+      drawSoftGlow(ctx, gx, sep, (14 + p0 * 10) * s, 'rgba(255, 224, 234, 0.96)', 'rgba(255, 38, 70, 0.72)', 'rgba(170, 12, 36, 0)');
+      const vR = (12 + conv * 32) * s;
+      drawSoftGlow(ctx, gx, 0, vR * 1.45, 'rgba(252, 232, 255, 0.92)', 'rgba(168, 85, 247, 0.72)', 'rgba(76, 16, 160, 0)');
+      drawLightningArc(ctx, gx, -sep, gx, sep, time * 16, 7 * s, '#e879f9', 2.2 * s);
+      drawLightningArc(ctx, gx, -sep, gx, sep, time * 21 + 4, 4.5 * s, '#ffffff', 1.2 * s);
+      ctx.strokeStyle = 'rgba(232, 160, 255, 0.8)';
+      ctx.lineWidth = 2.0 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 * s, -PI * 0.5, -PI * 0.5 + TAU * p0);
+      ctx.stroke();
+    }
+
+    // Кровавые капли/пульсация при Перегреве мозга
+    if ((e.gojoBrainOverheatTimer || 0) > 0.01) {
+      const bp = 0.5 + 0.5 * Math.sin(time * 14);
+      drawSoftGlow(ctx, headX, 0, 15 * s, `rgba(220, 38, 38, ${(0.35 + bp * 0.25).toFixed(3)})`, 'rgba(153, 27, 27, 0.16)', 'rgba(80, 0, 0, 0)');
+    }
+
     // БАРЬЕР БЕСКОНЕЧНОСТИ (gojoInfinityTimer > 0) — чётко виден всем игрокам!
     if (hasInfinity) {
       const fade = clamp(infTimer / 0.45, 0, 1);
@@ -867,6 +926,61 @@
         ctx.lineTo(bx + 3.6 * s, 7.2 * s * sgn);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // ЗАРЯДКА «ШКВАЛА МИРОВЫХ РАЗРЕЗОВ» СУКУНЫ (удержание E, 1.3с)
+    if (state === 'sukuna_e_hold' && (e.sukunaStormCharge || 0) >= 0.22) {
+      const stProg = clamp((e.sukunaStormCharge - 0.22) / 1.08, 0, 1);
+      const pulse = 0.85 + 0.15 * Math.sin(time * 22);
+      ctx.save();
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        (24 + stProg * 20) * s * pulse,
+        'rgba(255, 42, 74, 0.52)',
+        'rgba(24, 6, 12, 0.45)',
+        'rgba(10, 2, 6, 0)'
+      );
+      // Красно-чёрное кольцо шкалы заряда вокруг Сукуны
+      ctx.strokeStyle = 'rgba(18, 6, 10, 0.85)';
+      ctx.lineWidth = 4.6 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 27 * s, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff1e3c';
+      ctx.lineWidth = 2.6 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, 27 * s, -PI * 0.5, -PI * 0.5 + TAU * stProg);
+      ctx.stroke();
+
+      // Сходящиеся тонкие линии разрезов
+      for (let i = 0; i < 6; i++) {
+        const a = time * 2.8 + (TAU / 6) * i;
+        const rIn = (14 + (1 - stProg) * 14) * s;
+        const rOut = (30 + stProg * 14) * s;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 66, 94, 0.85)' : 'rgba(255, 255, 255, 0.7)';
+        ctx.lineWidth = 1.4 * s;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+        ctx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Аура «Истощения Храма»
+    if ((e.sukunaExhaustTimer || 0) > 0.01) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(180, 28, 48, 0.45)';
+      ctx.lineWidth = 1.6 * s;
+      ctx.setLineDash([4 * s, 5 * s]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 * s, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -2938,6 +3052,56 @@
       drawJjkPack4OverlayFallback(ctx, t);
     }
     drawDomainClashOverlay(ctx, t);
+
+    // ОРБИТАЛЬНЫЙ СИНИЙ ГОДЖО (360° за 1.5с, радиус 75 -> 165 px)
+    if (typeof players !== 'undefined' && Array.isArray(players)) {
+      for (let pi = 0; pi < players.length; pi++) {
+        const pl = players[pi];
+        if (!pl || pl.state === 'dead' || pl.heroClass !== 'gojo' || (pl.gojoOrbitTimer || 0) <= 0.01) continue;
+        const orbR = pl.gojoOrbitRadius || 100;
+        const orbA = pl.gojoOrbitAngle || 0;
+        const ox = pl.x + Math.cos(orbA) * orbR;
+        const oy = pl.y + Math.sin(orbA) * orbR;
+        const fade = clamp(pl.gojoOrbitTimer / 0.25, 0, 1);
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+        // Траектория орбиты вокруг Годжо
+        ctx.strokeStyle = 'rgba(76, 201, 255, 0.34)';
+        ctx.lineWidth = 2.0;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.arc(pl.x, pl.y, orbR, orbA - 1.5, orbA);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Гравитационное поле втягивания
+        drawSoftGlow(ctx, ox, oy, 74, 'rgba(180, 245, 255, 0.32)', 'rgba(56, 189, 248, 0.18)', 'rgba(14, 70, 180, 0)');
+        drawSoftGlow(ctx, ox, oy, 38, 'rgba(235, 252, 255, 0.95)', 'rgba(76, 201, 255, 0.72)', 'rgba(20, 88, 220, 0)');
+
+        // Вращающиеся вихревые дуги
+        ctx.translate(ox, oy);
+        ctx.rotate(t * 11.0);
+        for (let k = 0; k < 3; k++) {
+          const ka = (TAU / 3) * k;
+          ctx.strokeStyle = k === 0 ? '#ffffff' : '#7ae6ff';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, 24, ka, ka + 1.25);
+          ctx.stroke();
+        }
+        const coreG = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+        coreG.addColorStop(0, '#ffffff');
+        coreG.addColorStop(0.5, '#7ae6ff');
+        coreG.addColorStop(1, '#1d4ed8');
+        ctx.fillStyle = coreG;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     if (!jjkSlashes || jjkSlashes.length === 0) return;
     for (let i = 0; i < jjkSlashes.length; i++) {
       const sl = jjkSlashes[i];
@@ -3088,10 +3252,17 @@
 
       // Ударное кольцо давления вокруг Красного
       ctx.strokeStyle = 'rgba(255, 160, 178, 0.85)';
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = pr.charged ? 3.0 : 2.0;
       ctx.beginPath();
       ctx.arc(0, 0, r * (1.12 + 0.15 * Math.sin(t * 18)), 0, TAU);
       ctx.stroke();
+      if (pr.charged) {
+        ctx.strokeStyle = 'rgba(255, 64, 96, 0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.52 + 0.14 * Math.cos(t * 20)), 0, TAU);
+        ctx.stroke();
+      }
 
       // Сжатое рубиново-белое ядро
       const coreG = ctx.createRadialGradient(1, 0, 1, 0, 0, r * 0.72);
@@ -3126,31 +3297,41 @@
       drawSoftGlow(ctx, 0, 0, r * 2.4 * pulse, 'rgba(255, 244, 255, 0.98)', 'rgba(168, 85, 247, 0.78)', 'rgba(76, 16, 158, 0)');
 
       // Вращающееся кольцо искажения
+      const is200 = !!pr.charged || r >= 90;
       ctx.save();
       ctx.rotate(t * 7.2);
       ctx.strokeStyle = 'rgba(233, 180, 255, 0.82)';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = is200 ? 4.2 : 2.6;
       ctx.setLineDash([r * 0.55, r * 0.35]);
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.15, 0, TAU);
       ctx.stroke();
+      if (is200) {
+        ctx.strokeStyle = 'rgba(255, 240, 255, 0.78)';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([r * 0.35, r * 0.25]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.96, 0, TAU);
+        ctx.stroke();
+      }
       ctx.setLineDash([]);
       ctx.restore();
 
       // Молнии вокруг сферы
-      for (let i = 0; i < 4; i++) {
-        const a0 = t * 6 + i * (PI * 0.5);
-        const a1 = a0 + 1.1;
+      const boltCount = is200 ? 8 : 4;
+      for (let i = 0; i < boltCount; i++) {
+        const a0 = t * 6 + i * (TAU / boltCount);
+        const a1 = a0 + 0.95;
         drawLightningArc(
           ctx,
           Math.cos(a0) * r * 0.75,
           Math.sin(a0) * r * 0.75,
-          Math.cos(a1) * r * 1.38,
-          Math.sin(a1) * r * 1.38,
+          Math.cos(a1) * r * 1.32,
+          Math.sin(a1) * r * 1.32,
           t * 15 + i * 3,
-          r * 0.25,
+          r * 0.2,
           i % 2 === 0 ? '#f5d0fe' : '#c084fc',
-          1.7
+          is200 ? 2.8 : 1.7
         );
       }
 
@@ -3194,22 +3375,22 @@
       ctx.closePath();
       ctx.fill();
 
-      // Бритвенно-белая режущая кромка
+      // Бритвенно-белая режущая кромка (пропорциональна расширенному радиусу 50 px!)
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = Math.max(2.6, r * 0.085);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(cx, 0, R * 0.98, -0.84, 0.84);
+      ctx.arc(cx, 0, R * 0.98, -0.88, 0.88);
       ctx.stroke();
 
       // Проклятые чёрно-алые искры шлейфа
-      for (let i = -2; i <= 2; i++) {
-        const ang = i * 0.36;
-        const sx = cx + Math.cos(ang) * R * 0.72 - 6;
-        const sy = Math.sin(ang) * R * 0.72;
+      for (let i = -3; i <= 3; i++) {
+        const ang = i * 0.28;
+        const sx = cx + Math.cos(ang) * R * 0.74 - 6;
+        const sy = Math.sin(ang) * R * 0.74;
         ctx.fillStyle = i % 2 === 0 ? '#ff3856' : '#18060c';
         ctx.beginPath();
-        ctx.arc(sx, sy, 1.9, 0, TAU);
+        ctx.arc(sx, sy, Math.max(1.9, r * 0.055), 0, TAU);
         ctx.fill();
       }
       return true;
@@ -3442,6 +3623,144 @@
     ctx.restore();
   }
 
+  // =========================================================================
+  // 8. ПОЛНОЭКРАННЫЙ ОВЕРЛЕЙ «ШКВАЛА МИРОВЫХ РАЗРЕЗОВ» СУКУНЫ (0 shadowBlur!)
+  // =========================================================================
+  const sukunaStormFx = { active: false, phase: '', timer: 0, maxTimer: 0.8, seed: 1 };
+  let stormCanvasEl = null;
+  let stormCtx = null;
+
+  function ensureStormOverlay() {
+    if (!stormCanvasEl) {
+      stormCanvasEl = document.getElementById('sukuna-storm-overlay');
+      if (stormCanvasEl) stormCtx = stormCanvasEl.getContext('2d');
+    }
+    return !!(stormCanvasEl && stormCtx);
+  }
+
+  function triggerSukunaStormOverlay(phase, dur, seed) {
+    sukunaStormFx.active = true;
+    sukunaStormFx.phase = phase || 'telegraph';
+    sukunaStormFx.timer = Math.max(0.05, Number(dur) || 0.8);
+    sukunaStormFx.maxTimer = sukunaStormFx.timer;
+    sukunaStormFx.seed = Number(seed) || 1;
+    if (ensureStormOverlay()) {
+      stormCanvasEl.style.display = 'block';
+    }
+  }
+
+  function clearSukunaStormOverlay() {
+    sukunaStormFx.active = false;
+    sukunaStormFx.timer = 0;
+    if (stormCanvasEl) {
+      stormCanvasEl.style.display = 'none';
+      if (stormCtx) stormCtx.clearRect(0, 0, stormCanvasEl.width, stormCanvasEl.height);
+    }
+  }
+
+  function updateSukunaStormOverlay(dt, time) {
+    if (!sukunaStormFx.active) return;
+    sukunaStormFx.timer -= dt;
+    if (sukunaStormFx.timer <= 0) {
+      clearSukunaStormOverlay();
+      return;
+    }
+    if (!ensureStormOverlay()) return;
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    if (stormCanvasEl.width !== w || stormCanvasEl.height !== h) {
+      stormCanvasEl.width = w;
+      stormCanvasEl.height = h;
+    }
+    const c = stormCtx;
+    c.clearRect(0, 0, w, h);
+
+    const prog = 1 - clamp(sukunaStormFx.timer / Math.max(0.01, sukunaStormFx.maxTimer), 0, 1);
+    const diag = Math.hypot(w, h) * 1.15;
+    const seed = sukunaStormFx.seed || 1;
+
+    c.save();
+    if (sukunaStormFx.phase === 'telegraph') {
+      // Предупреждающая сетка красно-белых линий поверх всего окна браузера
+      const pulse = 0.55 + 0.45 * Math.sin((time || 0) * 28);
+      const alpha = clamp(0.28 + prog * 0.55, 0, 0.9) * pulse;
+      c.fillStyle = `rgba(90, 4, 16, ${(0.08 + prog * 0.1).toFixed(3)})`;
+      c.fillRect(0, 0, w, h);
+      const count = 18;
+      for (let i = 0; i < count; i++) {
+        const h1 = Math.abs(Math.sin(seed * 12.7 + i * 7.31));
+        const h2 = Math.abs(Math.cos(seed * 5.9 + i * 11.17));
+        const cx = h1 * w;
+        const cy = h2 * h;
+        const ang = ((i % 4) * PI * 0.25) + Math.sin(seed + i * 3.1) * 0.16;
+        const dx = Math.cos(ang) * diag * 0.55;
+        const dy = Math.sin(ang) * diag * 0.55;
+
+        c.strokeStyle = `rgba(255, 34, 64, ${alpha.toFixed(3)})`;
+        c.lineWidth = 2.4 + prog * 1.8;
+        c.beginPath();
+        c.moveTo(cx - dx, cy - dy);
+        c.lineTo(cx + dx, cy + dy);
+        c.stroke();
+
+        c.strokeStyle = `rgba(255, 240, 244, ${(alpha * 0.72).toFixed(3)})`;
+        c.lineWidth = 1.0;
+        c.beginPath();
+        c.moveTo(cx - dx, cy - dy);
+        c.lineTo(cx + dx, cy + dy);
+        c.stroke();
+      }
+    } else {
+      // Фаза шквала: мощная лавина белых, алых и чёрных росчерков поверх всей страницы!
+      const fade = clamp(sukunaStormFx.timer / 0.22, 0, 1);
+      const step = Math.floor((time || 0) * 22);
+      c.fillStyle = `rgba(120, 6, 22, ${(0.18 * fade).toFixed(3)})`;
+      c.fillRect(0, 0, w, h);
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const s0 = seed * 3.7 + step * 1.9 + i * 13.37;
+        const cx = Math.abs(Math.sin(s0 * 1.13)) * w;
+        const cy = Math.abs(Math.cos(s0 * 1.71)) * h;
+        const ang = Math.sin(s0 * 2.3) * PI;
+        const len = diag * (0.28 + 0.42 * Math.abs(Math.sin(s0 * 0.77)));
+        const thick = (4 + 8 * Math.abs(Math.cos(s0 * 1.3))) * fade;
+
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(ang);
+        // Чёрная подложка росчерка
+        c.fillStyle = `rgba(12, 4, 8, ${(0.82 * fade).toFixed(3)})`;
+        c.beginPath();
+        c.moveTo(-len * 0.5, 0);
+        c.lineTo(0, -thick * 1.25);
+        c.lineTo(len * 0.5, 0);
+        c.lineTo(0, thick * 1.25);
+        c.closePath();
+        c.fill();
+        // Алое лезвие
+        c.fillStyle = i % 3 === 0 ? `rgba(255, 255, 255, ${(0.95 * fade).toFixed(3)})` : `rgba(255, 32, 62, ${(0.9 * fade).toFixed(3)})`;
+        c.beginPath();
+        c.moveTo(-len * 0.48, 0);
+        c.lineTo(0, -thick * 0.72);
+        c.lineTo(len * 0.48, 0);
+        c.lineTo(0, thick * 0.72);
+        c.closePath();
+        c.fill();
+        // Белое ядро
+        c.fillStyle = `rgba(255, 245, 248, ${(0.92 * fade).toFixed(3)})`;
+        c.beginPath();
+        c.moveTo(-len * 0.36, 0);
+        c.lineTo(0, -thick * 0.25);
+        c.lineTo(len * 0.36, 0);
+        c.lineTo(0, thick * 0.25);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+
   window.JjkRenderer = {
     handles,
     drawModel,
@@ -3449,6 +3768,9 @@
     drawWorldEffects,
     drawOverlayEffects,
     drawScreenHud,
-    drawProjectile
+    drawProjectile,
+    triggerSukunaStormOverlay,
+    clearSukunaStormOverlay,
+    updateSukunaStormOverlay
   };
 })();

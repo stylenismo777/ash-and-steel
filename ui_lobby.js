@@ -1962,6 +1962,11 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  const kb = window.GameSettings.get().keybinds;
+  if (e.code === (kb.skill || 'KeyE') || e.code === (kb.extraSkill || 'KeyQ')) {
+    refreshLocalMovementInput();
+    sendGuestInput(true);
+  }
 });
 
 function toggleSound() {

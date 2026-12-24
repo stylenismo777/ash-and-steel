@@ -133,12 +133,27 @@ function advanceToNextRoom() {
     p.rmbCooldown = 0;
     p.gojoPurpleCd = 0;
     p.gojoInfinityCd = 0;
+    p.gojoOrbitCd = 0;
+    p.gojoRedChargeCd = 0;
+    p.gojoPurple200Cd = 0;
+    p.gojoChargeKind = '';
+    p.gojoChargeTimer = 0;
+    p.gojoOrbitTimer = 0;
+    p.gojoOrbitLockTimer = 0;
+    p.gojoBrainOverheatTimer = 0;
+    p.gojoReverseTimer = 0;
     p.sukunaLmbCd = 0;
+    p.sukunaStormCd = 0;
+    p.sukunaStormCharge = 0;
+    p.sukunaExhaustTimer = 0;
     p.mahoAdaptCd = 0;
     p.yutaExtraCd = 0;
     p.getoSwapCd = 0;
     p.itadoriBfCd = 0;
     p.kashimoExhaustTimer = 0;
+    p.kashimoChargedBoltCd = 0;
+    p.kashimoChargeTimer = 0;
+    p.kashimoInvertTimer = 0;
     if (p.getoSpiritCds) p.getoSpiritCds = {};
     p.burnTimer = 0;
     p.bleedTimer = 0;
@@ -759,6 +774,7 @@ function refreshLocalMovementInput() {
   localInput.iy = iy;
   localInput.block = !modalOpen && mouse.rightDown;
   localInput.atkHold = !modalOpen && mouse.leftDown;
+  localInput.skillHold = !modalOpen && keys.has(kb.skill || 'KeyE');
   localInput.extraSkill = !modalOpen && keys.has(kb.extraSkill || 'KeyQ');
 
   const me = getMyPlayer();

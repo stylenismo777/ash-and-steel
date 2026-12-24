@@ -3461,10 +3461,51 @@ function drawTopDoorway() {
   ctx.restore();
 }
 
+let lastCanvasCssTransform = '';
+let lastRenderPerfMs = performance.now();
+
+function resetLocalScreenCssFx() {
+  if (lastCanvasCssTransform !== '') {
+    lastCanvasCssTransform = '';
+    if (typeof canvas !== 'undefined' && canvas && canvas.style) {
+      canvas.style.transform = '';
+    }
+  }
+}
+
+function syncLocalScreenCssFx(meForFx) {
+  if (typeof canvas === 'undefined' || !canvas || !canvas.style) return;
+  if (!meForFx || meForFx.state === 'dead' || gameOver) {
+    resetLocalScreenCssFx();
+    return;
+  }
+  const inv180 = (meForFx.kashimoInvertTimer || 0) > 0.01;
+  const overheatT = meForFx.gojoBrainOverheatTimer || 0;
+  let nextTransform = '';
+  if (inv180 || overheatT > 0.01) {
+    const fade = clamp(overheatT / 0.5, 0, 1);
+    const tiltDeg = overheatT > 0.01 ? Math.sin(gameTime * 3.6) * 4.5 * fade : 0;
+    const deg = (inv180 ? 180 : 0) + tiltDeg;
+    nextTransform = overheatT > 0.01 ? `rotate(${deg.toFixed(2)}deg) scale(1.035)` : 'rotate(180deg)';
+  }
+  if (nextTransform !== lastCanvasCssTransform) {
+    lastCanvasCssTransform = nextTransform;
+    canvas.style.transform = nextTransform;
+  }
+}
+
 function render() {
+  const nowMs = performance.now();
+  const renderDt = Math.min(0.05, Math.max(0.001, (nowMs - lastRenderPerfMs) / 1000));
+  lastRenderPerfMs = nowMs;
+  if (window.JjkRenderer && window.JjkRenderer.updateSukunaStormOverlay) {
+    window.JjkRenderer.updateSukunaStormOverlay(renderDt, gameTime);
+  }
+
   ctx.save();
 
   const meForFx = getMyPlayer();
+  syncLocalScreenCssFx(meForFx);
   const nauseaT = meForFx && meForFx.state !== 'dead' ? meForFx.nauseaTimer || 0 : 0;
   const nauseaAmp = clamp(nauseaT / 0.6, 0, 1);
 
@@ -3607,6 +3648,45 @@ function render() {
     ng.addColorStop(1, `rgba(54, 146, 78, ${(0.34 + nPulse * 0.12) * nauseaAmp})`);
     ctx.fillStyle = ng;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  }
+
+  // Визуал «Перегрева мозга» Годжо на экране владельца: красная пульсирующая виньетка + рябь старого ТВ пятнами (0 blur, 0 getImageData!)
+  const overheatT = meForFx && meForFx.state !== 'dead' ? meForFx.gojoBrainOverheatTimer || 0 : 0;
+  if (overheatT > 0.01) {
+    const ovAmp = clamp(overheatT / 0.5, 0, 1);
+    const ovPulse = 0.5 + 0.5 * Math.sin(gameTime * 8.2);
+    const og = ctx.createRadialGradient(
+      CANVAS_W * 0.5,
+      CANVAS_H * 0.5,
+      CANVAS_H * 0.24,
+      CANVAS_W * 0.5,
+      CANVAS_H * 0.5,
+      CANVAS_W * 0.64
+    );
+    og.addColorStop(0, 'rgba(0,0,0,0)');
+    og.addColorStop(0.65, `rgba(185, 28, 28, ${((0.14 + ovPulse * 0.1) * ovAmp).toFixed(3)})`);
+    og.addColorStop(1, `rgba(127, 16, 24, ${((0.36 + ovPulse * 0.14) * ovAmp).toFixed(3)})`);
+    ctx.fillStyle = og;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    // 14 лёгких полупрозрачных прямоугольных глитч-пятен/полосок старого ТВ
+    const tvFrame = Math.floor(gameTime * 22);
+    for (let i = 0; i < 14; i++) {
+      const h1 = Math.abs(Math.sin(tvFrame * 13.7 + i * 9.13));
+      const h2 = Math.abs(Math.cos(tvFrame * 7.3 + i * 17.41));
+      const h3 = Math.abs(Math.sin(tvFrame * 3.9 + i * 5.77));
+      const gx = Math.floor(h1 * (CANVAS_W - 80));
+      const gy = Math.floor(h2 * (CANVAS_H - 18));
+      const gw = Math.floor(38 + h3 * 135);
+      const gh = Math.floor(4 + (i % 3) * 5);
+      ctx.fillStyle =
+        i % 3 === 0
+          ? `rgba(255, 245, 248, ${(0.14 * ovAmp).toFixed(3)})`
+          : i % 3 === 1
+            ? `rgba(235, 64, 96, ${(0.16 * ovAmp).toFixed(3)})`
+            : `rgba(16, 12, 22, ${(0.22 * ovAmp).toFixed(3)})`;
+      ctx.fillRect(gx, gy, gw, gh);
+    }
   }
 
   // Жёлтая ослепляющая вспышка (флешка от руны Паладина, регулируется в настройках!)

@@ -153,8 +153,10 @@ function tryPlayerDodge(p, ix, iy) {
     emitText(p.x, p.y - 30, 'ДЕЗОРИЕНТАЦИЯ! НЕТ РЫВКА', '#ffd86b', 0.85);
     return;
   }
-  const dodgeCost = getAltarDodgeCost(p, p.dodgeCost || 30);
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, dodgeCost)) {
+  const freeExhaustDodge =
+    (p.sukunaExhaustTimer || 0) > 0 || (p.gojoBrainOverheatTimer || 0) > 0;
+  const dodgeCost = freeExhaustDodge ? 0 : getAltarDodgeCost(p, p.dodgeCost || 30);
+  if (!freeExhaustDodge && (p.exhaustedTimer > 0 || p.stamina < Math.min(18, dodgeCost))) {
     emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
     return;
   }
@@ -179,7 +181,7 @@ function tryPlayerDodge(p, ix, iy) {
     p.predatorStepTimer = 2.0;
     p.predatorRollSeq = (p.predatorRollSeq || 0) + 1;
   }
-  spendStamina(p, dodgeCost);
+  if (dodgeCost > 0) spendStamina(p, dodgeCost);
   stats.dodges++;
 
   emitSfx('dodge');
@@ -434,6 +436,14 @@ function updateArcherClones(dt) {
 function tryPlayerSkill(p, aimAngle) {
   if (gameOver || p.state === 'dead') return;
   if ((p.jjkDomCastTimer || 0) > 0) return;
+  if ((p.sukunaExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ИСТОЩЕНИЕ ХРАМА: ${p.sukunaExhaustTimer.toFixed(1)}с`, '#ff4d6a', 0.88);
+    return;
+  }
+  if ((p.gojoBrainOverheatTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
+    return;
+  }
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
@@ -672,6 +682,10 @@ function updatePlayer(p, inp, dt) {
     p.hakariWeakenTimer = 0;
     p.hakariUnluckyTimer = 0;
     p.getoSlowTimer = 0;
+    p.kashimoInvertTimer = 0;
+    p.gojoReverseTimer = 0;
+    p.gojoBrainOverheatTimer = 0;
+    p.sukunaExhaustTimer = 0;
   }
   if (isDevInfStaminaFor(p)) {
     p.stamina = p.maxStamina;
@@ -731,7 +745,13 @@ function updatePlayer(p, inp, dt) {
   }
   if ((inp.extraSkillSeq || 0) > (p.lastExtraSkillSeq || 0)) {
     p.lastExtraSkillSeq = inp.extraSkillSeq;
-    if (!isSlime && !isDomCasting && typeof handleJjkExtraSkill === 'function') {
+    if (
+      !isSlime &&
+      !isDomCasting &&
+      (p.sukunaExhaustTimer || 0) <= 0 &&
+      (p.gojoBrainOverheatTimer || 0) <= 0 &&
+      typeof handleJjkExtraSkill === 'function'
+    ) {
       handleJjkExtraSkill(p, effInp);
     }
   }
@@ -797,7 +817,8 @@ function updatePlayer(p, inp, dt) {
   }
 
   const inputLen = Math.hypot(inp.ix, inp.iy);
-  const invSign = (p.invertTimer || 0) > 0 || (p.invertControlTimer || 0) > 0 ? -1 : 1;
+  const invSign =
+    (p.invertTimer || 0) > 0 || (p.invertControlTimer || 0) > 0 || (p.gojoReverseTimer || 0) > 0 ? -1 : 1;
   const ix = inputLen > 0 ? (inp.ix / inputLen) * invSign : 0;
   const iy = inputLen > 0 ? (inp.iy / inputLen) * invSign : 0;
 
@@ -1045,6 +1066,7 @@ function updatePlayer(p, inp, dt) {
     const mahoSpeedMult =
       ((p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0) * ((p.mahoRoarSpeedTimer || 0) > 0 ? 1.22 : 1.0);
     const domCastSlowMult = (p.jjkDomCastTimer || 0) > 0 ? 0.45 : 1.0;
+    const sukunaExhMult = (p.sukunaExhaustTimer || 0) > 0 ? 0.85 : 1.0;
     const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
     const p3SpeedMult = typeof getJjkPack3SpeedMult === 'function' ? getJjkPack3SpeedMult(p) : 1.0;
     const p4SpeedMult = typeof getJjkPack4SpeedMult === 'function' ? getJjkPack4SpeedMult(p) : 1.0;
@@ -1056,6 +1078,7 @@ function updatePlayer(p, inp, dt) {
       voidSlowMult *
       mahoSpeedMult *
       domCastSlowMult *
+      sukunaExhMult *
       p2SpeedMult *
       p3SpeedMult *
       p4SpeedMult *
