@@ -511,7 +511,7 @@
           settled = true;
           clearTimeout(wakeHint);
           clearTimeout(timeout);
-          reject(new Error('Ошибка связи с сервером комнат. Проверьте интернет и попробуйте снова.'));
+          reject(new Error(`Ошибка связи с сервером (${targetUrl}). Проверьте интернет/прокси и попробуйте снова.`));
         };
 
         ws.onclose = () => {
@@ -562,7 +562,7 @@
 
       let ws;
       try {
-        ws = await this._openRelaySocket(myGen, 'Подключаемся к серверу комнат (Сингапур)...');
+        ws = await this._openRelaySocket(myGen);
       } catch (err) {
         if (this._wsSessionGen === myGen) {
           this.disconnect('');
