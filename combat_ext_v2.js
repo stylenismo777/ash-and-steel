@@ -52,7 +52,7 @@ function getJjkPack2IncomingDmgMult(defender, opts = null) {
   }
   if (defender.heroClass === 'toji') {
     let mult = 1.0;
-    if ((defender.tojiBlitzTimer || 0) > 0) mult *= 0.25; // −75% входящего урона во время Блица
+    if ((defender.tojiBlitzTimer || 0) > 0) mult *= 0.45; // −55% входящего урона во время Блица
     if (fromDomain) mult *= 0.55; // Небесное ограничение: -45% урона в любой вражеской Территории
     return mult;
   }
@@ -333,6 +333,10 @@ function tryTojiWeaponSwap(p) {
 
 function tryTojiHeavenDash(p, aimAngle) {
   const hero = window.HeroCatalog.getHero('toji');
+  if ((p.tojiWindedTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ОДЫШКА: ${p.tojiWindedTimer.toFixed(1)}с`, '#94a3b8', 0.85);
+    return true;
+  }
   if ((p.skillCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `КД: ${p.skillCooldown.toFixed(1)}с`, '#d48b63', 0.82);
     return true;
@@ -418,13 +422,15 @@ function handleTojiDashHit(p, cand, pushA, kbMult) {
   }
 }
 
-function onTojiSuccessfulHit(p) {
+function onTojiSuccessfulHit(p, fromBlitz = false) {
   if (!p || !p.isPlayer || p.heroClass !== 'toji') return;
   if (!p.tojiAwakened) return;
+  if (fromBlitz && p._tojiBlitzAwakenHealed) return;
   p.tojiHitCount = (p.tojiHitCount || 0) + 1;
   if (p.tojiHitCount % 3 === 0 && p.state !== 'dead' && p.hp > 0) {
     const healed = typeof applyJjkHeal === 'function' ? applyJjkHeal(p, 18) : 0;
     if (healed > 0) {
+      if (fromBlitz) p._tojiBlitzAwakenHealed = true;
       emitParticles(p.x, p.y, '#a875ff', 10, 20, 100, 0.18, 0.4, 3.0);
       emitText(p.x, p.y - 36, `ПРОБУЖД. +${healed}`, '#c49eff', 0.96);
     }
@@ -517,13 +523,14 @@ function tryTojiHeavenBlitz(p, inp) {
   p.blockHoldDuration = 0;
   p.state = 'toji_blitz_cast';
   p.stateTimer = 0;
-  p.stateDuration = 0.25;
-  p.superCastTimer = 0.25;
-  p.superCastMax = 0.25;
+  p.stateDuration = 0.35;
+  p.superCastTimer = 0.35;
+  p.superCastMax = 0.35;
   p.superCastKind = 'toji_blitz';
   p.superCastAngle = aim;
   p.tojiBlitzTargetId = target ? target.id : '';
   p.tojiBlitzAngle = target ? Math.atan2(target.y - p.y, target.x - p.x) : aim;
+  p._tojiBlitzAwakenHealed = false;
   p.angle = p.tojiBlitzAngle;
 
   emitSfx('dodge');
@@ -584,7 +591,7 @@ function performTojiBlitzSlash(p) {
       emitBlood(target.x, target.y, slashAng, false);
       emitParticles(target.x, target.y, '#78e8ff', 8, 35, 160, 0.14, 0.3, 2.8);
       emitText(target.x, target.y - 26, `-${dealt}`, '#9ef2ff', 0.98);
-      onTojiSuccessfulHit(p);
+      onTojiSuccessfulHit(p, true);
     }
   } else {
     // Без цели в конусе — длинный блиц-рывок вперёд с серией разрезов по пути
@@ -633,7 +640,7 @@ function performTojiBlitzSlash(p) {
           stats.hitsLanded++;
           emitBlood(cand.x, cand.y, ang, false);
           emitText(cand.x, cand.y - 26, `-${dealt}`, '#9ef2ff', 0.98);
-          onTojiSuccessfulHit(p);
+          onTojiSuccessfulHit(p, true);
         }
       }
     }
@@ -769,6 +776,7 @@ function triggerItadoriDivergentDetonation(target) {
 
   for (const cand of [...players, ...enemies]) {
     if (!cand || cand.id === ownerId || cand.state === 'dead') continue;
+    if ((cand.invulnTimer || 0) > 0) continue;
     if (isFriendly(owner, cand)) continue;
     const d = dist(cx, cy, cand.x, cand.y);
     if (cand.id !== target.id && d > blastR + cand.radius) continue;
@@ -795,6 +803,13 @@ function triggerItadoriDivergentDetonation(target) {
       cand.sukunaStormCharge = 0;
       cand.kashimoChargeTimer = 0;
       cand.chargeTimer = 0;
+      if (typeof jjkSuperEffects !== 'undefined' && Array.isArray(jjkSuperEffects)) {
+        for (const fx of jjkSuperEffects) {
+          if (fx && fx.ownerId === cand.id && (fx.phase === 'telegraph' || fx.phase === 'charge')) {
+            fx.timer = 0;
+          }
+        }
+      }
     }
 
     const dealt = applyJjkDirectDamage(owner, cand, detDmg, {
@@ -879,10 +894,11 @@ function updateJjkPack2PlayerCustomState(p, inp, _ix, _iy, dt) {
       p.tojiBlitzTimer = 0.95;
       p.tojiBlitzHitsLeft = 6;
       p.tojiBlitzTick = 0;
-      p.superSkillCd = 50.0 * getAltarCooldownMult(p);
-      // Расплата: сжигает 65% выносливости (оставляя минимум 15), одышка 2.0с по завершении
+      p._tojiBlitzAwakenHealed = false;
+      p.superSkillCd = 55.0 * getAltarCooldownMult(p);
+      // Расплата: сжигает 65% выносливости (оставляя минимум 24), одышка 2.0с по завершении
       if (!isDevInfStaminaFor(p)) {
-        p.stamina = Math.max(15, p.stamina - p.maxStamina * 0.65);
+        p.stamina = Math.max(24, p.stamina - p.maxStamina * 0.65);
         p.staminaDelay = 0.7;
       }
       emitSfx('bossRoar');
@@ -904,7 +920,8 @@ function updateJjkPack2PlayerCustomState(p, inp, _ix, _iy, dt) {
     if (p.tojiBlitzTimer <= 0 || (p.tojiBlitzHitsLeft || 0) <= 0) {
       p.tojiBlitzTimer = 0;
       p.tojiBlitzHitsLeft = 0;
-      p.tojiWindedTimer = 2.0; // 2.0с одышка (−25% скорости, скиллы НЕ блокируются)
+      p._tojiBlitzAwakenHealed = false;
+      p.tojiWindedTimer = 2.0; // 2.0с одышка (−25% скорости, E заблокирован)
       p.state = 'idle';
       p.stateTimer = 0;
       emitText(p.x, p.y - 40, 'ОДЫШКА (2.0с)', '#94a3b8', 0.98);
@@ -965,8 +982,9 @@ function updateJjkPack2PlayerCustomState(p, inp, _ix, _iy, dt) {
 
     if (p.stateTimer >= (p.stateDuration || 0.30)) {
       emitSlash(p.x, p.y, dashAng, 1.85, 1, strikeReach, 'rgba(56, 189, 248, 0.94)', 0.22);
-      // Расплата: проклятая энергия в 0 (сразу копится), stamina-истощение не трогаем, 3.0с без техник
-      p.stamina = 0;
+      // Расплата: остаётся ровно на 1 перекат (сразу регенерирует), 3.0с без техник
+      const iHero = window.HeroCatalog.getHero(p.heroClass);
+      p.stamina = Math.min(p.maxStamina, Math.max(24, (iHero && iHero.dodgeCost) || p.dodgeCost || 24));
       p.staminaDelay = 0;
       p.exhaustedTimer = 0;
       p.itadoriExhaustTimer = 3.0;

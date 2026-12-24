@@ -94,7 +94,7 @@ const JJK_SUPER_SKILL_REGISTRY = {
     id: 'toji_blitz',
     name: 'Блиц',
     hint: 'Блиц Небесного Ограничения',
-    cd: 50,
+    cd: 55,
     icon: 'blitz',
     getCd: (p) => p.superSkillCd || 0,
     getActive: (p) => p.state === 'toji_blitz_cast' || p.state === 'toji_blitz' || (p.tojiBlitzTimer || 0) > 0
@@ -1108,8 +1108,9 @@ function fireSukunaWorldSlash(p, aimAngle) {
 
 function launchSukunaWorldStorm(p) {
   const cdMult = getAltarCooldownMult(p);
+  const sHero = window.HeroCatalog.getHero(p.heroClass);
   p.sukunaStormCd = 60.0 * cdMult;
-  p.stamina = 0;
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (sHero && sHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.sukunaExhaustTimer = 3.5;
@@ -1147,20 +1148,20 @@ function launchGojoPurple200(p) {
 
   const sx = p.x + Math.cos(p.angle) * (p.radius + 26);
   const sy = p.y + Math.sin(p.angle) * (p.radius + 26);
-  const basePurple = gameMode === 'pvp' ? Math.round(56 * PVP_BALANCE.gojoPurpleDamageMult) : 56;
-  const dmg200 = Math.round(basePurple * 1.25);
+  const dmg200 = gameMode === 'pvp' ? 74 : 98;
   spawnProjectile(p, 'jjk_purple', sx, sy, p.angle, dmg200, 460, 138, {
     life: 1.9,
     hitIds: new Set(),
     charged: true
   });
 
-  // Расплата «Перегрев мозга»: энергия в 0 (сразу регенерирует), стамина/перекаты свободны, 3с реверс WASD, 4с блок техник
-  p.stamina = 0;
+  // Расплата «Перегрев мозга»: остаётся ровно на 1 перекат (сразу регенерирует), 2.5с реверс WASD, 3.5с блок техник
+  const gHero = window.HeroCatalog.getHero(p.heroClass);
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (gHero && gHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
-  p.gojoReverseTimer = 3.0;
-  p.gojoBrainOverheatTimer = 4.0;
+  p.gojoReverseTimer = 2.5;
+  p.gojoBrainOverheatTimer = 3.5;
 
   emitSfx('bossRoar');
   emitSfx('fireHit');
@@ -1171,7 +1172,7 @@ function launchGojoPurple200(p) {
   emitParticles(p.x, p.y - 8, '#dc2626', 16, 25, 110, 0.25, 0.55, 3.2);
   emitText(p.x, p.y - 56, '200% ПУСТОЙ ФИОЛЕТОВЫЙ!', '#e879f9', 1.32);
   emitText(p.x, p.y - 32, 'ПЕРЕГРЕВ МОЗГА!', '#ff4d6a', 1.12);
-  emitLog(`${p.name} выпускает 200% Пустой Фиолетовый и получает «Перегрев мозга» (4 с)!`, 'gold');
+  emitLog(`${p.name} выпускает 200% Пустой Фиолетовый и получает «Перегрев мозга» (3.5 с)!`, 'gold');
 }
 
 function launchGojoChargedRed(p) {
@@ -1580,9 +1581,10 @@ function executeMahoragaTitanLanding(p) {
     }
   }
 
-  // Расплата: проклятая энергия в 0 (сразу регенерирует), stamina-истощение не трогаем, 3.5с без скиллов и -20% скорости
+  // Расплата: остаётся ровно на 1 перекат (сразу регенерирует), 3.5с без скиллов и -20% скорости
+  const mHero = window.HeroCatalog.getHero(p.heroClass);
   p.superSkillCd = 60.0 * getAltarCooldownMult(p);
-  p.stamina = 0;
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (mHero && mHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.mahoragaExhaustTimer = 3.5;
@@ -2322,11 +2324,6 @@ function updateJjkPlayerPreState(p, inp, dt) {
 }
 
 function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
-  if (p.heroClass === 'mahoraga' && (p.mahoragaExhaustTimer || 0) > 0) {
-    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА ТИТАНА: ${p.mahoragaExhaustTimer.toFixed(1)}с`, '#ff9248', 0.88);
-    return true;
-  }
-
   const hero = window.HeroCatalog.getHero(p.heroClass);
   const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
 
@@ -2939,7 +2936,8 @@ function updateJjkProjectileStep(pr, idx, dt) {
         const dealt = applyJjkDirectDamage(owner, cand, pr.damage, {
           dmgType: 'ranged',
           dmgCategory: isPurple ? 'gojo_purple' : 'sukuna_slash',
-          pierceArmorRatio: isPurple ? 0.65 : 1.0,
+          pierceArmorRatio: isPurple ? (pr.charged ? 0.85 : 0.65) : 1.0,
+          pierceBarrier: isPurple && !!pr.charged,
           bypassShields: !isPurple,
           isHeavyOrSkill: true
         });

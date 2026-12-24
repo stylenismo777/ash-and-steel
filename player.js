@@ -98,9 +98,6 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   p.stateTimer = 0;
   p.attackType = isBlockCounter ? 'counter' : isVolley ? 'volley' : 'slash';
   let windupDur = isBlockCounter ? 0.06 : isVolley ? hero.windup * 1.25 : hero.windup;
-  if (hero.id === 'hakari' && (p.hakariTripleTimer || 0) > 0) {
-    windupDur = Math.max(0.04, windupDur / 1.25);
-  }
   p.stateDuration = windupDur;
 
   let baseDmg = isVolley ? hero.volleyDamage || 21 : hero.attackDamage;
@@ -157,10 +154,8 @@ function tryPlayerDodge(p, ix, iy) {
     emitText(p.x, p.y - 30, 'ДЕЗОРИЕНТАЦИЯ! НЕТ РЫВКА', '#ffd86b', 0.85);
     return;
   }
-  const freeExhaustDodge =
-    (p.sukunaExhaustTimer || 0) > 0 || (p.gojoBrainOverheatTimer || 0) > 0;
-  const dodgeCost = freeExhaustDodge ? 0 : getAltarDodgeCost(p, p.dodgeCost || 30);
-  if (!freeExhaustDodge && (p.exhaustedTimer > 0 || p.stamina < Math.min(18, dodgeCost))) {
+  const dodgeCost = getAltarDodgeCost(p, p.dodgeCost || 30);
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, dodgeCost)) {
     emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
     return;
   }
@@ -715,6 +710,10 @@ function updatePlayer(p, inp, dt) {
     p.gojoReverseTimer = 0;
     p.gojoBrainOverheatTimer = 0;
     p.sukunaExhaustTimer = 0;
+    p.mahoragaExhaustTimer = 0;
+    p.itadoriExhaustTimer = 0;
+    p.kashimoExhaustTimer = 0;
+    p.hakariExhaustTimer = 0;
     p.mahitoExhaustTimer = 0;
     p.getoSuperExhaustTimer = 0;
     p.tojiWindedTimer = 0;

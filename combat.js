@@ -340,7 +340,8 @@ function checkMeleeHit(attacker, defender) {
   // Броня (Босса или закалённые латы Рыцаря/Стража) снижает обычные удары, но пробивается в оглушении или пробивающими выпадами Копейщика
   const hakariHitMode = attacker.isPlayer && attacker.heroClass === 'hakari' ? attacker.hakariLastHitMode || 'phys' : '';
   if (isHakariTriple) {
-    dmg = Math.max(1, Math.round(dmg * 1.2));
+    const tripleDmgMult = (attacker.hakariJackpotTimer || 0) > 0 ? 1.1 : 1.2;
+    dmg = Math.max(1, Math.round(dmg * tripleDmgMult));
   } else if (hakariHitMode === 'phys') {
     dmg = Math.max(1, Math.round(dmg * 1.25));
   }

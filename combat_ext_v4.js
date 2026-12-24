@@ -1330,24 +1330,24 @@ function tryGetoUzumaki(p, inp) {
   const isPvp = gameMode === 'pvp';
 
   let tier = 1;
-  let dmg = isPvp ? 34 : 42;
-  let radius = 110;
-  if (ultCount >= 2 || (ultCount >= 1 && normCount >= 2)) {
+  let dmg = isPvp ? 40 : 50;
+  let radius = 115;
+  if (ultCount >= 2 || (ultCount >= 1 && normCount >= 3)) {
     tier = 4;
-    dmg = isPvp ? 74 : 96;
+    dmg = isPvp ? 86 : 110;
     radius = 215;
-  } else if (ultCount === 1 && normCount === 1) {
+  } else if (ultCount === 1 && normCount >= 1) {
     tier = 4;
-    dmg = isPvp ? 65 : 84;
-    radius = 190;
+    dmg = isPvp ? 76 : 98;
+    radius = 195;
   } else if (ultCount === 1) {
     tier = 3;
-    dmg = isPvp ? 56 : 72;
-    radius = 165;
+    dmg = isPvp ? 68 : 86;
+    radius = 170;
   } else if (normCount >= 2) {
     tier = 2;
-    dmg = isPvp ? 50 : 64;
-    radius = 145;
+    dmg = isPvp ? 58 : 74;
+    radius = 150;
   }
 
   const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
@@ -1407,31 +1407,71 @@ function launchGetoUzumakiShot(p) {
   const tx = p.superCastX || clamp(p.x + Math.cos(aim) * 260, TILE + 36, WORLD_W - TILE - 36);
   const ty = p.superCastY || clamp(p.y + Math.sin(aim) * 260, TILE + 36, WORLD_H - TILE - 36);
 
-  // Поглощаем всех живых духов Гето и отправляем их слоты в личный КД
+  // Пересчитываем фактический состав живых духов в момент завершения каста!
   const alive = getGetoAliveSpirits(p.id);
+  const existing = jjkSuperEffects.find((fx) => fx.id === p._getoUzumakiFxId);
+  if (alive.length === 0) {
+    if (existing) existing.timer = 0;
+    p.superSkillCd = 30.0 * getAltarCooldownMult(p);
+    p.superCastTimer = 0;
+    p.superCastKind = '';
+    emitSfx('guardBreak');
+    emitText(p.x, p.y - 46, 'ДУХИ УНИЧТОЖЕНЫ!', '#f87171', 1.12);
+    emitLog(`${p.name}: все духи уничтожены во время каста «Узумаки» (возврат 50% КД, без перегрузки).`, 'steel');
+    return;
+  }
+
+  let ultCount = 0;
+  let normCount = 0;
   for (const sp of alive) {
-    sp._dissolvedVoluntary = false;
+    if (sp.spiritTier === 'ult') ultCount++;
+    else normCount++;
+  }
+  const isPvp = gameMode === 'pvp';
+  let tier = 1;
+  let dmg = isPvp ? 40 : 50;
+  let radius = 115;
+  if (ultCount >= 2 || (ultCount >= 1 && normCount >= 3)) {
+    tier = 4;
+    dmg = isPvp ? 86 : 110;
+    radius = 215;
+  } else if (ultCount === 1 && normCount >= 1) {
+    tier = 4;
+    dmg = isPvp ? 76 : 98;
+    radius = 195;
+  } else if (ultCount === 1) {
+    tier = 3;
+    dmg = isPvp ? 68 : 86;
+    radius = 170;
+  } else if (normCount >= 2) {
+    tier = 2;
+    dmg = isPvp ? 58 : 74;
+    radius = 150;
+  }
+  p.getoUzumakiTier = tier;
+  p.getoUzumakiDmg = dmg;
+  p.getoUzumakiRadius = radius;
+
+  // Поглощаем всех живых духов Гето и вешаем половинный КД (5с / 10с, как при добровольной замене)
+  for (const sp of alive) {
+    sp._dissolvedVoluntary = true;
     sp._getoCdApplied = true;
-    setGetoSpiritCooldown(p, sp.spiritKind, sp.spiritTier, false);
+    setGetoSpiritCooldown(p, sp.spiritKind, sp.spiritTier, true);
     sp.state = 'dead';
     sp.hp = 0;
     emitParticles(sp.x, sp.y, '#a855f7', 12, 30, 140, 0.16, 0.36, 3.0);
   }
 
-  // Расплата: КД 60с, энергия в 0 (сразу копится), 3.0с без призывов/техник
+  // Расплата: КД 60с, остаётся ровно на 1 перекат (сразу регенерирует), 3.0с без призывов/техник
+  const gHero = window.HeroCatalog.getHero(p.heroClass);
   p.superSkillCd = 60.0 * getAltarCooldownMult(p);
-  p.stamina = 0;
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (gHero && gHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.getoSuperExhaustTimer = 3.0;
   p.superCastTimer = 0;
   p.superCastKind = '';
 
-  const tier = p.getoUzumakiTier || 1;
-  const dmg = p.getoUzumakiDmg || (gameMode === 'pvp' ? 34 : 42);
-  const radius = p.getoUzumakiRadius || 110;
-
-  const existing = jjkSuperEffects.find((fx) => fx.id === p._getoUzumakiFxId);
   if (existing) {
     existing.phase = 'fire';
     existing.x = sx;
@@ -1446,6 +1486,7 @@ function launchGetoUzumakiShot(p) {
     existing.dmg = dmg;
     existing.radius = radius;
     existing.tier = tier;
+    existing.color = tier >= 4 ? '#e879f9' : '#a855f7';
   } else {
     jjkSuperSeqId++;
     jjkSuperEffects.push({
@@ -1533,7 +1574,7 @@ function detonateGetoUzumaki(fx) {
         dmgType: 'ranged',
         dmgCategory: 'geto_spirits',
         pierceArmorRatio: tier >= 4 ? 0.6 : 0.35,
-        pierceBarrier: tier >= 4,
+        pierceBarrier: tier >= 3,
         isHeavyOrSkill: true
       });
       if (dealt > 0) {
@@ -1606,9 +1647,10 @@ function fireYutaLoveBeam(p) {
   const ex = sx + Math.cos(aim) * len;
   const ey = sy + Math.sin(aim) * len;
 
-  // Расплата: КД 60с, энергия в 0 (сразу копится), Рика уходит на восстановление на 5.0с!
+  // Расплата: КД 60с, остаётся ровно на 1 перекат (сразу регенерирует), Рика уходит на восстановление на 5.0с!
+  const yHero = window.HeroCatalog.getHero(p.heroClass);
   p.superSkillCd = 60.0 * getAltarCooldownMult(p);
-  p.stamina = 0;
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (yHero && yHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.yutaRikaCooldown = 5.0;
@@ -1832,6 +1874,18 @@ function updateJjkPack4WorldEffects(dt) {
           };
           const tickBase = gameMode === 'pvp' ? 14 : 18; // 4 тика = 56 PvP / 72 PvE
           const hw = fx.halfWidth || 56;
+          // Луч Чистой Любви прожигает и разрушает каменные колонны на своём пути
+          if (typeof pointToSegmentDist === 'function') {
+            for (let oi = OBSTACLES.length - 1; oi >= 0; oi--) {
+              const rect = OBSTACLES[oi];
+              if (!rect || rect.kind !== 'pillar') continue;
+              const cx = rect.x + rect.w * 0.5;
+              const cy = rect.y + rect.h * 0.5;
+              if (pointToSegmentDist(cx, cy, fx.x, fx.y, fx.x2, fx.y2) <= hw + Math.max(rect.w, rect.h) * 0.45) {
+                emitDestroyPillar(rect, `${owner.name} и Рика испепелили каменную преграду Лучом Чистой Любви!`);
+              }
+            }
+          }
           // Тотемы Колосса на линии луча
           for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
             const tot = colossusTotems[ti];

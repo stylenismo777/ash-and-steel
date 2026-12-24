@@ -67,15 +67,17 @@ function getJjkPack3SpeedMult(e) {
       if ((e.kashimoAmberTimer || 0) > 0) mult *= 1.18;
       else if ((e.kashimoExhaustTimer || 0) > 0) mult *= 0.8;
     }
-    // Хакари: Джекпот (+16%) / Куш силы (+14%) / Домашнее поле в Казино (+8%, не стакается с Джекпотом) / Тройной Кулак (+25%)
+    // Хакари: Джекпот (+16%) / Куш силы (+14%) / Домашнее поле в Казино (+8%) и Тройной Кулак (+20%) — берём Math.max без перемножения
     if (e.heroClass === 'hakari') {
+      let baseBonus = 1.0;
       if ((e.hakariJackpotTimer || 0) > 0) {
-        mult *= 1.16;
+        baseBonus = 1.16;
       } else {
-        if ((e.hakariBuffTimer || 0) > 0) mult *= 1.14;
-        if (hasActiveHakariDomain(e)) mult *= 1.08;
+        if ((e.hakariBuffTimer || 0) > 0) baseBonus *= 1.14;
+        if (hasActiveHakariDomain(e)) baseBonus *= 1.08;
       }
-      if ((e.hakariTripleTimer || 0) > 0) mult *= 1.25;
+      const tripleBonus = (e.hakariTripleTimer || 0) > 0 ? 1.2 : 1.0;
+      mult *= Math.max(baseBonus, tripleBonus);
     }
   }
   return mult;
@@ -803,7 +805,11 @@ function tryJjkPack3PlayerAttack(p, inp) {
     p.blockHoldDuration = 0;
     p.state = 'windup';
     p.stateTimer = 0;
-    p.stateDuration = inJackpot ? 0.07 : hero.windup || 0.1;
+    let windupDur = inJackpot ? 0.07 : hero.windup || 0.1;
+    if ((p.hakariTripleTimer || 0) > 0) {
+      windupDur = Math.max(0.04, windupDur / 1.25);
+    }
+    p.stateDuration = windupDur;
     p.attackType = `hakari_${hitMode}`;
     p.attackDamage = hero.attackDamage || 27;
     p.attackReach = hero.attackReach || 64;
@@ -997,8 +1003,9 @@ function executeKashimoThunderDragonStrike(p) {
   const r2 = 240;
 
   p.superSkillCd = 60.0 * getAltarCooldownMult(p);
-  // Расплата: проклятая энергия в 0 (сразу копится), staminaDelay = 0, 3.0с без скиллов
-  p.stamina = 0;
+  // Расплата: остаётся ровно на 1 перекат (сразу копится), staminaDelay = 0, 3.0с без скиллов
+  const kHero = window.HeroCatalog.getHero(p.heroClass);
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (kHero && kHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.kashimoExhaustTimer = 3.0;
@@ -1143,10 +1150,12 @@ function tryMahitoSoulWorm(p, inp) {
 function finishMahitoSoulWorm(p) {
   p.mahitoWormTimer = 0;
   p.mahitoWormHitMap = null;
+  p.mahitoWormSoulStacksMap = null;
   p.state = 'idle';
   p.stateTimer = 0;
-  // Расплата: энергия в 0 (сразу копится) + 3.0с без скиллов
-  p.stamina = 0;
+  // Расплата: остаётся ровно на 1 перекат (сразу копится) + 3.0с без скиллов
+  const mHero = window.HeroCatalog.getHero(p.heroClass);
+  p.stamina = Math.min(p.maxStamina, Math.max(24, (mHero && mHero.dodgeCost) || p.dodgeCost || 24));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.mahitoExhaustTimer = 3.0;
@@ -1172,7 +1181,8 @@ function finishMahitoSoulWorm(p) {
         dmgType: 'melee',
         dmgCategory: 'mahito_soul',
         pierceArmorRatio: 0.5,
-        isHeavyOrSkill: true
+        isHeavyOrSkill: true,
+        ignoreMahitoTrueForm: true
       });
       if (dealt > 0) {
         stats.hitsLanded++;
@@ -1226,11 +1236,11 @@ function completeHakariGambleSuccess(p) {
     p.state = 'idle';
     p.stateTimer = 0;
   }
-  p.hakariTripleTimer = 7.0;
+  p.hakariTripleTimer = 5.5;
   const shieldBonus = Math.min(80, Math.round(bank * 0.9));
   if (shieldBonus > 0) {
     p.hakariShieldHp = (p.hakariShieldHp || 0) + shieldBonus;
-    p.hakariShieldTimer = Math.max(p.hakariShieldTimer || 0, 7.0);
+    p.hakariShieldTimer = Math.max(p.hakariShieldTimer || 0, 5.5);
   }
 
   jjkSuperSeqId++;
@@ -1254,7 +1264,7 @@ function completeHakariGambleSuccess(p) {
   emitParticles(p.x, p.y, '#ef4444', 12, 40, 190, 0.2, 0.45, 3.2);
   emitParticles(p.x, p.y, '#a855f7', 12, 40, 190, 0.2, 0.45, 3.2);
   emitText(p.x, p.y - 52, 'КУШ СОРВАН!', '#4ade80', 1.3);
-  emitLog(`${p.name} сорвал куш! «Тройной Кулак (Лихорадка)» на 7.0 с (+${shieldBonus} щита)!`, 'gold');
+  emitLog(`${p.name} сорвал куш! «Тройной Кулак (Лихорадка)» на 5.5 с (+${shieldBonus} щита)!`, 'gold');
 }
 
 function onHakariGambleStanceHit(p, rawDmg) {
@@ -1368,8 +1378,10 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       p.stateDuration = 2.5;
       p.mahitoWormTimer = 2.5;
       p.mahitoWormHitMap = new Map();
+      p.mahitoWormSoulStacksMap = new Map();
       p.superSkillCd = 60.0 * getAltarCooldownMult(p);
-      p.stamina = 0;
+      const mHero = window.HeroCatalog.getHero(p.heroClass);
+      p.stamina = Math.min(p.maxStamina, Math.max(24, (mHero && mHero.dodgeCost) || p.dodgeCost || 24));
       p.staminaDelay = 0;
       p.exhaustedTimer = 0;
 
@@ -1417,7 +1429,7 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       }
     }
 
-    // Обновляем КД тарана по целям (раз в 0.35с)
+    // Обновляем КД тарана по целям (раз в 0.48с)
     if (!p.mahitoWormHitMap) p.mahitoWormHitMap = new Map();
     for (const [cid, tRem] of p.mahitoWormHitMap.entries()) {
       if (tRem - dt <= 0) p.mahitoWormHitMap.delete(cid);
@@ -1432,12 +1444,13 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       if (p.mahitoWormHitMap.has(cand.id)) continue;
       const d = dist(p.x, p.y, cand.x, cand.y);
       if (d <= p.radius + cand.radius + 18) {
-        p.mahitoWormHitMap.set(cand.id, 0.35);
+        p.mahitoWormHitMap.set(cand.id, 0.48);
         const dealt = applyJjkDirectDamage(p, cand, ramDmg, {
           dmgType: 'melee',
           dmgCategory: 'mahito_soul',
           pierceArmorRatio: 0.4,
-          isHeavyOrSkill: true
+          isHeavyOrSkill: true,
+          ignoreMahitoTrueForm: true
         });
         if (dealt > 0) {
           stats.hitsLanded++;
@@ -1450,8 +1463,16 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
           emitParticles(cand.x, cand.y, '#c084fc', 12, 35, 160, 0.16, 0.36, 3.2);
           emitText(cand.x, cand.y - 28, `-${dealt} ТАРАН!`, '#d8b4fe', 1.05);
           if (cand.state !== 'dead') {
-            if (inTrueForm) applyMahitoSoulCurse(cand, p);
-            else addMahitoSoulStacks(cand, p, 1);
+            if (inTrueForm) {
+              applyMahitoSoulCurse(cand, p);
+            } else {
+              if (!p.mahitoWormSoulStacksMap) p.mahitoWormSoulStacksMap = new Map();
+              const prevStacks = p.mahitoWormSoulStacksMap.get(cand.id) || 0;
+              if (prevStacks < 2) {
+                p.mahitoWormSoulStacksMap.set(cand.id, prevStacks + 1);
+                addMahitoSoulStacks(cand, p, 1);
+              }
+            }
           }
         }
       }
@@ -1487,7 +1508,8 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
         p.stateTimer = 0;
         p.hakariGambleStanceTimer = 0;
         p.hakariGambleBank = 0;
-        p.stamina = 0;
+        const hHero = window.HeroCatalog.getHero(p.heroClass);
+        p.stamina = Math.min(p.maxStamina, Math.max(24, (hHero && hHero.dodgeCost) || p.dodgeCost || 24));
         p.staminaDelay = 0;
         p.exhaustedTimer = 0;
         p.hakariExhaustTimer = 3.0;
@@ -1553,6 +1575,10 @@ function updateJjkPack3PlayerPreState(p, _inp, dt) {
     p.kashimoInvertIcd = Math.max(0, (p.kashimoInvertIcd || 0) - dt);
     if (isDevInfSkillsFor(p)) p.kashimoInvertIcd = 0;
 
+    if ((p.kashimoExhaustTimer || 0) > 0) {
+      p.kashimoExhaustTimer = Math.max(0, p.kashimoExhaustTimer - dt);
+    }
+
     if ((p.kashimoAmberTimer || 0) > 0) {
       p.kashimoAmberTimer = Math.max(0, p.kashimoAmberTimer - dt);
       p.kashimoAuraActive = true;
@@ -1576,9 +1602,6 @@ function updateJjkPack3PlayerPreState(p, _inp, dt) {
         emitLog(`${p.name} выходит из «Янтаря» — Истощение на ${exhaustDur.toFixed(1)} с (−20% скорости, ПКМ недоступен).`, 'steel');
       }
     } else {
-      if ((p.kashimoExhaustTimer || 0) > 0) {
-        p.kashimoExhaustTimer = Math.max(0, p.kashimoExhaustTimer - dt);
-      }
       // Цикл 12с: 3.0с аура активна -> 9.0с выключена
       p.kashimoAuraCycle = ((p.kashimoAuraCycle || 0) + dt) % 12.0;
       p.kashimoAuraActive = p.kashimoAuraCycle < 3.0;
