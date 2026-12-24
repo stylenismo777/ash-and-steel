@@ -760,6 +760,36 @@
       return null;
     }
 
+    async _unlockLocalIpsForRadmin() {
+      if (this._localIpUnlocked) return true;
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        return false;
+      }
+      try {
+        this.onStatus('Разрешите доступ к микрофону в браузере (снимает скрытие Radmin IP 26.x.x.x, микрофон сразу выключится)...', 'info');
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (stream && typeof stream.getTracks === 'function') {
+          stream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch (_e) {}
+          });
+        }
+        this._localIpUnlocked = true;
+        return true;
+      } catch (_err) {
+        // Пользователь отклонил или нет микрофона — продолжаем попытку без разблокировки (подойдёт для Redcom/прямого NAT)
+        return false;
+      }
+    }
+
+    _extractRadminIpFromSdp(sdp) {
+      if (!sdp || typeof sdp !== 'string') return '';
+      const m26 = sdp.match(/a=candidate:[^\r\n]*\b(26\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/);
+      if (m26) return m26[1];
+      return '';
+    }
+
     async _createRoomFirebaseLegacy() {
       this.disconnect('');
       const myGen = this._fbSessionGen;
@@ -769,6 +799,9 @@
       const code = generateRoomCode();
       this.roomCode = code;
       this._fbHostRoomCode = code;
+
+      await this._unlockLocalIpsForRadmin();
+      if (this._fbSessionGen !== myGen) return code;
 
       this.onStatus('Создаём комнату в сети...', 'info');
       try {
@@ -864,7 +897,7 @@
         await rtc.setRemoteDescription(new RTCSessionDescription(offerDesc));
         const answer = await rtc.createAnswer();
         await rtc.setLocalDescription(answer);
-        await this._waitIceComplete(rtc, 2500);
+        await this._waitIceComplete(rtc, 3000);
 
         if (this._fbSessionGen !== myGen) {
           clearTimeout(pendingTimeout);
@@ -986,6 +1019,9 @@
         throw new Error(msg);
       }
 
+      await this._unlockLocalIpsForRadmin();
+      if (this._fbSessionGen !== myGen) return code;
+
       this.onStatus(`Комната ${code} найдена! Устанавливаем прямой P2P (Radmin / локалка)...`, 'info');
       const rtc = new RTCPeerConnection({ iceServers: LOCAL_P2P_ICE_SERVERS, iceCandidatePoolSize: 2 });
       this.rtc = rtc;
@@ -998,6 +1034,8 @@
         let settled = false;
         let pollTimer = null;
         let answerApplied = false;
+        let myRadminIp = '';
+        let hostRadminIp = '';
 
         const fail = (msg) => {
           if (settled) return;
@@ -1047,7 +1085,10 @@
             this.disconnect('Хост закрыл комнату или соединение прервалось.');
           } else if (!settled) {
             clearTimeout(timeout);
-            fail('Соединение с хостом прервалось.');
+            const rInfo = !myRadminIp || !hostRadminIp
+              ? ` (Radmin IP: вы=${myRadminIp || 'скрыт mDNS'}, хост=${hostRadminIp || 'скрыт mDNS'} — разрешите микрофон у обоих!)`
+              : ` (Radmin ${myRadminIp} ↔ ${hostRadminIp} заблокирован брандмауэром Windows)`;
+            fail(`Прямой P2P не открылся.${rInfo}`);
           }
         };
 
@@ -1062,10 +1103,14 @@
         try {
           const offer = await rtc.createOffer();
           await rtc.setLocalDescription(offer);
-          await this._waitIceComplete(rtc, 2500);
+          await this._waitIceComplete(rtc, 3000);
           if (this._fbSessionGen !== myGen || settled) return;
 
-          this.onStatus(`Запрос отправлен в ${code}. Ждём ответ хоста...`, 'info');
+          myRadminIp = this._extractRadminIpFromSdp(rtc.localDescription && rtc.localDescription.sdp);
+          this.onStatus(
+            `Запрос отправлен в ${code}${myRadminIp ? ` (Radmin ${myRadminIp})` : ''}. Ждём ответ хоста...`,
+            'info'
+          );
           await fbPut(`rooms/${code}/joins/${guestKey}`, {
             offer: {
               type: rtc.localDescription.type,
@@ -1090,7 +1135,11 @@
               }
               if (ans.pid) this.myPlayerId = ans.pid;
               if (ans.answer && ans.answer.sdp) {
-                this.onStatus('Ответ хоста получен! Открываем P2P-канал...', 'info');
+                hostRadminIp = this._extractRadminIpFromSdp(ans.answer.sdp);
+                this.onStatus(
+                  `Ответ хоста получен${hostRadminIp ? ` (Radmin ${hostRadminIp})` : ''}! Открываем P2P-канал...`,
+                  'info'
+                );
                 await rtc.setRemoteDescription(new RTCSessionDescription(ans.answer));
               }
             } catch (_e) {}
