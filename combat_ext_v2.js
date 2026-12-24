@@ -527,89 +527,14 @@ function findAlternateHomingTarget(spear, excludeId, fromX, fromY) {
   return best;
 }
 
-// Интерактивная физика сильных техник (Фиолетовый, Синий, Красный, Мировой разрез, Фуга) с Кровавыми копьями Итадори
-function interactJjkTechWithBloodSpears(techKind, tx, ty, radius, opts = null) {
-  if (!Array.isArray(projectiles) || projectiles.length === 0) return;
-  const dtStep = opts && typeof opts.dt === 'number' ? opts.dt : 0.016;
-  const techOwnerId = opts && opts.ownerId ? opts.ownerId : '';
-
-  for (let j = projectiles.length - 1; j >= 0; j--) {
-    const sp = projectiles[j];
-    if (!sp || sp.kind !== 'jjk_blood_spear' || sp.destroyedByTech) continue;
-    const d = dist(tx, ty, sp.x, sp.y);
-    if (d > radius + (sp.radius || 9)) continue;
-
-    if (techKind === 'jjk_purple') {
-      sp.destroyedByTech = true;
-      sp.life = -1;
-      emitParticles(sp.x, sp.y, '#c87aff', 14, 40, 190, 0.16, 0.38, 3.4);
-      emitText(sp.x, sp.y - 20, 'СТЁРТО!', '#d49eff', 0.94);
-    } else if (techKind === 'jjk_dismantle') {
-      sp.destroyedByTech = true;
-      sp.life = -1;
-      if (typeof spawnJjkSlashVisual === 'function') {
-        spawnJjkSlashVisual(sp.x, sp.y, (opts && opts.angle ? opts.angle : sp.angle) + PI * 0.5, 62, false, '#ff2442');
-      }
-      emitParticles(sp.x, sp.y, '#ff2442', 12, 35, 175, 0.14, 0.32, 3.0);
-      emitText(sp.x, sp.y - 20, 'РАЗРУБЛЕНО!', '#ff425e', 0.92);
-    } else if (techKind === 'jjk_fuga') {
-      sp.destroyedByTech = true;
-      sp.life = -1;
-      emitParticles(sp.x, sp.y, '#ff7a24', 14, 40, 190, 0.16, 0.36, 3.2);
-      emitText(sp.x, sp.y - 20, 'СОЖЖЕНО!', '#ff9e42', 0.92);
-    } else if (techKind === 'jjk_blue') {
-      // Синий притягивает пролетающие копья, искривляет траекторию и перенаправляет homingTargetId на другого бойца
-      const pullAng = Math.atan2(ty - sp.y, tx - sp.x);
-      const spd = sp.speed || 340;
-      const pullRate = opts && opts.burst ? 2.6 : 6.2 * dtStep;
-      sp.angle = rotateToward(sp.angle, pullAng, pullRate);
-      sp.vx = Math.cos(sp.angle) * spd;
-      sp.vy = Math.sin(sp.angle) * spd;
-      if ((sp.blueRedirectCd || 0) <= 0) {
-        sp.blueRedirectCd = 0.45;
-        const alt = findAlternateHomingTarget(sp, techOwnerId || sp.homingTargetId, sp.x, sp.y);
-        sp.homingTargetId = alt ? alt.id : '';
-        sp.redirected = true;
-        sp.redirectExemptId = techOwnerId;
-        emitParticles(sp.x, sp.y, '#4cc9ff', 8, 25, 120, 0.14, 0.3, 2.6);
-        emitText(sp.x, sp.y - 20, 'СБИТО СИНИМ!', '#5ce1ff', 0.88);
-      }
-    } else if (techKind === 'jjk_red') {
-      // Красный отражает/отталкивает копьё от своего центра и перенаправляет его!
-      if ((sp.redReflectCd || 0) <= 0) {
-        sp.redReflectCd = 0.4;
-        const pushAng = d > 1 ? Math.atan2(sp.y - ty, sp.x - tx) : normalizeAngle(sp.angle + PI);
-        const spd = Math.round((sp.speed || 340) * 1.15);
-        sp.speed = spd;
-        sp.angle = pushAng;
-        sp.vx = Math.cos(pushAng) * spd;
-        sp.vy = Math.sin(pushAng) * spd;
-        const alt = findAlternateHomingTarget(sp, techOwnerId, sp.x, sp.y);
-        sp.homingTargetId = alt ? alt.id : '';
-        sp.redirected = true;
-        sp.redirectExemptId = techOwnerId;
-        sp.life = Math.max(sp.life, 1.4);
-        emitParticles(sp.x, sp.y, '#ff2e4c', 12, 35, 165, 0.16, 0.34, 3.0);
-        emitText(sp.x, sp.y - 20, 'ОТРАЖЕНО!', '#ff4d6a', 0.94);
-      }
-    }
-  }
+// Интерактивное сбивание/перенаправление Кровавых копий Итадори отключено по решению баланса:
+// копья летят с самонаводкой и не уничтожаются другими техниками.
+function interactJjkTechWithBloodSpears() {
+  return;
 }
 
-// Разрушение Кровавых копий линейным разрядом молнии Касимо (и копией Юты)
-function destroyBloodSpearsOnSegment(x1, y1, x2, y2, halfWidth, color = '#60efff', label = 'ИСПЕПЕЛЕНО!') {
-  if (!Array.isArray(projectiles) || projectiles.length === 0) return;
-  if (typeof pointToSegmentDist !== 'function') return;
-  for (let j = projectiles.length - 1; j >= 0; j--) {
-    const sp = projectiles[j];
-    if (!sp || sp.kind !== 'jjk_blood_spear' || sp.destroyedByTech) continue;
-    if (pointToSegmentDist(sp.x, sp.y, x1, y1, x2, y2) <= halfWidth + (sp.radius || 9) + 8) {
-      sp.destroyedByTech = true;
-      sp.life = -1;
-      emitParticles(sp.x, sp.y, color, 14, 40, 190, 0.16, 0.36, 3.2);
-      emitText(sp.x, sp.y - 20, label, color, 0.92);
-    }
-  }
+function destroyBloodSpearsOnSegment() {
+  return;
 }
 
 function updateJjkPack2ProjectileStep(pr, idx, dt) {

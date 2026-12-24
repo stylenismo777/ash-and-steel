@@ -482,7 +482,7 @@ function handleEntityDeath(victim, killer) {
       const posInCycle = ((waveNumber - 1) % 10) + 1;
       const wasBossWave = posInCycle === 10;
       const wasMiniBossWave = posInCycle === 5;
-      const isAltarWave = posInCycle === 4 || posInCycle === 8;
+      const isAltarWave = posInCycle === 3 || posInCycle === 6;
       emitSfx('victory');
       emitSfx('guardBreak');
       if (wasBossWave) {
@@ -513,7 +513,7 @@ function handleEntityDeath(victim, killer) {
         const altarOpened = typeof openAltarForCycle === 'function' && openAltarForCycle();
         if (altarOpened) {
           doorOpen = false;
-          const altarLabel = posInCycle === 4 ? 'АЛТАРЬ УСИЛЕНИЙ (1/2)!' : 'АЛТАРЬ УСИЛЕНИЙ (2/2)!';
+          const altarLabel = posInCycle === 3 ? 'АЛТАРЬ УСИЛЕНИЙ (1/2)!' : 'АЛТАРЬ УСИЛЕНИЙ (2/2)!';
           emitText(WORLD_W * 0.5, WORLD_H * 0.35, altarLabel, '#f5d47a', 1.35);
         } else {
           doorOpen = true;
