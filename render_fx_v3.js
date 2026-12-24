@@ -324,13 +324,6 @@
         rHandX = (8.5 - 3.5 * Math.max(0, slashExt)) * s;
         rHandY = 12.5 * s;
       }
-    } else if (isGambleStance) {
-      // Плотная провокационная боксёрская стойка «Ва-Банк»
-      const guardBob = Math.sin(time * 12) * 1.1 * s;
-      lFistX = 13.6 * s + guardBob;
-      lFistY = -7.2 * s;
-      rFistX = 14.4 * s - guardBob;
-      rFistY = 7.2 * s;
     } else if (anim.isBlocking) {
       lHandX = 14.0 * s;
       lHandY = -6.0 * s;
@@ -812,13 +805,6 @@
         staffAngle = lerp(1.35, 0.62, r) * anim.swingDir;
         bodyTwist = 0.28 * (1 - r) * anim.swingDir;
       }
-    } else if (isGambleStance) {
-      // Плотная провокационная боксёрская стойка «Ва-Банк»
-      const guardBob = Math.sin(time * 12) * 1.1 * s;
-      lFistX = 13.6 * s + guardBob;
-      lFistY = -7.2 * s;
-      rFistX = 14.4 * s - guardBob;
-      rFistY = 7.2 * s;
     } else if (anim.isBlocking) {
       staffAngle = PI * 0.5;
       staffOffX = 14.5 * s;
