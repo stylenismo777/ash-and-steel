@@ -324,6 +324,13 @@
         rHandX = (8.5 - 3.5 * Math.max(0, slashExt)) * s;
         rHandY = 12.5 * s;
       }
+    } else if (isGambleStance) {
+      // Плотная провокационная боксёрская стойка «Ва-Банк»
+      const guardBob = Math.sin(time * 12) * 1.1 * s;
+      lFistX = 13.6 * s + guardBob;
+      lFistY = -7.2 * s;
+      rFistX = 14.4 * s - guardBob;
+      rFistY = 7.2 * s;
     } else if (anim.isBlocking) {
       lHandX = 14.0 * s;
       lHandY = -6.0 * s;
@@ -805,6 +812,13 @@
         staffAngle = lerp(1.35, 0.62, r) * anim.swingDir;
         bodyTwist = 0.28 * (1 - r) * anim.swingDir;
       }
+    } else if (isGambleStance) {
+      // Плотная провокационная боксёрская стойка «Ва-Банк»
+      const guardBob = Math.sin(time * 12) * 1.1 * s;
+      lFistX = 13.6 * s + guardBob;
+      lFistY = -7.2 * s;
+      rFistX = 14.4 * s - guardBob;
+      rFistY = 7.2 * s;
     } else if (anim.isBlocking) {
       staffAngle = PI * 0.5;
       staffOffX = 14.5 * s;
@@ -1201,7 +1215,83 @@
     const state = anim.state;
     const isJackpot = (e.hakariJackpotTimer || 0) > 0;
     const isBuff = (e.hakariBuffTimer || 0) > 0;
+    const isGambleStance = (e.hakariGambleStanceTimer || 0) > 0 || state === 'hakari_gamble_stance';
+    const isTripleFever = (e.hakariTripleTimer || 0) > 0;
     const hasShield = (e.hakariShieldHp || 0) > 0 && (e.hakariShieldTimer || 0) > 0;
+
+    // Трёхцветная переливающаяся аура Стойки Ва-Банк / Тройного Кулака (СТРОГО без цифр Банка!)
+    const triRgb = ['46, 255, 138', '255, 59, 92', '184, 77, 255']; // #2eff8a / #ff3b5c / #b84dff
+    const triHex = ['#2eff8a', '#ff3b5c', '#b84dff'];
+    if (isGambleStance || isTripleFever) {
+      const phaseIdx = Math.floor(time * (isGambleStance ? 14 : 8)) % 3;
+      const nextIdx = (phaseIdx + 1) % 3;
+      const pulse = 0.74 + 0.26 * Math.sin(time * (isGambleStance ? 22 : 13));
+      ctx.save();
+
+      // Переливающийся трёхцветный ореол под Хакари (без shadowBlur)
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        (isGambleStance ? 38 : 33) * s * (0.94 + 0.1 * pulse),
+        `rgba(${triRgb[phaseIdx]}, ${(isGambleStance ? 0.44 : 0.34).toFixed(3)})`,
+        `rgba(${triRgb[nextIdx]}, ${(isGambleStance ? 0.28 : 0.22).toFixed(3)})`,
+        'rgba(14, 8, 24, 0)'
+      );
+
+      // Внешнее и внутреннее встречно вращающиеся вихревые кольца из 3 стоек
+      const outerRad = (isGambleStance ? 29.5 : 25.5) * s * (0.94 + 0.09 * pulse);
+      const innerRad = (isGambleStance ? 22.5 : 20.0) * s;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        const colIdx = (k + phaseIdx) % 3;
+        const a0 = time * (isGambleStance ? 7.2 : 4.6) + (k * TAU) / 3;
+        const a1 = a0 + TAU * (isGambleStance ? 0.26 : 0.22);
+
+        // Внешний мягкий ореол дуги
+        ctx.strokeStyle = `rgba(${triRgb[colIdx]}, ${(isGambleStance ? 0.32 : 0.24).toFixed(3)})`;
+        ctx.lineWidth = (isGambleStance ? 7.4 : 5.4) * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRad, a0, a1);
+        ctx.stroke();
+
+        // Яркая резкая дуга
+        ctx.strokeStyle = `rgba(${triRgb[colIdx]}, ${(isGambleStance ? 0.94 : 0.82).toFixed(3)})`;
+        ctx.lineWidth = (isGambleStance ? 3.0 : 2.2) * s;
+        ctx.stroke();
+
+        // Внутренняя встречная дуга с белым бликом
+        const b0 = -time * (isGambleStance ? 5.8 : 3.6) + (k * TAU) / 3;
+        ctx.strokeStyle = `rgba(${triRgb[(colIdx + 1) % 3]}, ${(isGambleStance ? 0.82 : 0.65).toFixed(3)})`;
+        ctx.lineWidth = (isGambleStance ? 2.0 : 1.5) * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerRad, b0, b0 + TAU * 0.19);
+        ctx.stroke();
+      }
+
+      // Вихревые трёхцветные искры вокруг Хакари
+      const sparkCount = isGambleStance ? 9 : 6;
+      for (let k = 0; k < sparkCount; k++) {
+        const spA = time * (isGambleStance ? 6.4 : 4.2) + k * (TAU / sparkCount);
+        const spR = (isGambleStance ? 24 + (k % 3) * 5.2 : 21 + (k % 2) * 4.5) * s;
+        const sx = Math.cos(spA) * spR;
+        const sy = Math.sin(spA) * spR;
+        const tx = Math.cos(spA - 0.24) * (spR - 1.5 * s);
+        const ty = Math.sin(spA - 0.24) * (spR - 1.5 * s);
+        ctx.strokeStyle = triHex[(k + phaseIdx) % 3];
+        ctx.lineWidth = (isGambleStance ? 2.2 : 1.7) * s;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, (isGambleStance ? 1.5 : 1.15) * s, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
     const stanceKey =
       (e.hakariStanceTimer || 0) > 0 && HAKARI_STANCE_STYLE[e.hakariStance]
@@ -1246,6 +1336,13 @@
         rFistX = (8.8 - 3.6 * Math.max(0, punchExt)) * s;
         rFistY = 12.0 * s;
       }
+    } else if (isGambleStance) {
+      // Плотная провокационная боксёрская стойка «Ва-Банк»
+      const guardBob = Math.sin(time * 12) * 1.1 * s;
+      lFistX = 13.6 * s + guardBob;
+      lFistY = -7.2 * s;
+      rFistX = 14.4 * s - guardBob;
+      rFistY = 7.2 * s;
     } else if (anim.isBlocking) {
       lFistX = 14.0 * s;
       lFistY = -5.5 * s;
@@ -1321,6 +1418,27 @@
 
     ctx.rotate(bodyTwist);
 
+    // Скоростной трёхцветный шлейф при беге или ударах в режиме «Тройной Кулак (Лихорадка)»
+    if (isTripleFever && (anim.moveAmp > 0.14 || isAttack)) {
+      ctx.save();
+      const trailLen = (isAttack ? 34 : 26) * s * clamp(anim.moveAmp + (isAttack ? 0.75 : 0), 0.35, 1.25);
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        const ty = (k - 1) * 7.8 * s;
+        const tg = ctx.createLinearGradient(-4 * s, ty, -4 * s - trailLen, ty);
+        tg.addColorStop(0, `rgba(${triRgb[k]}, 0.72)`);
+        tg.addColorStop(0.55, `rgba(${triRgb[k]}, 0.32)`);
+        tg.addColorStop(1, `rgba(${triRgb[k]}, 0)`);
+        ctx.strokeStyle = tg;
+        ctx.lineWidth = 3.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(-4 * s, ty);
+        ctx.lineTo(-4 * s - trailLen, ty + Math.sin(time * 16 + k * 2) * 2.2 * s);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 2. Полы тёмного пиджака/куртки нараспашку
     const coatG = ctx.createLinearGradient(-15 * s, 0, 6 * s, 0);
     coatG.addColorStop(0, hurt ? '#b4bcc8' : '#11131a');
@@ -1359,10 +1477,38 @@
       ctx.lineTo(fx - 1.2 * s, fy);
       ctx.stroke();
 
-      // Цветная аура стойки на кулаке (или изумрудно-золотая при Джекпоте)
+      // Цветная аура стойки на кулаке (Тройной Кулак / Ва-Банк / Джекпот / обычная стойка)
       const pulse = 0.88 + 0.12 * Math.sin(time * 9.5 + side * 2.0);
       const glowR = (isLead && state === 'active' ? 14.5 : 9.8) * s * pulse;
-      if (isJackpot) {
+      if (isTripleFever) {
+        // Кулаки горят всеми тремя цветами одновременно!
+        for (let k = 0; k < 3; k++) {
+          const oa = time * 6.5 * side + k * (TAU / 3);
+          const ox = fx + Math.cos(oa) * 2.6 * s;
+          const oy = fy + Math.sin(oa) * 2.6 * s;
+          drawSoftGlow(
+            ctx,
+            ox,
+            oy,
+            glowR * 1.15,
+            `rgba(${triRgb[k]}, 0.72)`,
+            `rgba(${triRgb[k]}, 0.32)`,
+            `rgba(${triRgb[k]}, 0)`
+          );
+        }
+        drawSoftGlow(ctx, fx, fy, glowR * 0.65, 'rgba(255, 255, 255, 0.88)', 'rgba(255, 255, 255, 0.25)', 'rgba(255, 255, 255, 0)');
+      } else if (isGambleStance) {
+        const gIdx = Math.floor(time * 14 + (side > 0 ? 1 : 0)) % 3;
+        drawSoftGlow(
+          ctx,
+          fx,
+          fy,
+          glowR * 1.18,
+          'rgba(255, 255, 255, 0.78)',
+          `rgba(${triRgb[gIdx]}, 0.56)`,
+          `rgba(${triRgb[gIdx]}, 0)`
+        );
+      } else if (isJackpot) {
         drawSoftGlow(ctx, fx, fy, glowR * 1.15, 'rgba(220, 255, 232, 0.88)', 'rgba(74, 222, 128, 0.52)', 'rgba(20, 100, 50, 0)');
       } else {
         drawSoftGlow(ctx, fx, fy, glowR, stanceCol.inner, stanceCol.mid, 'rgba(20, 12, 30, 0)');
@@ -1380,12 +1526,42 @@
       ctx.fill();
       ctx.stroke();
 
-      // Кольцо стойки вокруг кулака
-      ctx.strokeStyle = isJackpot ? '#facc15' : stanceCol.stroke;
-      ctx.lineWidth = 1.35 * s;
-      ctx.beginPath();
-      ctx.arc(fx, fy, 6.2 * s, time * 5 * side, time * 5 * side + 2.2);
-      ctx.stroke();
+      // Кольца стойки вокруг кулака
+      if (isTripleFever) {
+        // Трёхслойная вращающаяся дуга (зелёный / красный / фиолетовый) вокруг каждого кулака
+        for (let k = 0; k < 3; k++) {
+          const rArc = (5.8 + k * 1.85) * s;
+          const dir = k % 2 === 0 ? 1 : -1;
+          const a0 = time * (6.2 + k * 1.6) * side * dir + k * 2.1;
+          ctx.strokeStyle = triHex[k];
+          ctx.lineWidth = 1.55 * s;
+          ctx.beginPath();
+          ctx.arc(fx, fy, rArc, a0, a0 + 2.35);
+          ctx.stroke();
+        }
+        // Трёхцветный ударный веер при активном ударе
+        if (isLead && state === 'active') {
+          for (let k = 0; k < 3; k++) {
+            const oy = (k - 1) * 3.1 * s;
+            const tg = ctx.createLinearGradient(fx - 20 * s, fy + oy, fx + 6 * s, fy + oy);
+            tg.addColorStop(0, `rgba(${triRgb[k]}, 0)`);
+            tg.addColorStop(0.55, `rgba(${triRgb[k]}, 0.85)`);
+            tg.addColorStop(1, 'rgba(255, 255, 255, 0.95)');
+            ctx.strokeStyle = tg;
+            ctx.lineWidth = 2.6 * s;
+            ctx.beginPath();
+            ctx.moveTo(fx - 19 * s, fy + oy);
+            ctx.lineTo(fx + 5 * s, fy + oy * 0.45);
+            ctx.stroke();
+          }
+        }
+      } else {
+        ctx.strokeStyle = isJackpot ? '#facc15' : stanceCol.stroke;
+        ctx.lineWidth = 1.35 * s;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 6.2 * s, time * 5 * side, time * 5 * side + 2.2);
+        ctx.stroke();
+      }
       ctx.restore();
     };
     drawHakariArm(lFistX, lFistY, -1, isAttack && punchSide < 0);
@@ -2722,7 +2898,132 @@
     if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
     for (let i = 0; i < jjkSuperEffects.length; i++) {
       const fx = jjkSuperEffects[i];
-      if (!fx || fx.kind !== 'kashimo_dragon' || (fx.timer || 0) <= 0) continue;
+      if (!fx || (fx.timer || 0) <= 0) continue;
+      if (fx.kind === 'hakari_jackpot_burst') {
+        const maxT = Math.max(0.01, fx.maxTimer || 0.75);
+        const prog = clamp(1 - fx.timer / maxT, 0, 1);
+        const fade = clamp(fx.timer / maxT, 0, 1);
+        const eProg = easeOut(prog);
+        const r = (fx.radius || 130) * (0.32 + eProg * 0.94);
+
+        ctx.save();
+        ctx.translate(fx.x, fx.y);
+
+        // 1. Вспышка-ореол в центре (бело-золотое ядро + изумруд)
+        ctx.globalAlpha = clamp(fade * 1.15, 0, 1);
+        drawSoftGlow(
+          ctx,
+          0,
+          0,
+          r * 0.92,
+          'rgba(255, 252, 214, 0.78)',
+          'rgba(46, 255, 138, 0.34)',
+          'rgba(184, 77, 255, 0)'
+        );
+
+        // 2. Трёхцветные энергетические кольца (зелёный + алый + фиолетовый)
+        const cols = ['#2eff8a', '#ff3b5c', '#b84dff'];
+        const rgbs = ['46, 255, 138', '255, 59, 92', '184, 77, 255'];
+        for (let k = 0; k < 3; k++) {
+          const rr = r * (1 - k * 0.16);
+          ctx.strokeStyle = `rgba(${rgbs[k]}, ${(0.34 * fade).toFixed(3)})`;
+          ctx.lineWidth = (14 - k * 2.2) * fade + 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, rr, 0, TAU);
+          ctx.stroke();
+
+          ctx.strokeStyle = cols[k];
+          ctx.lineWidth = (5.2 - k * 1.0) * fade + 1.4;
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = (1.6 - k * 0.3) * fade + 0.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, rr * 0.96, prog * 4 + k * 2.1, prog * 4 + k * 2.1 + 1.6);
+          ctx.stroke();
+        }
+
+        // 3. Веер трёхцветных искр-лучей
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 18; k++) {
+          const a = k * (TAU / 18) + (k % 2) * 0.08;
+          const dist = r * (0.28 + eProg * (0.78 + (k % 3) * 0.18));
+          const len = (14 + (k % 3) * 9) * fade;
+          ctx.strokeStyle = cols[k % 3];
+          ctx.lineWidth = 2.6 * fade + 0.9;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * dist, Math.sin(a) * dist);
+          ctx.lineTo(Math.cos(a) * (dist + len), Math.sin(a) * (dist + len));
+          ctx.stroke();
+        }
+
+        // 4. Веер золотых монет/фишек казино, разлетающихся в стороны
+        for (let k = 0; k < 14; k++) {
+          const a = k * (TAU / 14) + 0.18;
+          const dist = (18 + eProg * (r * 1.08 + (k % 3) * 22));
+          const lift = Math.sin(prog * PI) * (26 + (k % 4) * 10);
+          const cx = Math.cos(a) * dist;
+          const cy = Math.sin(a) * dist - lift;
+          const spin = Math.abs(Math.cos(t * 14 + k * 1.7));
+          const coinR = (4.8 + (k % 2) * 1.4) * (0.65 + 0.35 * fade);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a + prog * 3.5);
+          ctx.fillStyle = k % 4 === 0 ? '#2eff8a' : '#facc15';
+          ctx.strokeStyle = '#422006';
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, coinR, Math.max(1.4, coinR * spin), 0, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 255, 240, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(-coinR * 0.25, -coinR * 0.15 * spin, coinR * 0.32, Math.max(0.7, coinR * 0.25 * spin), 0, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 5. Яркая вспышка-надпись «КУШ СОРВАН!» над эпицентром (без цифр Банка)
+        const popScale = prog < 0.22 ? lerp(0.55, 1.24, easeOut(prog / 0.22)) : lerp(1.24, 1.02, clamp((prog - 0.22) / 0.3, 0, 1));
+        const textY = -36 - eProg * 38;
+        ctx.save();
+        ctx.translate(0, textY);
+        ctx.scale(popScale, popScale);
+        ctx.globalAlpha = clamp(fade * 1.35, 0, 1);
+
+        // Сияющая подложка-лучи за надписью
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+        ctx.lineWidth = 2.0;
+        for (let k = 0; k < 8; k++) {
+          const a = k * (TAU / 8) + t * 2.5;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 10);
+          ctx.lineTo(Math.cos(a) * 44, Math.sin(a) * 20);
+          ctx.stroke();
+        }
+
+        ctx.font = '900 18px "Cinzel", "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#140c1f';
+        ctx.lineWidth = 5.5;
+        ctx.strokeText('КУШ СОРВАН!', 0, 0);
+
+        const txtG = ctx.createLinearGradient(0, -10, 0, 10);
+        txtG.addColorStop(0, '#fef08a');
+        txtG.addColorStop(0.55, '#facc15');
+        txtG.addColorStop(1, '#2eff8a');
+        ctx.fillStyle = txtG;
+        ctx.fillText('КУШ СОРВАН!', 0, 0);
+        ctx.restore();
+
+        ctx.restore();
+        continue;
+      }
+      if (fx.kind !== 'kashimo_dragon') continue;
       const r1 = fx.r1 || 115;
       const r2 = fx.r2 || 240;
       const pulse = 0.5 + 0.5 * Math.sin(t * 24);

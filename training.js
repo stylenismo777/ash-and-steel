@@ -5,6 +5,7 @@ const TRAINING_ARENA_MAP_ID = 'castle_r1';
 const TRAINING_DUMMY_HP = 500;
 const TRAINING_COMBO_RESET_SEC = 3.5;
 const TRAINING_DUMMY_REGEN_SEC = 3.0;
+const TRAINING_JJK_DOMAIN_POOL = ['gojo', 'sukuna', 'yuta', 'mahito', 'geto', 'itadori', 'hakari'];
 
 const TRAINING_HERO_SHORT_NAMES = {
   knight: 'Рыцарь',
@@ -268,6 +269,163 @@ function clearEntityDebuffsForTraining(ent) {
   ent.woundSlowTimer = 0;
   ent.voidSlowTimer = 0;
   ent.samuraiStacks = 0;
+  ent.itadoriDivMarkTimer = 0;
+  ent.itadoriDivMarkOwner = '';
+}
+
+function createTrainingJjkSparBot(slotIdx, heroId, x, y) {
+  const botId = `training_jjk_spar_${slotIdx}`;
+  const e = createPlayer(botId, x, y, PI * 0.5, null, heroId);
+  e.isPlayer = false;
+  e.isTrainingDummy = true;
+  e.isHeroDummy = true;
+  e.isJjkDomainSpar = true;
+  e.archetype = getTrainingDummyArchetypeForHero(heroId);
+  e.team = `jjk_spar_${slotIdx}`;
+  e.hp = TRAINING_DUMMY_HP;
+  e.maxHp = TRAINING_DUMMY_HP;
+  e.potions = 0;
+  e.botInput = makeEmptyInput(PI * 0.5);
+  e.botStrafeDir = Math.random() < 0.5 ? -1 : 1;
+  e.botStrafeTimer = 1.2;
+  e.botAttackCd = 0.65;
+  e.botAltCd = 2.4;
+  e.botSkillCd = 6.5;
+  e.botExtraCd = 3.2;
+  e.botDodgeCd = 2.5;
+  e.botBlockTimer = 0;
+  if (typeof YUTA_DEFAULT_TECH_BY_CLASS !== 'undefined' && YUTA_DEFAULT_TECH_BY_CLASS[heroId]) {
+    e.jjkLastTech = YUTA_DEFAULT_TECH_BY_CLASS[heroId];
+  }
+  const h = window.HeroCatalog ? window.HeroCatalog.getHero(heroId) : null;
+  e.name = h ? `${h.name} (JJK)` : `JJK-Спарринг ${slotIdx}`;
+  e.aiLabel = 'JJK-СПАРРИНГ';
+  e.aiLabelTone = 'warn';
+  resolveCircleRects(e);
+  return e;
+}
+
+function getTrainingJjkSparBots() {
+  return enemies.filter((e) => e && e.isJjkDomainSpar);
+}
+
+function spawnTrainingJjkDomainSpars() {
+  if (!isTrainingMode()) return;
+  const me = getMyPlayer();
+  const myHero = me ? me.heroClass : '';
+
+  const pool = TRAINING_JJK_DOMAIN_POOL.filter(
+    (hid) => hid !== myHero && window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[hid]
+  );
+  // Перемешиваем пул и берём 3 разных героев с Территориями
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const chosen = pool.slice(0, 3);
+  if (chosen.length === 0) return;
+
+  enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit));
+  projectiles.length = 0;
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+
+  const spots = [
+    { x: WORLD_W * 0.5, y: WORLD_H * 0.28 },
+    { x: WORLD_W * 0.3, y: WORLD_H * 0.54 },
+    { x: WORLD_W * 0.7, y: WORLD_H * 0.54 }
+  ];
+  const names = [];
+  for (let i = 0; i < chosen.length; i++) {
+    const sp = spots[i % spots.length];
+    const bot = createTrainingJjkSparBot(i + 1, chosen[i], sp.x, sp.y);
+    enemies.push(bot);
+    names.push(TRAINING_HERO_SHORT_NAMES[chosen[i]] || bot.name);
+    emitParticles(bot.x, bot.y, '#c084fc', 16, 30, 150, 0.2, 0.45, 3.2);
+    emitText(bot.x, bot.y - 44, bot.name, '#e9d5ff', 1.0);
+  }
+
+  emitSfx('bossRoar');
+  addLogLocal(`Полигон: призваны 3 JJK-спарринга (FFA) — ${names.join(', ')}!`, 'gold');
+  syncTrainingPanelUi();
+}
+
+function triggerTrainingJjkDomains() {
+  if (!isTrainingMode()) return;
+  let bots = getTrainingJjkSparBots();
+  if (bots.length === 0) {
+    spawnTrainingJjkDomainSpars();
+    bots = getTrainingJjkSparBots();
+  }
+
+  // Очищаем старые Территории, чтобы гарантировать чистую одновременную Битву Территорий
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+
+  // Восстанавливаем энергию и КД игроку, чтобы он сразу мог раскрыть свою Территорию
+  const me = getMyPlayer();
+  if (me) {
+    me.stamina = me.maxStamina;
+    me.exhaustedTimer = 0;
+    me.staminaDelay = 0;
+    me.skillCooldown = 0;
+    me.rmbCooldown = 0;
+    me.superSkillCd = 0;
+    me.gojoBrainOverheatTimer = 0;
+    me.sukunaExhaustTimer = 0;
+    me.mahitoExhaustTimer = 0;
+    me.getoSuperExhaustTimer = 0;
+    me.mahoragaExhaustTimer = 0;
+    me.hakariExhaustTimer = 0;
+    me.hakariJackpotTimer = 0;
+    me.itadoriExhaustTimer = 0;
+    emitParticles(me.x, me.y, '#ffe07d', 16, 30, 140, 0.2, 0.45, 3.2);
+    emitText(me.x, me.y - 46, 'ТЕРРИТОРИЯ ГОТОВА!', '#ffe07d', 1.1);
+  }
+
+  for (const bot of bots) {
+    bot.hp = bot.maxHp;
+    bot.stamina = bot.maxStamina;
+    bot.exhaustedTimer = 0;
+    bot.staminaDelay = 0;
+    bot.skillCooldown = 0;
+    bot.rmbCooldown = 0;
+    bot.gojoBrainOverheatTimer = 0;
+    bot.sukunaExhaustTimer = 0;
+    bot.mahitoExhaustTimer = 0;
+    bot.getoSuperExhaustTimer = 0;
+    bot.hakariExhaustTimer = 0;
+    bot.hakariJackpotTimer = 0;
+    bot.itadoriExhaustTimer = 0;
+    bot.jjkDomCastTimer = 0;
+    bot.blocking = false;
+    bot.state = 'idle';
+    bot.stateTimer = 0;
+
+    const aim = me ? Math.atan2(me.y - bot.y, me.x - bot.x) : bot.angle || 0;
+    if (bot.heroClass === 'mahito' && typeof tryMahitoDomain === 'function') {
+      tryMahitoDomain(bot, aim);
+    } else if (typeof tryPlayerSkill === 'function') {
+      tryPlayerSkill(bot, aim, { separateSuper: true, aim });
+    }
+  }
+
+  addLogLocal('Полигон: одновременное Раскрытие Территорий запущено! Жмите E для Битвы Территорий!', 'gold');
+  syncHud();
+}
+
+function resetTrainingJjkSpars() {
+  if (!isTrainingMode()) return;
+  enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit));
+  projectiles.length = 0;
+  if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+
+  const dummy = createTrainingDummy();
+  enemies.push(dummy);
+  emitSfx('block');
+  emitParticles(dummy.x, dummy.y, '#ebd094', 14, 25, 120, 0.18, 0.4, 3.0);
+  addLogLocal('Полигон: JJK-спарринги убраны, возвращён обычный режим манекена.', 'steel');
+  syncTrainingPanelUi();
 }
 
 function resetTrainingCooldownsAndVitals() {
@@ -280,6 +438,14 @@ function resetTrainingCooldownsAndVitals() {
     me.potions = 2;
     me.skillCooldown = 0;
     me.rmbCooldown = 0;
+    me.superSkillCd = 0;
+    me.mahoragaExhaustTimer = 0;
+    me.mahoragaLeapZ = 0;
+    me.hakariExhaustTimer = 0;
+    me.hakariGambleStanceTimer = 0;
+    me.hakariGambleBank = 0;
+    me.hakariTripleTimer = 0;
+    me.itadoriExhaustTimer = 0;
     me.gojoPurpleCd = 0;
     me.gojoOrbitCd = 0;
     me.gojoRedChargeCd = 0;
@@ -430,7 +596,7 @@ function handleTrainingEntityDeath(victim) {
 }
 
 function updatePassiveTrainingDummy(e, dt) {
-  if (!isTrainingMode() || !e || !e.isTrainingDummy) return false;
+  if (!isTrainingMode() || !e || !e.isTrainingDummy || e.isJjkDomainSpar) return false;
   if (trainingState.dummyMode !== 'passive') return false;
 
   if (e.hp <= 0) {
@@ -474,16 +640,30 @@ function updatePassiveTrainingDummy(e, dt) {
   return true;
 }
 
-// Спарринг-ИИ для манекена в образе любого из 17 героев: использует настоящие атаки, ПКМ, E (Территории) и Q!
+// Спарринг-ИИ для манекена в образе любого из 17 героев (и 3 JJK-спаррингов FFA): использует настоящие атаки, ПКМ, E (Территории) и Q!
 function updateHeroDummySparring(e, dt) {
   if (!isTrainingMode() || !e || !e.isTrainingDummy || !e.isHeroDummy) return false;
-  if (trainingState.dummyMode !== 'sparring') return false;
+  if (!e.isJjkDomainSpar && trainingState.dummyMode !== 'sparring') return false;
 
-  if (e.hp <= 0) {
+  if (e.hp <= 1) {
     handleTrainingEntityDeath(e);
   }
 
-  const target = getMyPlayer();
+  let target = getMyPlayer();
+  if (e.isJjkDomainSpar) {
+    let best = null;
+    let bestD = Infinity;
+    for (const cand of [...players, ...enemies]) {
+      if (!cand || cand.id === e.id || cand.state === 'dead') continue;
+      if (isFriendly(e, cand)) continue;
+      const d = dist(e.x, e.y, cand.x, cand.y);
+      if (d < bestD) {
+        bestD = d;
+        best = cand;
+      }
+    }
+    target = best || target;
+  }
   if (!e.botInput) e.botInput = makeEmptyInput(e.angle || PI * 0.5);
   const inp = e.botInput;
   inp.ix = 0;
@@ -736,4 +916,13 @@ if (ui.trainingDummySelect) {
   ui.trainingDummySelect.addEventListener('change', () => {
     switchTrainingDummyHero(ui.trainingDummySelect.value);
   });
+}
+if (ui.btnTrainingJjkSpawn) {
+  ui.btnTrainingJjkSpawn.addEventListener('click', spawnTrainingJjkDomainSpars);
+}
+if (ui.btnTrainingJjkDomains) {
+  ui.btnTrainingJjkDomains.addEventListener('click', triggerTrainingJjkDomains);
+}
+if (ui.btnTrainingJjkReset) {
+  ui.btnTrainingJjkReset.addEventListener('click', resetTrainingJjkSpars);
 }

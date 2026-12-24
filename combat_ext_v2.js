@@ -168,6 +168,10 @@ function triggerItadoriBlackFlashEffects(attacker, defender) {
 }
 
 function tryItadoriBloodSpears(p, aimAngle) {
+  if ((p.itadoriExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ПЕРЕГРУЗКА: ${p.itadoriExhaustTimer.toFixed(1)}с`, '#38bdf8', 0.85);
+    return;
+  }
   const hero = window.HeroCatalog.getHero('itadori');
   if ((p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `КРОВЬ: ${p.rmbCooldown.toFixed(1)}с`, '#ff5e78', 0.82);
@@ -278,6 +282,10 @@ function activateItadoriDomain(p, _aimAngle) {
 }
 
 function tryItadoriDomain(p, aimAngle) {
+  if ((p.itadoriExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ПЕРЕГРУЗКА: ${p.itadoriExhaustTimer.toFixed(1)}с`, '#38bdf8', 0.85);
+    return true;
+  }
   if ((p.jjkDomCastTimer || 0) > 0) return true;
   const hero = window.HeroCatalog.getHero('itadori');
   if ((p.skillCooldown || 0) > 0) {
@@ -632,9 +640,228 @@ function performTojiBlitzSlash(p) {
   }
 }
 
+// Супер-приём Итадори (R, КД 55с): «Дивергентный Кулак: Сверх-Детонация»
+function tryItadoriDivergentFist(p, inp) {
+  if ((p.itadoriExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.itadoriExhaustTimer.toFixed(1)}с`, '#38bdf8', 0.88);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `ДИВЕРГЕНТ: ${p.superSkillCd.toFixed(1)}с`, '#38bdf8', 0.88);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'itadori_div_cast';
+  p.stateTimer = 0;
+  p.stateDuration = 0.35;
+  p.superCastTimer = 0.35;
+  p.superCastMax = 0.35;
+  p.superCastKind = 'itadori_divergent';
+  p.superCastAngle = aim;
+  p.itadoriDivAngle = aim;
+  p.itadoriDivHitIds = new Set();
+  p.angle = aim;
+
+  emitSfx('parry');
+  emitParticles(p.x, p.y, '#38bdf8', 16, 25, 140, 0.16, 0.36, 3.2);
+  emitParticles(p.x, p.y, '#0ea5e9', 10, 20, 110, 0.14, 0.32, 2.8);
+  emitText(p.x, p.y - 46, 'ДИВЕРГЕНТНЫЙ КУЛАК!', '#38bdf8', 1.2);
+  emitLog(`${p.name} сгущает энергию для Дивергентного Кулака!`, 'gold');
+  return true;
+}
+
+function applyItadoriDivergentFirstHit(p, cand, dashAng) {
+  const isPvp = gameMode === 'pvp';
+  const hit1Dmg = isPvp ? 26 : 34;
+  const dealt = applyJjkDirectDamage(p, cand, hit1Dmg, {
+    dmgType: 'melee',
+    dmgCategory: 'fist',
+    pierceArmorRatio: 0.35,
+    pierceBarrier: hasActiveItadoriDomain(p),
+    isHeavyOrSkill: true
+  });
+  if (dealt > 0) {
+    stats.hitsLanded++;
+    const kbMult = cand.isBoss ? 0.32 : 1.0;
+    cand.vx += Math.cos(dashAng) * 390 * kbMult;
+    cand.vy += Math.sin(dashAng) * 390 * kbMult;
+    cand.itadoriDivMarkTimer = 1.1;
+    cand.itadoriDivMarkOwner = p.id;
+    cand.itadoriDivMarkTeam = p.team || 'players';
+
+    if (cand.state !== 'dead' && !cand.isBoss && !isDevNoDebuffsFor(cand)) {
+      if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
+        cand.blocking = false;
+        cand.state = 'stagger';
+        cand.stateTimer = 0;
+        cand.stateDuration = Math.max(cand.stateDuration || 0, 0.45);
+      }
+    }
+
+    jjkSuperSeqId++;
+    jjkSuperEffects.push({
+      id: `sfx${jjkSuperSeqId}`,
+      kind: 'itadori_div_hit',
+      phase: 'strike',
+      ownerId: p.id,
+      x: cand.x,
+      y: cand.y,
+      angle: dashAng,
+      radius: 76,
+      timer: 0.45,
+      maxTimer: 0.45,
+      color: '#38bdf8'
+    });
+
+    emitSfx('hitHeavy');
+    emitShake(7.0, 0.2);
+    emitParticles(cand.x, cand.y, '#38bdf8', 18, 45, 210, 0.16, 0.4, 3.6);
+    emitParticles(cand.x, cand.y, '#0b1120', 10, 30, 150, 0.16, 0.36, 3.2);
+    emitText(cand.x, cand.y - 30, `-${dealt} УДАР 1!`, '#38bdf8', 1.14);
+  }
+}
+
+function triggerItadoriDivergentDetonation(target) {
+  if (!target || target.state === 'dead') return;
+  const ownerId = target.itadoriDivMarkOwner || '';
+  const owner =
+    [...players, ...enemies].find((pl) => pl && pl.id === ownerId) || {
+      id: ownerId,
+      name: 'Юдзи Итадори',
+      isPlayer: true,
+      heroClass: 'itadori',
+      team: target.itadoriDivMarkTeam || 'players',
+      x: target.x,
+      y: target.y
+    };
+
+  const isPvp = gameMode === 'pvp';
+  const blastR = 110;
+  const detDmg = isPvp ? 34 : 44;
+  const cx = target.x;
+  const cy = target.y;
+
+  jjkSuperSeqId++;
+  jjkSuperEffects.push({
+    id: `sfx${jjkSuperSeqId}`,
+    kind: 'itadori_div_detonate',
+    phase: 'impact',
+    ownerId,
+    x: cx,
+    y: cy,
+    radius: blastR,
+    timer: 0.65,
+    maxTimer: 0.65,
+    color: '#0284c7'
+  });
+
+  emitSfx('bossRoar');
+  emitSfx('guardBreak');
+  emitShake(10.5, 0.28);
+  emitHitCinematic(cx, cy, 0.34);
+  emitFireRing(cx, cy, blastR, 0.38, 'blue');
+  emitParticles(cx, cy, '#38bdf8', 28, 60, 290, 0.2, 0.52, 4.0);
+  emitParticles(cx, cy, '#0f172a', 20, 45, 220, 0.22, 0.5, 3.8);
+
+  for (const cand of [...players, ...enemies]) {
+    if (!cand || cand.id === ownerId || cand.state === 'dead') continue;
+    if (isFriendly(owner, cand)) continue;
+    const d = dist(cx, cy, cand.x, cand.y);
+    if (cand.id !== target.id && d > blastR + cand.radius) continue;
+
+    // Полностью пробивает блок и сбивает любой текущий каст / удержание!
+    cand.blocking = false;
+    cand.blockHoldDuration = 0;
+    if (!cand.isPlayer && cand.state === 'guard') {
+      cand.state = 'idle';
+      cand.stateTimer = 0;
+    }
+    const wasCasting =
+      (cand.jjkDomCastTimer || 0) > 0 ||
+      (cand.superCastTimer || 0) > 0 ||
+      cand.state === 'charging' ||
+      (typeof cand.state === 'string' && (cand.state.endsWith('_cast') || cand.state.endsWith('_hold')));
+    if (wasCasting) {
+      cand.jjkDomCastTimer = 0;
+      cand.jjkDomCastMax = 0;
+      cand.jjkDomCastKind = '';
+      cand.superCastTimer = 0;
+      cand.superCastKind = '';
+      cand.gojoChargeTimer = 0;
+      cand.sukunaStormCharge = 0;
+      cand.kashimoChargeTimer = 0;
+      cand.chargeTimer = 0;
+    }
+
+    const dealt = applyJjkDirectDamage(owner, cand, detDmg, {
+      dmgType: 'melee',
+      dmgCategory: 'black_flash',
+      pierceArmorRatio: 0.65,
+      pierceBarrier: true,
+      isHeavyOrSkill: true
+    });
+    if (dealt > 0) {
+      stats.hitsLanded++;
+      const pushA = d > 1 ? Math.atan2(cand.y - cy, cand.x - cx) : Math.random() * TAU;
+      const kbMult = cand.isBoss ? 0.3 : 1.0;
+      cand.vx += Math.cos(pushA) * 320 * kbMult;
+      cand.vy += Math.sin(pushA) * 320 * kbMult;
+      emitText(
+        cand.x,
+        cand.y - 38,
+        wasCasting ? `-${dealt} СБИТ КАСТ!` : `-${dealt} ДЕТОНАЦИЯ!`,
+        '#7dd3fc',
+        1.22
+      );
+    }
+    if (cand.state !== 'dead' && !cand.isBoss && !isDevNoDebuffsFor(cand)) {
+      cand.state = 'stagger';
+      cand.stateTimer = 0;
+      cand.stateDuration = Math.max(cand.stateDuration || 0, 0.45);
+    }
+  }
+}
+
+function updateJjkPack2WorldEffects(dt) {
+  for (const cand of [...players, ...enemies]) {
+    if (!cand) continue;
+    if ((cand.itadoriDivMarkTimer || 0) > 0) {
+      if (cand.state === 'dead') {
+        cand.itadoriDivMarkTimer = 0;
+        cand.itadoriDivMarkOwner = '';
+        continue;
+      }
+      cand.itadoriDivMarkTimer = Math.max(0, cand.itadoriDivMarkTimer - dt);
+      if (Math.random() < 16 * dt) {
+        particles.push({
+          x: cand.x + (Math.random() - 0.5) * 24,
+          y: cand.y + (Math.random() - 0.5) * 24,
+          vx: (Math.random() - 0.5) * 35,
+          vy: -18 - Math.random() * 25,
+          life: 0.24,
+          maxLife: 0.24,
+          color: Math.random() < 0.6 ? '#38bdf8' : '#0f172a',
+          size: 2.8
+        });
+      }
+      if (cand.itadoriDivMarkTimer <= 0) {
+        triggerItadoriDivergentDetonation(cand);
+        cand.itadoriDivMarkOwner = '';
+      }
+    }
+  }
+}
+
 function tryJjkPack2SuperSkill(p, inp) {
   if (p.heroClass === 'toji') {
     return tryTojiHeavenBlitz(p, inp);
+  }
+  if (p.heroClass === 'itadori') {
+    return tryItadoriDivergentFist(p, inp);
   }
   return false;
 }
@@ -685,6 +912,72 @@ function updateJjkPack2PlayerCustomState(p, inp, _ix, _iy, dt) {
     return true;
   }
 
+  // Итадори: сгущение Дивергентного Кулака (0.35с) -> спринт-пролом (0.30с, ~270 px)
+  if (p.state === 'itadori_div_cast') {
+    p.superCastTimer = Math.max(0, (p.superCastTimer || 0) - dt);
+    p.angle = rotateToward(p.angle, inp.aim, 12 * dt);
+    p.itadoriDivAngle = p.angle;
+    p.vx *= Math.pow(0.02, dt);
+    p.vy *= Math.pow(0.02, dt);
+    if (Math.random() < 28 * dt) {
+      emitParticles(p.x + Math.cos(p.angle) * 18, p.y + Math.sin(p.angle) * 18, '#38bdf8', 1, 20, 110, 0.14, 0.3, 3.0);
+    }
+    if (p.superCastTimer <= 0) {
+      p.superCastKind = '';
+      p.state = 'itadori_div_dash';
+      p.stateTimer = 0;
+      p.stateDuration = 0.30;
+      p.itadoriDivHitIds = new Set();
+      p.superSkillCd = 55.0 * getAltarCooldownMult(p);
+      emitSfx('swingHeavy');
+      emitShake(4.5, 0.12);
+    }
+    return true;
+  }
+
+  if (p.state === 'itadori_div_dash') {
+    const dashAng = p.itadoriDivAngle !== undefined ? p.itadoriDivAngle : p.angle;
+    p.angle = dashAng;
+    const dashSpd = 900; // 0.30с * 900 = 270 px
+    p.vx = Math.cos(dashAng) * dashSpd;
+    p.vy = Math.sin(dashAng) * dashSpd;
+    if (!p.itadoriDivHitIds) p.itadoriDivHitIds = new Set();
+
+    if (Math.random() < 32 * dt) {
+      emitParticles(p.x, p.y, Math.random() < 0.65 ? '#38bdf8' : '#0f172a', 1, 20, 100, 0.14, 0.3, 3.2);
+    }
+
+    // Проверка попадания в конусе/радиусе 115 px перед Итадори
+    const strikeReach = 115;
+    for (const cand of [...players, ...enemies]) {
+      if (!cand || cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+      if (isFriendly(p, cand)) continue;
+      if (p.itadoriDivHitIds.has(cand.id)) continue;
+      const d = dist(p.x, p.y, cand.x, cand.y);
+      if (d <= strikeReach + cand.radius) {
+        const angTo = Math.atan2(cand.y - p.y, cand.x - p.x);
+        if (d <= 52 + cand.radius || Math.abs(angleDiff(dashAng, angTo)) <= 1.05) {
+          p.itadoriDivHitIds.add(cand.id);
+          applyItadoriDivergentFirstHit(p, cand, dashAng);
+        }
+      }
+    }
+
+    if (p.stateTimer >= (p.stateDuration || 0.30)) {
+      emitSlash(p.x, p.y, dashAng, 1.85, 1, strikeReach, 'rgba(56, 189, 248, 0.94)', 0.22);
+      // Расплата: проклятая энергия в 0 (сразу копится), stamina-истощение не трогаем, 3.0с без техник
+      p.stamina = 0;
+      p.staminaDelay = 0;
+      p.exhaustedTimer = 0;
+      p.itadoriExhaustTimer = 3.0;
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.24;
+      emitText(p.x, p.y - 44, 'ПЕРЕГРУЗКА (3.0с)', '#38bdf8', 1.0);
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -701,6 +994,7 @@ function tryJjkPack2PlayerSkill(p, aimAngle) {
 function updateJjkPack2PlayerPreState(p, _inp, dt) {
   if (p.heroClass === 'itadori') {
     p.itadoriBfCd = Math.max(0, (p.itadoriBfCd || 0) - dt);
+    p.itadoriExhaustTimer = Math.max(0, (p.itadoriExhaustTimer || 0) - dt);
     if (isDevInfSkillsFor(p)) p.itadoriBfCd = 0;
   }
 

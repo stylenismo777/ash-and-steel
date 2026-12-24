@@ -165,6 +165,15 @@ function advanceToNextRoom() {
     p.mahitoWormTimer = 0;
     p.mahitoExhaustTimer = 0;
     p.getoSuperExhaustTimer = 0;
+    p.mahoragaLeapZ = 0;
+    p.mahoragaExhaustTimer = 0;
+    p.hakariGambleStanceTimer = 0;
+    p.hakariGambleBank = 0;
+    p.hakariTripleTimer = 0;
+    p.hakariExhaustTimer = 0;
+    p.itadoriExhaustTimer = 0;
+    p.itadoriDivMarkTimer = 0;
+    p.itadoriDivMarkOwner = '';
     if (p.getoSpiritCds) p.getoSpiritCds = {};
     p.burnTimer = 0;
     p.bleedTimer = 0;
@@ -440,6 +449,15 @@ function handleEntityDeath(victim, killer) {
   }
   victim.state = 'dead';
   victim.blocking = false;
+  victim.mahoragaLeapZ = 0;
+  victim.mahoragaExhaustTimer = 0;
+  victim.hakariGambleStanceTimer = 0;
+  victim.hakariGambleBank = 0;
+  victim.hakariTripleTimer = 0;
+  victim.hakariExhaustTimer = 0;
+  victim.itadoriExhaustTimer = 0;
+  victim.itadoriDivMarkTimer = 0;
+  victim.itadoriDivMarkOwner = '';
   if (victim.isPlayer && typeof resetMahoragaAdaptation === 'function') {
     resetMahoragaAdaptation(victim);
   }

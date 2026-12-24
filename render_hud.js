@@ -1929,7 +1929,10 @@ function syncHud() {
         (meHero.id === 'mahito' && (me.mahitoExhaustTimer || 0) > 0) ||
         (meHero.id === 'geto' && (me.getoSuperExhaustTimer || 0) > 0) ||
         (meHero.id === 'gojo' && (me.gojoBrainOverheatTimer || 0) > 0) ||
-        (meHero.id === 'sukuna' && (me.sukunaExhaustTimer || 0) > 0);
+        (meHero.id === 'sukuna' && (me.sukunaExhaustTimer || 0) > 0) ||
+        (meHero.id === 'mahoraga' && (me.mahoragaExhaustTimer || 0) > 0) ||
+        (meHero.id === 'hakari' && (me.hakariExhaustTimer || 0) > 0) ||
+        (meHero.id === 'itadori' && (me.itadoriExhaustTimer || 0) > 0);
 
       if (isActive) {
         const activeT =
@@ -1937,7 +1940,13 @@ function syncHud() {
             ? me.mahitoWormTimer || 0
             : meHero.id === 'toji'
               ? me.tojiBlitzTimer || me.superCastTimer || 0
-              : me.superCastTimer || 0;
+              : meHero.id === 'hakari'
+                ? me.hakariGambleStanceTimer || me.hakariTripleTimer || 0
+                : meHero.id === 'mahoraga'
+                  ? me.state === 'mahoraga_leap'
+                    ? Math.max(0, (me.stateDuration || 0.55) - (me.stateTimer || 0))
+                    : me.superCastTimer || 0
+                  : me.superCastTimer || 0;
         ui.slotSuperMeta.textContent = activeT > 0.05 ? `${activeT.toFixed(1)}с` : 'КАСТ!';
         ui.slotSuper.classList.remove('on-cd', 'skill-ready');
         ui.slotSuper.classList.add('skill-swap');
@@ -1989,6 +1998,12 @@ function getJjkSuperIconPath(iconKind) {
       return '<path d="M4 18 L12 6 L14 12 L20 4 L15 18 L11 13 Z" fill="#78e8ff"/>';
     case 'worm':
       return '<path d="M5 17 C6 9 11 6 15 9 C18 11 17 16 19 17" fill="none" stroke="#c084fc" stroke-width="4.2" stroke-linecap="round"/><circle cx="18.5" cy="16.5" r="2.2" fill="#f3e8ff"/>';
+    case 'titan_leap':
+      return '<path d="M5 19 L12 6 L19 19 M8 14 L12 10 L16 14" fill="none" stroke="#ff9248" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20 H20" stroke="#ffd166" stroke-width="2" stroke-linecap="round"/>';
+    case 'gamble':
+      return '<circle cx="12" cy="12" r="8" fill="none" stroke="#4ade80" stroke-width="2.2"/><path d="M8 12 H16 M12 8 V16" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"/>';
+    case 'divergent':
+      return '<circle cx="12" cy="12" r="7.5" fill="none" stroke="#38bdf8" stroke-width="2.3"/><circle cx="12" cy="12" r="3.2" fill="#0f172a" stroke="#7dd3fc" stroke-width="1.6"/>';
     default:
       return '<path fill="currentColor" d="M12 2 L14.8 8.6 L22 9.4 L16.5 14 L18.2 21 L12 17.3 L5.8 21 L7.5 14 L2 9.4 L9.2 8.6 Z"/>';
   }

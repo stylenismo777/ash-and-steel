@@ -355,6 +355,13 @@ function serializeEntity(e) {
     mhWrm: Math.round((e.mahitoWormTimer || 0) * 100) / 100,
     mhExh: Math.round((e.mahitoExhaustTimer || 0) * 10) / 10,
     gtExh: Math.round((e.getoSuperExhaustTimer || 0) * 10) / 10,
+    mhLpZ: Math.round((e.mahoragaLeapZ || 0) * 10) / 10,
+    mhLExh: Math.round((e.mahoragaExhaustTimer || 0) * 10) / 10,
+    hkGmT: Math.round((e.hakariGambleStanceTimer || 0) * 100) / 100,
+    hkTrp: Math.round((e.hakariTripleTimer || 0) * 10) / 10,
+    hkExh: Math.round((e.hakariExhaustTimer || 0) * 10) / 10,
+    itExh: Math.round((e.itadoriExhaustTimer || 0) * 10) / 10,
+    itDivM: Math.round((e.itadoriDivMarkTimer || 0) * 100) / 100,
     isGs: e.isGetoSpirit ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
@@ -574,7 +581,8 @@ function sendSnapshot() {
       tr: fx.tier || 0,
       t: Math.round((fx.timer || 0) * 100) / 100,
       mt: Math.round((fx.maxTimer || 1) * 100) / 100,
-      c: fx.color || ''
+      c: fx.color || '',
+      pts: Array.isArray(fx.points) ? fx.points.map((pt) => [Math.round(pt.x || 0), Math.round(pt.y || 0)]) : undefined
     })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     clash:
@@ -822,7 +830,8 @@ function applySnapshot(msg) {
       tier: fx.tr || 0,
       timer: fx.t || 0,
       maxTimer: fx.mt || 1,
-      color: fx.c || ''
+      color: fx.c || '',
+      points: Array.isArray(fx.pts) ? fx.pts.map((pt) => ({ x: pt[0] || 0, y: pt[1] || 0 })) : undefined
     }));
   }
   if (typeof jjkTripleClashTimer !== 'undefined') {
@@ -951,6 +960,13 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.mahitoWormTimer = s.mhWrm || 0;
     e.mahitoExhaustTimer = s.mhExh || 0;
     e.getoSuperExhaustTimer = s.gtExh || 0;
+    e.mahoragaLeapZ = s.mhLpZ || 0;
+    e.mahoragaExhaustTimer = s.mhLExh || 0;
+    e.hakariGambleStanceTimer = s.hkGmT || 0;
+    e.hakariTripleTimer = s.hkTrp || 0;
+    e.hakariExhaustTimer = s.hkExh || 0;
+    e.itadoriExhaustTimer = s.itExh || 0;
+    e.itadoriDivMarkTimer = s.itDivM || 0;
     e.isGetoSpirit = !!s.isGs;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';

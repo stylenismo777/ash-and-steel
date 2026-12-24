@@ -282,6 +282,9 @@ const ui = {
   btnTrainingReset: document.getElementById('btn-training-reset'),
   btnTrainingMenu: document.getElementById('btn-training-menu'),
   trainingDummySelect: document.getElementById('training-dummy-select'),
+  btnTrainingJjkSpawn: document.getElementById('btn-training-jjk-spawn'),
+  btnTrainingJjkDomains: document.getElementById('btn-training-jjk-domains'),
+  btnTrainingJjkReset: document.getElementById('btn-training-jjk-reset'),
   trainingHeroSwitcher: document.getElementById('training-hero-switcher'),
 
   // Выбор героя
@@ -707,6 +710,15 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     mahitoExhaustTimer: 0,
     mahitoWormHitMap: null,
     getoSuperExhaustTimer: 0,
+    mahoragaLeapZ: 0,
+    mahoragaExhaustTimer: 0,
+    hakariGambleStanceTimer: 0,
+    hakariGambleBank: 0,
+    hakariTripleTimer: 0,
+    hakariExhaustTimer: 0,
+    itadoriExhaustTimer: 0,
+    itadoriDivMarkTimer: 0,
+    itadoriDivMarkOwner: '',
     getoUzumakiTier: 0,
     getoUzumakiDmg: 0,
     getoUzumakiRadius: 110,
@@ -947,6 +959,15 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     mahitoExhaustTimer: 0,
     mahitoWormHitMap: null,
     getoSuperExhaustTimer: 0,
+    mahoragaLeapZ: 0,
+    mahoragaExhaustTimer: 0,
+    hakariGambleStanceTimer: 0,
+    hakariGambleBank: 0,
+    hakariTripleTimer: 0,
+    hakariExhaustTimer: 0,
+    itadoriExhaustTimer: 0,
+    itadoriDivMarkTimer: 0,
+    itadoriDivMarkOwner: '',
     getoUzumakiTier: 0,
     getoUzumakiDmg: 0,
     getoUzumakiRadius: 110,
@@ -1136,6 +1157,15 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     mahitoExhaustTimer: 0,
     mahitoWormHitMap: null,
     getoSuperExhaustTimer: 0,
+    mahoragaLeapZ: 0,
+    mahoragaExhaustTimer: 0,
+    hakariGambleStanceTimer: 0,
+    hakariGambleBank: 0,
+    hakariTripleTimer: 0,
+    hakariExhaustTimer: 0,
+    itadoriExhaustTimer: 0,
+    itadoriDivMarkTimer: 0,
+    itadoriDivMarkOwner: '',
     getoUzumakiTier: 0,
     getoUzumakiDmg: 0,
     getoUzumakiRadius: 110,
@@ -1356,12 +1386,20 @@ function isFriendly(a, b) {
     const bOwnerId = bSpirit ? b.ownerId : b.isPlayer || b.isHeroDummy ? b.id : '';
     if (aOwnerId && bOwnerId) {
       if (aOwnerId === bOwnerId) return true;
-      if (aOwnerId === 'training_dummy' || bOwnerId === 'training_dummy') return false;
+      if (
+        aOwnerId === 'training_dummy' ||
+        bOwnerId === 'training_dummy' ||
+        aOwnerId.startsWith('training_jjk_spar') ||
+        bOwnerId.startsWith('training_jjk_spar')
+      ) {
+        return false;
+      }
       if (gameMode === 'coop' || gameMode === 'solo' || gameMode === 'training') return true;
       return false;
     }
     return false;
   }
+  if (a.isJjkDomainSpar || b.isJjkDomainSpar) return false;
   if (gameMode === 'coop' && a.isPlayer && b.isPlayer) return true;
   if (!a.isPlayer && !b.isPlayer) return true;
   return false;

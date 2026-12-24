@@ -261,8 +261,9 @@ function getActiveDomainClashState() {
   if (list.length === 2) {
     const [d1, d2] = getOrderedDualDomains(list);
     const ratio = jjkDualClash.active ? jjkDualClash.ratio : 0.5;
-    const p1 = players.find((pl) => pl && pl.id === d1.ownerId);
-    const p2 = players.find((pl) => pl && pl.id === d2.ownerId);
+    const allFighters = [...players, ...enemies];
+    const p1 = allFighters.find((pl) => pl && pl.id === d1.ownerId);
+    const p2 = allFighters.find((pl) => pl && pl.id === d2.ownerId);
     return {
       mode: 'dual',
       count: 2,
@@ -447,8 +448,9 @@ function updateJjkDomainClash(dt) {
 
     // Плавное давление за контроль линии разлома (кто ближе к границе в пределах 240 px)
     const div = computeDualDividerSegment(d1, d2, jjkDualClash.ratio);
-    const p1 = players.find((pl) => pl && pl.id === jjkDualClash.owner1Id && pl.state !== 'dead');
-    const p2 = players.find((pl) => pl && pl.id === jjkDualClash.owner2Id && pl.state !== 'dead');
+    const allFighters = [...players, ...enemies];
+    const p1 = allFighters.find((pl) => pl && pl.id === jjkDualClash.owner1Id && pl.state !== 'dead');
+    const p2 = allFighters.find((pl) => pl && pl.id === jjkDualClash.owner2Id && pl.state !== 'dead');
     const dist1 = p1 ? Math.abs((p1.x - div.mx) * div.nx + (p1.y - div.my) * div.ny) : Infinity;
     const dist2 = p2 ? Math.abs((p2.x - div.mx) * div.nx + (p2.y - div.my) * div.ny) : Infinity;
     if (dist1 < dist2 - 12 && dist1 <= 240) {

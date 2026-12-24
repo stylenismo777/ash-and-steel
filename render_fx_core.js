@@ -1479,6 +1479,154 @@
 
     ctx.save();
 
+    // Прыжок Титана: тень на земле, приседание с трещинами и параболический подъём модели
+    const leapZ = e.mahoragaLeapZ || 0;
+    const isLeapCast = state === 'mahoraga_leap_cast';
+    const isLeaping = leapZ > 0.5 || state === 'mahoraga_leap';
+    const leapCastProg = isLeapCast
+      ? clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 0.8), 0, 1)
+      : 0;
+
+    if (leapZ > 0.5) {
+      const zFrac = clamp(leapZ / 185, 0, 1.25);
+      const zScale = 1 + zFrac * 0.36;
+      const shScale = clamp(1 - zFrac * 0.52, 0.36, 1.0);
+      const ang = e.angle || 0;
+
+      // Чёткая двухслойная тень на земле + лёгкий золотой отблеск под Титаном
+      ctx.save();
+      ctx.rotate(-ang);
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        30 * s * shScale,
+        'rgba(255, 160, 48, 0.22)',
+        'rgba(255, 100, 20, 0.08)',
+        'rgba(20, 8, 2, 0)'
+      );
+      ctx.fillStyle = 'rgba(10, 6, 4, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 29 * s * shScale, 17 * s * shScale, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(8, 4, 2, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20 * s * shScale, 11.5 * s * shScale, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+      // Подъём в мировых экранных координатах (вверх по Y) + золотые полосы скорости
+      const liftY = -leapZ * 0.72;
+      ctx.rotate(-ang);
+      ctx.translate(0, liftY);
+
+      // Золотые воздушные полосы скорости, стекающие вниз от тела в полёте
+      const streakAlpha = clamp(zFrac * 1.15, 0.25, 0.92);
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 7; k++) {
+        const sx = ((k - 3) * 8.5 + Math.sin(time * 18 + k * 2.1) * 2.5) * s * zScale;
+        const phase = (time * 6.5 + k * 0.37) % 1;
+        const sy0 = (-6 + phase * 18) * s;
+        const slen = (24 + (k % 3) * 14 + zFrac * 22) * s;
+        const grad = ctx.createLinearGradient(sx, sy0, sx, sy0 + slen);
+        grad.addColorStop(0, `rgba(255, 245, 190, ${(0.85 * streakAlpha).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(255, 168, 48, ${(0.55 * streakAlpha).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(255, 90, 16, 0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = (k % 2 === 0 ? 2.4 : 1.5) * s;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy0);
+        ctx.lineTo(sx, sy0 + slen);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.rotate(ang);
+      ctx.scale(zScale, zScale);
+    } else if (isLeapCast) {
+      const cPulse = 0.72 + 0.28 * Math.sin(time * 26);
+      const easeCast = easeOut(leapCastProg);
+      ctx.save();
+      // Сгущение золотисто-оранжевого пламени под ногами
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        (30 + 18 * easeCast) * s * (0.94 + 0.08 * cPulse),
+        `rgba(255, 240, 166, ${(0.34 + 0.32 * easeCast).toFixed(3)})`,
+        `rgba(255, 122, 24, ${(0.28 + 0.26 * easeCast).toFixed(3)})`,
+        'rgba(180, 42, 8, 0)'
+      );
+
+      // Растрескивание земли под ногами (7 ломаных лавовых трещин)
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let k = 0; k < 7; k++) {
+        const baseA = k * (TAU / 7) + 0.25;
+        const crackLen = (15 + 24 * easeCast) * s * (0.85 + 0.25 * ((k * 3) % 2));
+        const midR = crackLen * 0.54;
+        const jitterA = baseA + (k % 2 === 0 ? 0.16 : -0.16);
+        const mx = Math.cos(jitterA) * midR;
+        const my = Math.sin(jitterA) * midR;
+        const ex = Math.cos(baseA) * crackLen;
+        const ey = Math.sin(baseA) * crackLen;
+
+        ctx.strokeStyle = `rgba(28, 10, 4, ${(0.72 + 0.22 * easeCast).toFixed(3)})`;
+        ctx.lineWidth = (4.2 + 1.6 * easeCast) * s;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(baseA) * 5 * s, Math.sin(baseA) * 5 * s);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 136, 36, ${(0.75 + 0.25 * cPulse).toFixed(3)})`;
+        ctx.lineWidth = (2.1 + 0.8 * easeCast) * s;
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 240, 175, ${(0.8 * easeCast).toFixed(3)})`;
+        ctx.lineWidth = 0.9 * s;
+        ctx.stroke();
+      }
+
+      // Сходящиеся огненно-золотые дуги сгущения
+      const ringR = lerp(38, 21, easeCast) * s;
+      ctx.rotate(time * (4.5 + leapCastProg * 6));
+      for (let k = 0; k < 3; k++) {
+        const a0 = k * (TAU / 3);
+        ctx.strokeStyle = `rgba(255, 152, 42, ${(0.62 + 0.34 * easeCast).toFixed(3)})`;
+        ctx.lineWidth = (2.6 + 1.4 * easeCast) * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, a0, a0 + 1.25);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 244, 184, ${(0.7 * easeCast).toFixed(3)})`;
+        ctx.lineWidth = 1.15 * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR - 2.6 * s, a0 + 0.2, a0 + 1.05);
+        ctx.stroke();
+      }
+
+      // Поднимающиеся огненные искры-язычки
+      for (let k = 0; k < 6; k++) {
+        const a = k * (TAU / 6) - time * 3.2;
+        const p = (time * 3.4 + k * 0.29) % 1;
+        const rr = lerp(29, 13, p) * s;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        ctx.fillStyle = k % 2 === 0 ? 'rgba(255, 232, 140, 0.9)' : 'rgba(255, 118, 28, 0.85)';
+        ctx.beginPath();
+        ctx.arc(px, py, (2.2 * (1 - p * 0.5)) * s, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Приседание Титана и дрожь напряжения перед толчком
+      const jitterX = Math.sin(time * 58) * 1.15 * leapCastProg * s;
+      const jitterY = Math.cos(time * 64) * 1.15 * leapCastProg * s;
+      ctx.translate(jitterX, jitterY);
+      const crouch = 1 - 0.11 * easeCast;
+      ctx.scale(crouch, 1 + 0.09 * easeCast);
+    }
+
     // Золотая боевая аура адаптации вокруг тела (mahoAdaptBuffTimer > 0)
     if (adaptActive) {
       const aFade = clamp(adaptTimer / 0.6, 0, 1);
@@ -1574,7 +1722,20 @@
     let lHandX = 10 * s;
     let lHandY = -14.8 * s;
 
-    if (isDash) {
+    if (isLeapCast) {
+      const k = easeOut(leapCastProg);
+      swordAngle = lerp(0.28, 1.32, k);
+      rHandX = lerp(11 * s, 4.5 * s, k);
+      rHandY = lerp(14.5 * s, 18.2 * s, k);
+      lHandX = lerp(10 * s, 4.2 * s, k);
+      lHandY = lerp(-14.8 * s, -18.2 * s, k);
+    } else if (isLeaping) {
+      swordAngle = -0.35;
+      rHandX = 17.5 * s;
+      rHandY = 10.0 * s;
+      lHandX = 16.5 * s;
+      lHandY = -10.5 * s;
+    } else if (isDash) {
       swordAngle = -0.05;
       rHandX = 16.5 * s;
       rHandY = 10.5 * s;
@@ -1754,7 +1915,42 @@
 
     // КОЛЕСО ДХАРМЫ — парит за/над головой, отображает 8 шагов адаптации и корону на 8/8!
     const wheelBob = Math.sin(time * 2.8) * 1.1 * s;
-    drawDharmaWheel(ctx, -11.5 * s + wheelBob * 0.5, 0, 11.4 * s, wheelRot, s, wheelFlash, adaptActive, adaptStacks, time);
+    const effectiveWheelFlash = isLeapCast
+      ? Math.max(wheelFlash, 0.55 + 0.45 * leapCastProg)
+      : isLeaping
+        ? Math.max(wheelFlash, 0.5)
+        : wheelFlash;
+    const wheelX = -11.5 * s + wheelBob * 0.5;
+    if (isLeapCast || isLeaping) {
+      const wfPulse = 0.78 + 0.22 * Math.sin(time * 24);
+      const wfPower = isLeapCast ? 0.45 + 0.55 * leapCastProg : 0.75;
+      ctx.save();
+      drawSoftGlow(
+        ctx,
+        wheelX,
+        0,
+        (22 + 12 * wfPower) * s * wfPulse,
+        `rgba(255, 250, 204, ${(0.58 * wfPower).toFixed(3)})`,
+        `rgba(255, 164, 38, ${(0.34 * wfPower).toFixed(3)})`,
+        'rgba(255, 90, 16, 0)'
+      );
+      ctx.translate(wheelX, 0);
+      ctx.rotate(time * 3.8);
+      ctx.strokeStyle = `rgba(255, 242, 168, ${(0.78 * wfPower * wfPulse).toFixed(3)})`;
+      ctx.lineWidth = 1.8 * s;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 8; k++) {
+        const a = k * (TAU / 8);
+        const r0 = 11.5 * s;
+        const r1 = (17.5 + (k % 2) * 5.5) * s * (0.85 + 0.25 * wfPower);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+        ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    drawDharmaWheel(ctx, wheelX, 0, 11.4 * s, wheelRot, s, effectiveWheelFlash, adaptActive, adaptStacks, time);
 
     drawVoidSlowAura(ctx, e, s, time);
     if (state === 'drinking') drawBloodFlask(ctx, s);
@@ -2662,9 +2858,366 @@
     }
   }
 
+  function drawMahoragaSuperWorldEffects(ctx, t) {
+    if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
+    for (let i = 0; i < jjkSuperEffects.length; i++) {
+      const fx = jjkSuperEffects[i];
+      if (!fx || (fx.timer || 0) <= 0) continue;
+
+      if (fx.kind === 'mahoraga_fire_crack') {
+        const pts =
+          Array.isArray(fx.points) && fx.points.length >= 2
+            ? fx.points
+            : [
+                { x: fx.x, y: fx.y },
+                { x: fx.x2 || fx.x, y: fx.y2 || fx.y }
+              ];
+        const hw = fx.halfWidth || 24;
+        const maxT = Math.max(0.1, fx.maxTimer || 10.0);
+        const fade = clamp(fx.timer / 1.5, 0, 1);
+        const appear = clamp((maxT - fx.timer) / 0.22, 0, 1);
+        const alpha = fade * (0.35 + 0.65 * easeOut(appear));
+        const pulse = 0.8 + 0.2 * Math.sin(t * 9.5 + i * 1.7);
+        const magmaWave = 0.5 + 0.5 * Math.sin(t * 14.0 + i * 2.3);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = alpha;
+
+        const traceCrackPath = () => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        };
+
+        // 1. Широкий полупрозрачный оранжевый ореол жара (#ff5a00)
+        ctx.strokeStyle = `rgba(255, 90, 0, ${(0.22 * pulse).toFixed(3)})`;
+        ctx.lineWidth = hw * 2.15;
+        traceCrackPath();
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 90, 0, ${(0.34 * pulse).toFixed(3)})`;
+        ctx.lineWidth = hw * 1.35;
+        ctx.stroke();
+
+        // 2. Тёмная обугленная кайма по краям разлома
+        ctx.strokeStyle = 'rgba(24, 9, 4, 0.88)';
+        ctx.lineWidth = hw * 0.96;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(54, 18, 7, 0.82)';
+        ctx.lineWidth = hw * 0.72;
+        ctx.stroke();
+
+        // 3. Мелкие боковые микро-трещинки вдоль каждого сегмента
+        for (let k = 0; k < pts.length - 1; k++) {
+          const p0 = pts[k];
+          const p1 = pts[k + 1];
+          const dx = p1.x - p0.x;
+          const dy = p1.y - p0.y;
+          const segLen = Math.hypot(dx, dy);
+          if (segLen < 12) continue;
+          const nx = -dy / segLen;
+          const ny = dx / segLen;
+          const ux = dx / segLen;
+          const uy = dy / segLen;
+          const branchCount = Math.min(3, Math.max(1, Math.floor(segLen / 55)));
+          for (let b = 0; b < branchCount; b++) {
+            const frac = (b + 0.5) / branchCount;
+            const side = (k + b + i) % 2 === 0 ? 1 : -1;
+            const bx = p0.x + dx * frac;
+            const by = p0.y + dy * frac;
+            const blen = 12 + ((k * 7 + b * 11 + i * 5) % 13);
+            const midX = bx + (nx * side * 0.7 + ux * 0.35) * blen * 0.55;
+            const midY = by + (ny * side * 0.7 + uy * 0.35) * blen * 0.55;
+            const tipX = bx + (nx * side * 0.95 + ux * 0.45) * blen;
+            const tipY = by + (ny * side * 0.95 + uy * 0.45) * blen;
+
+            ctx.strokeStyle = 'rgba(26, 9, 4, 0.85)';
+            ctx.lineWidth = 4.2;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(midX, midY);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255, 158, 44, ${(0.72 * pulse).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+
+        // 4. Пульсирующая живая магмовая сердцевина (#ff9e2c -> #fff0a6)
+        ctx.strokeStyle = `rgba(255, 120, 22, ${(0.92 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 11.0 + magmaWave * 2.2;
+        traceCrackPath();
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 158, 44, ${(0.95 * (0.85 + 0.15 * magmaWave)).toFixed(3)})`;
+        ctx.lineWidth = 6.8 + magmaWave * 1.4;
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 240, 166, ${(0.88 + 0.12 * magmaWave).toFixed(3)})`;
+        ctx.lineWidth = 2.8 + magmaWave * 0.9;
+        ctx.stroke();
+
+        // 5. Поднимающиеся вверх язычки пламени и угольки вдоль всей линии трещины
+        for (let k = 0; k < pts.length - 1; k++) {
+          const p0 = pts[k];
+          const p1 = pts[k + 1];
+          const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          const count = Math.min(5, Math.max(2, Math.floor(segLen / 42)));
+          for (let c = 0; c < count; c++) {
+            const seed = i * 31.7 + k * 13.3 + c * 7.9;
+            const frac = (c + 0.35 + 0.3 * Math.sin(seed)) / count;
+            const fx0 = lerp(p0.x, p1.x, clamp(frac, 0.05, 0.95));
+            const fy0 = lerp(p0.y, p1.y, clamp(frac, 0.05, 0.95));
+
+            // Мягкий язычок пламени
+            const flameH = (11 + 8 * Math.sin(t * 11 + seed)) * (0.7 + 0.3 * fade);
+            const swayX = Math.sin(t * 9 + seed) * 3.5;
+            ctx.fillStyle = `rgba(255, 118, 24, ${(0.52 * pulse).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(fx0 - 4.2, fy0);
+            ctx.quadraticCurveTo(fx0 - 2.5 + swayX * 0.5, fy0 - flameH * 0.55, fx0 + swayX, fy0 - flameH);
+            ctx.quadraticCurveTo(fx0 + 2.5 + swayX * 0.5, fy0 - flameH * 0.55, fx0 + 4.2, fy0);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = `rgba(255, 240, 166, ${(0.72 * pulse).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(fx0 - 1.9, fy0);
+            ctx.quadraticCurveTo(fx0 + swayX * 0.4, fy0 - flameH * 0.4, fx0 + swayX * 0.7, fy0 - flameH * 0.62);
+            ctx.quadraticCurveTo(fx0 + 1.5, fy0 - flameH * 0.3, fx0 + 1.9, fy0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Поднимающийся уголёк
+            const ep = (t * (0.75 + (c % 3) * 0.22) + (seed % 1)) % 1;
+            const ex = fx0 + Math.sin(t * 5 + seed + ep * 4) * 7;
+            const ey = fy0 - ep * 36;
+            const ea = Math.sin(ep * PI) * 0.92;
+            ctx.fillStyle = c % 2 === 0 ? `rgba(255, 240, 166, ${ea.toFixed(3)})` : `rgba(255, 138, 36, ${ea.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 1.5 + (1 - ep) * 1.6, 0, TAU);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      } else if (fx.kind === 'mahoraga_slam') {
+        const r = fx.radius || 155;
+        const maxT = Math.max(0.01, fx.maxTimer || 1.0);
+        const prog = clamp(1 - fx.timer / maxT, 0, 1);
+        ctx.save();
+        if (fx.phase === 'telegraph') {
+          const pulse = 0.65 + 0.35 * Math.sin(t * 20);
+          const eProg = easeOut(prog);
+
+          // Угрожающая огненно-багровая заливка зоны приземления
+          const zoneG = ctx.createRadialGradient(fx.x, fx.y, r * 0.1, fx.x, fx.y, r);
+          zoneG.addColorStop(0, `rgba(255, 140, 32, ${(0.08 + prog * 0.18).toFixed(3)})`);
+          zoneG.addColorStop(0.7, `rgba(255, 78, 18, ${(0.12 + prog * 0.16).toFixed(3)})`);
+          zoneG.addColorStop(1, `rgba(180, 36, 10, ${(0.22 + prog * 0.2).toFixed(3)})`);
+          ctx.fillStyle = zoneG;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, r, 0, TAU);
+          ctx.fill();
+
+          // Нарастающая тень Титана, падающего сверху
+          const shR = lerp(r * 0.85, r * 0.34, eProg);
+          const shadowG = ctx.createRadialGradient(fx.x, fx.y, 4, fx.x, fx.y, shR);
+          shadowG.addColorStop(0, `rgba(12, 6, 4, ${(0.18 + prog * 0.56).toFixed(3)})`);
+          shadowG.addColorStop(0.65, `rgba(18, 8, 4, ${(0.1 + prog * 0.32).toFixed(3)})`);
+          shadowG.addColorStop(1, 'rgba(12, 6, 4, 0)');
+          ctx.fillStyle = shadowG;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, shR, 0, TAU);
+          ctx.fill();
+
+          // Пульсирующее огненно-золотое внешнее кольцо (двойной слой)
+          ctx.strokeStyle = `rgba(255, 92, 18, ${(0.35 + pulse * 0.25).toFixed(3)})`;
+          ctx.lineWidth = 9.5;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, r, 0, TAU);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 196, 72, ${(0.75 + pulse * 0.25).toFixed(3)})`;
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 246, 196, ${(0.65 + pulse * 0.3).toFixed(3)})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, r - 4, 0, TAU);
+          ctx.stroke();
+
+          // Сходящееся внутрь кольцо тайминга
+          const innerR = r * clamp(1 - prog * 0.88, 0.12, 1);
+          ctx.strokeStyle = `rgba(255, 232, 138, ${(0.55 + prog * 0.4).toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, innerR, 0, TAU);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 8 сходящихся стрел-засечек по периметру
+          ctx.save();
+          ctx.translate(fx.x, fx.y);
+          ctx.rotate(t * 0.9);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          const arrowDist = lerp(r * 1.04, r * 0.32, eProg);
+          for (let k = 0; k < 8; k++) {
+            const a = k * (TAU / 8);
+            ctx.save();
+            ctx.rotate(a);
+            ctx.strokeStyle = `rgba(255, 118, 28, ${(0.65 + prog * 0.35).toFixed(3)})`;
+            ctx.lineWidth = 4.2;
+            ctx.beginPath();
+            ctx.moveTo(arrowDist + 13, -7);
+            ctx.lineTo(arrowDist, 0);
+            ctx.lineTo(arrowDist + 13, 7);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255, 244, 186, ${(0.75 + pulse * 0.25).toFixed(3)})`;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
+        } else {
+          const fade = clamp(fx.timer / maxT, 0, 1);
+          const eProg = easeOut(prog);
+          const curR = r * (0.38 + eProg * 0.82);
+
+          // 1. Сокрушительный ударный кратер в центре
+          ctx.save();
+          ctx.globalAlpha = clamp(fade * 1.25, 0, 1);
+          const craterR = r * 0.62;
+          const craterG = ctx.createRadialGradient(fx.x, fx.y, 6, fx.x, fx.y, craterR);
+          craterG.addColorStop(0, 'rgba(18, 7, 4, 0.86)');
+          craterG.addColorStop(0.55, 'rgba(48, 16, 6, 0.58)');
+          craterG.addColorStop(0.85, 'rgba(255, 108, 24, 0.22)');
+          craterG.addColorStop(1, 'rgba(255, 90, 16, 0)');
+          ctx.fillStyle = craterG;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, craterR, 0, TAU);
+          ctx.fill();
+
+          // Радиальные трещины кратера с огненной кромкой
+          ctx.lineCap = 'round';
+          for (let k = 0; k < 10; k++) {
+            const a = k * (TAU / 10) + (k % 2) * 0.14;
+            const len = craterR * (0.65 + (k % 3) * 0.22) * clamp(prog * 3.5, 0.35, 1);
+            const midA = a + (k % 2 === 0 ? 0.12 : -0.12);
+            const mx = fx.x + Math.cos(midA) * len * 0.55;
+            const my = fx.y + Math.sin(midA) * len * 0.55;
+            const ex = fx.x + Math.cos(a) * len;
+            const ey = fx.y + Math.sin(a) * len;
+            ctx.strokeStyle = 'rgba(24, 9, 4, 0.88)';
+            ctx.lineWidth = 4.6;
+            ctx.beginPath();
+            ctx.moveTo(fx.x, fx.y);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255, 152, 42, 0.85)';
+            ctx.lineWidth = 1.7;
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // 2. Двойная огненно-золотая ударная волна
+          ctx.save();
+          ctx.globalAlpha = fade;
+          ctx.strokeStyle = 'rgba(255, 92, 18, 0.38)';
+          ctx.lineWidth = 22 * fade + 4;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, curR, 0, TAU);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 134, 34, 0.94)';
+          ctx.lineWidth = 8.5 * fade + 2;
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 242, 168, 0.95)';
+          ctx.lineWidth = 3.5 * fade + 1;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, curR * 0.78, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+
+          // 3. Столб пламени из эпицентра (в первые 75% времени взрыва)
+          if (prog < 0.78) {
+            const pAlpha = clamp(1 - prog / 0.78, 0, 1);
+            const pillarH = (120 + eProg * 95) * (0.65 + 0.35 * pAlpha);
+            const pillarW = (46 - prog * 22) * (0.7 + 0.3 * pAlpha);
+            ctx.save();
+            ctx.globalAlpha = pAlpha;
+
+            const pGrad = ctx.createLinearGradient(fx.x, fx.y, fx.x, fx.y - pillarH);
+            pGrad.addColorStop(0, 'rgba(255, 248, 200, 0.92)');
+            pGrad.addColorStop(0.28, 'rgba(255, 164, 42, 0.78)');
+            pGrad.addColorStop(0.7, 'rgba(255, 76, 16, 0.48)');
+            pGrad.addColorStop(1, 'rgba(255, 48, 8, 0)');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.moveTo(fx.x - pillarW, fx.y + 8);
+            ctx.quadraticCurveTo(fx.x - pillarW * 0.72, fx.y - pillarH * 0.55, fx.x - pillarW * 0.25, fx.y - pillarH);
+            ctx.lineTo(fx.x + pillarW * 0.25, fx.y - pillarH);
+            ctx.quadraticCurveTo(fx.x + pillarW * 0.72, fx.y - pillarH * 0.55, fx.x + pillarW, fx.y + 8);
+            ctx.closePath();
+            ctx.fill();
+
+            // Раскалённое белое ядро столба
+            const coreW = pillarW * 0.42;
+            ctx.fillStyle = 'rgba(255, 252, 224, 0.85)';
+            ctx.beginPath();
+            ctx.ellipse(fx.x, fx.y - pillarH * 0.18, coreW, pillarH * 0.32, 0, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 4. Разлетающиеся осколки камня по баллистической дуге
+          ctx.save();
+          ctx.globalAlpha = clamp(fade * 1.15, 0, 1);
+          for (let k = 0; k < 14; k++) {
+            const a = k * (TAU / 14) + ((k * 17) % 10) * 0.04;
+            const dist = (22 + eProg * (r * 0.95 + (k % 4) * 24));
+            const arcLift = Math.sin(prog * PI) * (34 + (k % 3) * 18);
+            const rx = fx.x + Math.cos(a) * dist;
+            const ry = fx.y + Math.sin(a) * dist - arcLift;
+            const rSize = (4.5 + (k % 3) * 2.2) * (0.55 + 0.45 * fade);
+            ctx.save();
+            ctx.translate(rx, ry);
+            ctx.rotate(a + prog * (k % 2 === 0 ? 5.5 : -5.5));
+            ctx.fillStyle = '#2b201b';
+            ctx.strokeStyle = 'rgba(255, 146, 48, 0.82)';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(-rSize, -rSize * 0.4);
+            ctx.lineTo(rSize * 0.3, -rSize * 0.85);
+            ctx.lineTo(rSize, rSize * 0.25);
+            ctx.lineTo(-rSize * 0.2, rSize * 0.75);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
   function drawWorldEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
-    if (!jjkDomains || jjkDomains.length === 0) return;
     const t = gameTime || 0;
+    drawMahoragaSuperWorldEffects(ctx, t);
+    if (!jjkDomains || jjkDomains.length === 0) return;
     const clash = typeof getActiveDomainClashState === 'function' ? getActiveDomainClashState() : null;
     const hasClash = !!(clash && (clash.mode === 'dual' || clash.mode === 'triple') && clash.domains.length >= 2);
 

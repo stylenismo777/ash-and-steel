@@ -140,12 +140,65 @@
   // =========================================================================
   // 1. TOP-DOWN МОДЕЛЬ ЮДЗИ ИТАДОРИ (itadori)
   // =========================================================================
+  function drawDivergentBolt(ctx, x0, y0, x1, y1, seed, amp, scale, alpha) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const segs = 4;
+    const pts = [{ x: x0, y: y0 }];
+    for (let i = 1; i < segs; i++) {
+      const f = i / segs;
+      const off = Math.sin(seed * 12.7 + i * 7.3) * amp * Math.sin(f * PI);
+      pts.push({
+        x: x0 + dx * f + nx * off,
+        y: y0 + dy * f + ny * off
+      });
+    }
+    pts.push({ x: x1, y: y1 });
+
+    const trace = () => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    };
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = alpha !== undefined ? alpha : 1;
+
+    // Чёрно-синяя тень молнии (сигнатура Дивергентного кулака)
+    ctx.strokeStyle = 'rgba(6, 12, 28, 0.92)';
+    ctx.lineWidth = 4.2 * scale;
+    trace();
+    ctx.stroke();
+
+    // Бирюзово-синее свечение
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
+    ctx.lineWidth = 2.1 * scale;
+    ctx.stroke();
+
+    // Белое ледяное ядро
+    ctx.strokeStyle = 'rgba(224, 248, 255, 0.95)';
+    ctx.lineWidth = 0.95 * scale;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawItadori(ctx, e, opts, anim) {
     const s = (opts && opts.bodyScale) || 1.0;
     const hurt = anim.hurt;
     const time = anim.time;
     const state = anim.state;
     const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
+    const isDivCast = state === 'itadori_div_cast';
+    const isDivDash = state === 'itadori_div_dash';
+    const divCastProg = isDivCast
+      ? clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 0.35), 0, 1)
+      : 0;
     const inDomain = typeof hasActiveItadoriDomain === 'function' && hasActiveItadoriDomain(e);
     const bfReady = inDomain && (e.itadoriBfCd || 0) <= 0;
 
@@ -158,7 +211,22 @@
     let rFistY = 10.8 * s;
     let punchExt = 0;
 
-    if (isAttack) {
+    if (isDivCast) {
+      const k = easeOut(divCastProg);
+      bodyTwist = -0.42 * k;
+      // Правый кулак оттянут назад в мощнейший замах, левый наводит цель
+      rFistX = lerp(11.2, 2.2, k) * s;
+      rFistY = lerp(10.8, 15.6, k) * s;
+      lFistX = lerp(9.5, 16.2, k) * s;
+      lFistY = lerp(-11.5, -7.2, k) * s;
+    } else if (isDivDash) {
+      bodyTwist = 0.32;
+      // Спринт-пролом: правый кулак максимально выстрелен вперёд
+      rFistX = 24.5 * s;
+      rFistY = 2.6 * s;
+      lFistX = 2.5 * s;
+      lFistY = -14.2 * s;
+    } else if (isAttack) {
       if (state === 'windup') {
         const w = easeOut(anim.t);
         punchExt = -0.45 * w;
@@ -202,6 +270,85 @@
     }
 
     ctx.save();
+
+    // Остаточные силуэты и конус рассекаемого воздуха при спринте Дивергентного Кулака
+    if (isDivDash) {
+      ctx.save();
+      // 3 остаточных бирюзово-тёмно-синих силуэта позади тела
+      for (let g = 3; g >= 1; g--) {
+        const gx = -g * 14.5 * s;
+        const ga = (4 - g) * 0.13;
+        ctx.fillStyle = `rgba(12, 24, 52, ${(ga * 1.15).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(ga * 1.8).toFixed(3)})`;
+        ctx.lineWidth = 1.6 * s;
+        ctx.beginPath();
+        ctx.ellipse(gx, 0, 11.2 * s, 14.2 * s, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(56, 189, 248, ${(ga * 0.75).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(gx + 3 * s, 0, 7.6 * s, 0, TAU);
+        ctx.fill();
+      }
+
+      // Конус рассекаемого воздуха и бирюзово-синий пробойный шлейф
+      const coneG = ctx.createLinearGradient(32 * s, 0, -28 * s, 0);
+      coneG.addColorStop(0, 'rgba(224, 248, 255, 0.88)');
+      coneG.addColorStop(0.28, 'rgba(56, 189, 248, 0.56)');
+      coneG.addColorStop(0.68, 'rgba(2, 132, 199, 0.24)');
+      coneG.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = coneG;
+      ctx.beginPath();
+      ctx.moveTo(33 * s, 0);
+      ctx.quadraticCurveTo(10 * s, -22 * s, -30 * s, -28 * s);
+      ctx.lineTo(-18 * s, 0);
+      ctx.lineTo(-30 * s, 28 * s);
+      ctx.quadraticCurveTo(10 * s, 22 * s, 33 * s, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Острые ударные грани конуса
+      ctx.strokeStyle = 'rgba(186, 238, 255, 0.9)';
+      ctx.lineWidth = 2.0 * s;
+      ctx.beginPath();
+      ctx.moveTo(-14 * s, -22 * s);
+      ctx.quadraticCurveTo(12 * s, -12 * s, 33 * s, 0);
+      ctx.quadraticCurveTo(12 * s, 12 * s, -14 * s, 22 * s);
+      ctx.stroke();
+
+      // Сине-чёрные молнии вдоль рывка
+      const boltTick = Math.floor(time * 28);
+      drawDivergentBolt(ctx, 26 * s, 2 * s, -24 * s, -16 * s, boltTick + 1, 6.5 * s, s, 0.95);
+      drawDivergentBolt(ctx, 26 * s, 2 * s, -26 * s, 15 * s, boltTick + 5, 6.5 * s, s, 0.95);
+      drawDivergentBolt(ctx, 14 * s, -8 * s, -36 * s, 0, boltTick + 9, 5.2 * s, s, 0.85);
+      ctx.restore();
+    } else if (isDivCast) {
+      // Подложка сгущения проклятой энергии вокруг Итадори
+      const pulse = 0.78 + 0.22 * Math.sin(time * 26);
+      drawSoftGlow(
+        ctx,
+        2 * s,
+        0,
+        (26 + 14 * divCastProg) * s * pulse,
+        'rgba(125, 211, 252, 0.44)',
+        'rgba(2, 132, 199, 0.26)',
+        'rgba(10, 18, 42, 0)'
+      );
+      ctx.save();
+      const ringR = lerp(34, 18, easeOut(divCastProg)) * s;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.55 + 0.4 * divCastProg).toFixed(3)})`;
+      ctx.lineWidth = 2.2 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, time * 7, time * 7 + PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(15, 23, 42, ${(0.75 * divCastProg).toFixed(3)})`;
+      ctx.lineWidth = 1.8 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR + 3.2 * s, -time * 5, -time * 5 + PI * 1.15);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Подложка-аура при готовности гарантированной Чёрной молнии в Территории
     if (bfReady) {
@@ -292,9 +439,56 @@
       ctx.stroke();
 
       // Лазурный ореол проклятой энергии вокруг кулака (Дивергентный кулак)
-      const energyR = (isLeadPunch && state === 'active' ? 13.5 : 9.4) * s;
-      const pulse = 0.88 + 0.12 * Math.sin(time * 9.5 + side * 2.1);
-      if (bfReady) {
+      const isDivLead = (isDivCast || isDivDash) && side > 0;
+      const energyR = (isDivLead ? (isDivDash ? 21.0 : 14.5 + divCastProg * 7.5) : isLeadPunch && state === 'active' ? 13.5 : 9.4) * s;
+      const pulse = 0.88 + 0.12 * Math.sin(time * (isDivLead ? 22 : 9.5) + side * 2.1);
+      if (isDivLead) {
+        // Сверх-сгущение бирюзово-синей проклятой энергии на ведущем кулаке
+        drawSoftGlow(
+          ctx,
+          fx,
+          fy,
+          energyR * 1.35 * pulse,
+          'rgba(224, 248, 255, 0.94)',
+          'rgba(56, 189, 248, 0.62)',
+          'rgba(2, 64, 148, 0)'
+        );
+        // Стягивающиеся лучи энергии при зарядке
+        if (isDivCast) {
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+          ctx.lineWidth = 1.5 * s;
+          for (let k = 0; k < 6; k++) {
+            const a = k * (TAU / 6) + time * 4.5;
+            const rOut = lerp(24, 9, easeOut(divCastProg)) * s;
+            const rIn = Math.max(4 * s, rOut - 9 * s);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+            ctx.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // Сине-чёрные разряды на кулаке
+        const bSeed = Math.floor(time * 24) + side * 5;
+        for (let k = 0; k < 2; k++) {
+          const a0 = time * 9.5 + k * PI;
+          const a1 = a0 + 1.4;
+          const rr = (isDivDash ? 14.5 : 11.5) * s;
+          drawDivergentBolt(
+            ctx,
+            fx + Math.cos(a0) * 4 * s,
+            fy + Math.sin(a0) * 4 * s,
+            fx + Math.cos(a1) * rr,
+            fy + Math.sin(a1) * rr,
+            bSeed + k * 7,
+            3.5 * s,
+            s,
+            0.95
+          );
+        }
+      } else if (bfReady) {
         // Гарантированная Чёрная молния готова: багрово-чёрное ядро + лазурный край
         drawSoftGlow(
           ctx,
@@ -2003,11 +2197,312 @@
   }
 
   function drawOverlayEffects(ctx, _jjkDomains, _jjkSlashes, gameTime) {
-    if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
     const t = gameTime || 0;
+    // Метки задержки Дивергентного Кулака на любых целях
+    const allEnts = [
+      ...(typeof players !== 'undefined' && Array.isArray(players) ? players : []),
+      ...(typeof enemies !== 'undefined' && Array.isArray(enemies) ? enemies : [])
+    ];
+    for (let i = 0; i < allEnts.length; i++) {
+      const ent = allEnts[i];
+      if (!ent || ent.state === 'dead' || (ent.itadoriDivMarkTimer || 0) <= 0) continue;
+      const frac = clamp(ent.itadoriDivMarkTimer / 1.1, 0, 1);
+      const tension = 1 - frac; // 0 -> 1 по мере приближения взрыва
+      const baseR = ent.radius || 18;
+      // Сжимается к цели и ускоряет пульсацию перед детонацией!
+      const freq = 14 + tension * 28;
+      const pulse = 0.68 + 0.32 * Math.sin(t * freq);
+      const outerR = baseR + lerp(22, 4, easeOut(tension)) + pulse * (2.5 + tension * 3.5);
+      const rot = t * (3.2 + tension * 8.5);
+
+      ctx.save();
+      ctx.translate(ent.x, ent.y);
+
+      // 1. Сине-чёрный ореол напряжения на цели
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        outerR * 1.38,
+        `rgba(56, 189, 248, ${(0.24 + tension * 0.36).toFixed(3)})`,
+        `rgba(2, 132, 199, ${(0.18 + tension * 0.28).toFixed(3)})`,
+        'rgba(8, 15, 36, 0)'
+      );
+
+      // 2. Вращающаяся бирюзово-синяя спираль сгущающейся проклятой энергии (3 рукава)
+      ctx.save();
+      ctx.rotate(rot);
+      ctx.lineCap = 'round';
+      for (let arm = 0; arm < 3; arm++) {
+        const aBase = arm * (TAU / 3);
+        const traceSpiral = () => {
+          ctx.beginPath();
+          for (let step = 0; step <= 10; step++) {
+            const p = step / 10;
+            const sr = lerp(outerR * 1.02, Math.max(4, baseR * 0.25), p);
+            const sa = aBase + p * 2.1;
+            const sx = Math.cos(sa) * sr;
+            const sy = Math.sin(sa) * sr;
+            if (step === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+        };
+        ctx.strokeStyle = 'rgba(8, 14, 34, 0.85)';
+        ctx.lineWidth = 4.2 + tension * 1.4;
+        traceSpiral();
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.72 + 0.28 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 2.0 + tension * 0.8;
+        ctx.stroke();
+
+        if (tension > 0.45) {
+          ctx.strokeStyle = `rgba(224, 248, 255, ${((tension - 0.45) * 1.6 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // 3. Дуга-таймер и тёмное внутреннее кольцо
+      ctx.strokeStyle = 'rgba(8, 14, 34, 0.86)';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, -PI * 0.5, -PI * 0.5 + TAU * frac);
+      ctx.stroke();
+
+      ctx.strokeStyle = tension > 0.72 ? '#e0f2fe' : '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // 4. Сжимающийся прицел-крест (4 острые засечки)
+      ctx.save();
+      ctx.rotate(-rot * 0.45 + PI * 0.25);
+      const retR = outerR + 3;
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(PI * 0.5);
+        ctx.strokeStyle = 'rgba(8, 14, 34, 0.9)';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(retR + 7, 0);
+        ctx.lineTo(retR - 4, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = tension > 0.7 ? '#ffffff' : '#7dd3fc';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 5. Критическое искрение в последние ~0.4с перед взрывом
+      if (tension > 0.62) {
+        const crit = clamp((tension - 0.62) / 0.38, 0, 1);
+        const bSeed = Math.floor(t * 28) + i * 11;
+        for (let k = 0; k < 2; k++) {
+          const a = k * PI + t * 11;
+          drawDivergentBolt(
+            ctx,
+            Math.cos(a) * (baseR * 0.35),
+            Math.sin(a) * (baseR * 0.35),
+            Math.cos(a + 0.8) * (outerR + 8),
+            Math.sin(a + 0.8) * (outerR + 8),
+            bSeed + k * 5,
+            4.5,
+            0.95,
+            0.6 + 0.4 * crit
+          );
+        }
+        ctx.fillStyle = `rgba(224, 248, 255, ${(0.35 + 0.45 * crit * pulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5 + crit * 5, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
     for (let i = 0; i < jjkSuperEffects.length; i++) {
       const fx = jjkSuperEffects[i];
-      if (!fx || fx.kind !== 'toji_blitz_slash' || (fx.timer || 0) <= 0) continue;
+      if (!fx || (fx.timer || 0) <= 0) continue;
+
+      if (fx.kind === 'itadori_div_hit') {
+        const maxT = Math.max(0.01, fx.maxTimer || 0.45);
+        const fade = clamp(fx.timer / maxT, 0, 1);
+        const prog = 1 - fade;
+        const eProg = easeOut(prog);
+        const r = (fx.radius || 76) * (0.42 + eProg * 0.82);
+        const ang = fx.angle || 0;
+
+        ctx.save();
+        ctx.translate(fx.x, fx.y);
+        ctx.rotate(ang);
+        ctx.globalAlpha = fade;
+
+        // 1. Мощный конусный пролом-вспышка физического удара с бирюзовой каймой
+        const coneLen = r * 1.48;
+        const coneHalfW = r * (0.58 + 0.25 * eProg);
+        const coneG = ctx.createLinearGradient(-12, 0, coneLen, 0);
+        coneG.addColorStop(0, 'rgba(240, 250, 255, 0.95)');
+        coneG.addColorStop(0.32, 'rgba(56, 189, 248, 0.72)');
+        coneG.addColorStop(0.72, 'rgba(2, 132, 199, 0.34)');
+        coneG.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = coneG;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(coneLen, -coneHalfW);
+        ctx.quadraticCurveTo(coneLen * 0.72, 0, coneLen, coneHalfW);
+        ctx.closePath();
+        ctx.fill();
+
+        // Бирюзовая и тёмно-синяя кайма конуса
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.lineWidth = 5.5 * fade + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(coneLen * 0.96, -coneHalfW * 0.92);
+        ctx.lineTo(-8, 0);
+        ctx.lineTo(coneLen * 0.96, coneHalfW * 0.92);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 2.6 * fade + 1;
+        ctx.stroke();
+
+        // 2. Ударное кольцо пробоя (сплюснутый фронт + внешняя волна)
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 5.5 * fade + 1.5;
+        ctx.beginPath();
+        ctx.ellipse(12 * eProg, 0, r * 0.26, r * 0.82, 0, 0, TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.8 * fade + 1;
+        ctx.stroke();
+
+        // Белая вспышка контакта в точке удара
+        drawSoftGlow(ctx, 4, 0, r * 0.55 * fade + 12, 'rgba(255, 255, 255, 0.95)', 'rgba(56, 189, 248, 0.55)', 'rgba(15, 23, 42, 0)');
+
+        // 3. Разлетающиеся вперёд по конусу искры
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 10; k++) {
+          const sa = ((k / 9) - 0.5) * 1.15;
+          const dist = (18 + eProg * (coneLen * 0.92 + (k % 3) * 18));
+          const slen = (10 + (k % 3) * 6) * fade;
+          const sx0 = Math.cos(sa) * dist;
+          const sy0 = Math.sin(sa) * dist;
+          const sx1 = Math.cos(sa) * (dist + slen);
+          const sy1 = Math.sin(sa) * (dist + slen);
+          ctx.strokeStyle = k % 2 === 0 ? '#e0f2fe' : '#38bdf8';
+          ctx.lineWidth = 2.4 * fade + 0.8;
+          ctx.beginPath();
+          ctx.moveTo(sx0, sy0);
+          ctx.lineTo(sx1, sy1);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+
+      if (fx.kind === 'itadori_div_detonate') {
+        const maxT = Math.max(0.01, fx.maxTimer || 0.65);
+        const fade = clamp(fx.timer / maxT, 0, 1);
+        const prog = 1 - fade;
+        const eProg = easeOut(prog);
+        const r = (fx.radius || 110) * (0.34 + eProg * 0.92);
+
+        ctx.save();
+        ctx.translate(fx.x, fx.y);
+        ctx.globalAlpha = clamp(fade * 1.15, 0, 1);
+
+        // 1. Тёмно-синее ядро Дивергентного Кулака (сине-чёрный взрыв!)
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 1.05);
+        g.addColorStop(0, 'rgba(5, 10, 24, 0.94)');
+        g.addColorStop(0.36, 'rgba(8, 32, 74, 0.84)');
+        g.addColorStop(0.68, 'rgba(2, 132, 199, 0.58)');
+        g.addColorStop(0.88, 'rgba(56, 189, 248, 0.28)');
+        g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.05, 0, TAU);
+        ctx.fill();
+
+        // 2. Разрыв пространства — рваная чёрно-бирюзовая звезда в центре
+        ctx.save();
+        ctx.rotate(prog * 0.35 + i * 0.7);
+        const spikes = 12;
+        ctx.fillStyle = 'rgba(4, 8, 20, 0.94)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.6 * fade + 0.8;
+        ctx.beginPath();
+        for (let k = 0; k < spikes * 2; k++) {
+          const a = k * (PI / spikes);
+          const rad = k % 2 === 0
+            ? r * (0.58 + (k % 4 === 0 ? 0.22 : 0.04)) * (0.5 + 0.5 * fade)
+            : r * 0.22 * (0.45 + 0.55 * fade);
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Двойное ударное кольцо (внешнее чёрно-бирюзовое + внутреннее ледяное)
+        ctx.strokeStyle = 'rgba(6, 12, 28, 0.92)';
+        ctx.lineWidth = 12 * fade + 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 5.5 * fade + 1.5;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.8 * fade + 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.74, 0, TAU);
+        ctx.stroke();
+
+        // 4. Яркие бирюзовые и чёрные ломаные молнии-лучи (10 штук)
+        const boltSeed = Math.floor(t * 22) + i * 19;
+        for (let k = 0; k < 10; k++) {
+          const a = k * (TAU / 10) + (k % 2) * 0.16;
+          const bLen = r * (0.95 + (k % 3) * 0.22);
+          drawDivergentBolt(
+            ctx,
+            Math.cos(a) * (r * 0.14),
+            Math.sin(a) * (r * 0.14),
+            Math.cos(a) * bLen,
+            Math.sin(a) * bLen,
+            boltSeed + k * 7,
+            10 + (k % 3) * 4,
+            1.15 * fade + 0.45,
+            fade
+          );
+        }
+
+        // 5. Разлетающиеся сгустки чёрно-бирюзовой проклятой энергии
+        for (let k = 0; k < 12; k++) {
+          const a = k * (TAU / 12) + 0.22;
+          const d = r * (0.45 + eProg * 0.75) + (k % 3) * 14;
+          const ox = Math.cos(a) * d;
+          const oy = Math.sin(a) * d;
+          const orad = (3.5 + (k % 3) * 1.8) * fade;
+          ctx.fillStyle = k % 2 === 0 ? '#060c1c' : '#38bdf8';
+          ctx.strokeStyle = k % 2 === 0 ? '#7dd3fc' : '#060c1c';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(ox, oy, orad, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+
+      if (fx.kind !== 'toji_blitz_slash') continue;
       const maxT = Math.max(0.01, fx.maxTimer || 0.28);
       const a = clamp(fx.timer / maxT, 0, 1);
       const p = 1 - a;

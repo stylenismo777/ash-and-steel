@@ -67,7 +67,7 @@ function getJjkPack3SpeedMult(e) {
       if ((e.kashimoAmberTimer || 0) > 0) mult *= 1.18;
       else if ((e.kashimoExhaustTimer || 0) > 0) mult *= 0.8;
     }
-    // Хакари: Джекпот (+16%) / Куш силы (+14%) / Домашнее поле в Казино (+8%, не стакается с Джекпотом)
+    // Хакари: Джекпот (+16%) / Куш силы (+14%) / Домашнее поле в Казино (+8%, не стакается с Джекпотом) / Тройной Кулак (+25%)
     if (e.heroClass === 'hakari') {
       if ((e.hakariJackpotTimer || 0) > 0) {
         mult *= 1.16;
@@ -75,6 +75,7 @@ function getJjkPack3SpeedMult(e) {
         if ((e.hakariBuffTimer || 0) > 0) mult *= 1.14;
         if (hasActiveHakariDomain(e)) mult *= 1.08;
       }
+      if ((e.hakariTripleTimer || 0) > 0) mult *= 1.25;
     }
   }
   return mult;
@@ -613,6 +614,10 @@ function rollHakariHitMode(p) {
 }
 
 function tryHakariStanceSwap(p) {
+  if ((p.hakariExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ПЕРЕГРУЗКА: ${p.hakariExhaustTimer.toFixed(1)}с`, '#f87171', 0.85);
+    return true;
+  }
   if ((p.rmbCooldown || 0) > 0) return true;
   if (p.state !== 'idle' && p.state !== 'recovery') return true;
 
@@ -665,6 +670,10 @@ function activateHakariDomain(p, _aimAngle) {
 }
 
 function tryHakariDomain(p, aimAngle) {
+  if ((p.hakariExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ПЕРЕГРУЗКА: ${p.hakariExhaustTimer.toFixed(1)}с`, '#f87171', 0.85);
+    return true;
+  }
   if ((p.jjkDomCastTimer || 0) > 0) return true;
   const hero = window.HeroCatalog.getHero('hakari');
   if ((p.hakariJackpotTimer || 0) > 0) {
@@ -698,7 +707,7 @@ function tryHakariDomain(p, aimAngle) {
 }
 
 function resolveHakariCasino(dom) {
-  const owner = players.find((pl) => pl.id === dom.ownerId);
+  const owner = [...players, ...enemies].find((pl) => pl && pl.id === dom.ownerId);
   if (!owner || owner.state === 'dead') {
     dom.casinoResult = 'miss';
     return;
@@ -1181,6 +1190,87 @@ function finishMahitoSoulWorm(p) {
   }
 }
 
+// Супер-приём Хакари (R, КД 55с): «Стойка Ва-Банк -> Тройной Кулак»
+function tryHakariGambleStance(p, inp) {
+  if ((p.hakariExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.hakariExhaustTimer.toFixed(1)}с`, '#f87171', 0.88);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `ВА-БАНК: ${p.superSkillCd.toFixed(1)}с`, '#4ade80', 0.88);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'hakari_gamble_stance';
+  p.stateTimer = 0;
+  p.stateDuration = 1.6;
+  p.hakariGambleStanceTimer = 1.6;
+  p.hakariGambleBank = 0;
+  p.superSkillCd = 55.0 * getAltarCooldownMult(p);
+  if (inp && typeof inp.aim === 'number') p.angle = inp.aim;
+
+  emitSfx('parry');
+  emitParticles(p.x, p.y, '#4ade80', 10, 25, 130, 0.16, 0.36, 3.2);
+  emitParticles(p.x, p.y, '#ef4444', 8, 25, 120, 0.16, 0.36, 3.0);
+  emitParticles(p.x, p.y, '#a855f7', 8, 25, 120, 0.16, 0.36, 3.0);
+  emitText(p.x, p.y - 46, 'СТОЙКА ВА-БАНК!', '#4ade80', 1.18);
+  emitLog(`${p.name} встаёт в Стойку Ва-Банк (1.6 с)!`, 'gold');
+  return true;
+}
+
+function completeHakariGambleSuccess(p) {
+  if (!p || p.state === 'dead') return;
+  const bank = p.hakariGambleBank || 0;
+  p.hakariGambleStanceTimer = 0;
+  p.hakariGambleBank = 0;
+  if (p.state === 'hakari_gamble_stance') {
+    p.state = 'idle';
+    p.stateTimer = 0;
+  }
+  p.hakariTripleTimer = 7.0;
+  const shieldBonus = Math.min(80, Math.round(bank * 0.9));
+  if (shieldBonus > 0) {
+    p.hakariShieldHp = (p.hakariShieldHp || 0) + shieldBonus;
+    p.hakariShieldTimer = Math.max(p.hakariShieldTimer || 0, 7.0);
+  }
+
+  jjkSuperSeqId++;
+  jjkSuperEffects.push({
+    id: `sfx${jjkSuperSeqId}`,
+    kind: 'hakari_jackpot_burst',
+    phase: 'impact',
+    ownerId: p.id,
+    x: p.x,
+    y: p.y,
+    radius: 130,
+    timer: 0.75,
+    maxTimer: 0.75,
+    color: '#4ade80'
+  });
+
+  emitSfx('bossRoar');
+  emitShake(8.0, 0.25);
+  emitFireRing(p.x, p.y, 130, 0.36, 'green');
+  emitParticles(p.x, p.y, '#4ade80', 22, 45, 220, 0.2, 0.5, 3.6);
+  emitParticles(p.x, p.y, '#ef4444', 12, 40, 190, 0.2, 0.45, 3.2);
+  emitParticles(p.x, p.y, '#a855f7', 12, 40, 190, 0.2, 0.45, 3.2);
+  emitText(p.x, p.y - 52, 'КУШ СОРВАН!', '#4ade80', 1.3);
+  emitLog(`${p.name} сорвал куш! «Тройной Кулак (Лихорадка)» на 7.0 с (+${shieldBonus} щита)!`, 'gold');
+}
+
+function onHakariGambleStanceHit(p, rawDmg) {
+  if (!p || p.state === 'dead' || (p.hakariGambleStanceTimer || 0) <= 0) return;
+  p.hakariGambleBank = (p.hakariGambleBank || 0) + Math.max(0, rawDmg || 0);
+  emitSfx('block');
+  emitParticles(p.x, p.y, '#facc15', 10, 30, 130, 0.14, 0.3, 3.0);
+  if (p.hakariGambleBank >= 22) {
+    completeHakariGambleSuccess(p);
+  }
+}
+
 function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
   // Касимо: удержание ПКМ (0.85с -> Заряженная фиолетовая молния 180°, короткий клик -> обычная молния)
   if (p.state === 'kashimo_rmb_hold') {
@@ -1333,6 +1423,43 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
     return true;
   }
 
+  // Хакари: реактивная Стойка Ва-Банк (1.6с, движение 55% скорости)
+  if (p.state === 'hakari_gamble_stance') {
+    p.hakariGambleStanceTimer = Math.max(0, (p.hakariGambleStanceTimer || 0) - dt);
+    const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
+    const stanceSpd = (p.moveSpeed || 214) * 0.55 * moveSpeedMult;
+    p.angle = rotateToward(p.angle, inp.aim, 10 * dt);
+    p.vx = lerp(p.vx, ix * stanceSpd, 12 * dt);
+    p.vy = lerp(p.vy, iy * stanceSpd, 12 * dt);
+    if (Math.hypot(ix, iy) > 0.05) p.stepPhase += dt * 7;
+
+    if (Math.random() < 24 * dt) {
+      const r = Math.random();
+      const col = r < 0.34 ? '#4ade80' : r < 0.67 ? '#ef4444' : '#a855f7';
+      emitParticles(p.x + (Math.random() - 0.5) * 26, p.y + (Math.random() - 0.5) * 26, col, 1, 18, 90, 0.14, 0.3, 3.0);
+    }
+
+    if (p.hakariGambleStanceTimer <= 0) {
+      if ((p.hakariGambleBank || 0) >= 22) {
+        completeHakariGambleSuccess(p);
+      } else {
+        p.state = 'idle';
+        p.stateTimer = 0;
+        p.hakariGambleStanceTimer = 0;
+        p.hakariGambleBank = 0;
+        p.stamina = 0;
+        p.staminaDelay = 0;
+        p.exhaustedTimer = 0;
+        p.hakariExhaustTimer = 3.0;
+        emitSfx('guardBreak');
+        emitParticles(p.x, p.y, '#f87171', 14, 30, 140, 0.18, 0.4, 3.0);
+        emitText(p.x, p.y - 46, 'НЕУДАЧА!', '#f87171', 1.24);
+        emitLog(`${p.name} не успел собрать Куш в Стойке Ва-Банк (3.0 с без скиллов)!`, 'blood');
+      }
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -1355,6 +1482,9 @@ function tryJjkPack3SuperSkill(p, inp) {
   }
   if (p.heroClass === 'mahito') {
     return tryMahitoSoulWorm(p, inp);
+  }
+  if (p.heroClass === 'hakari') {
+    return tryHakariGambleStance(p, inp);
   }
   return false;
 }
@@ -1434,6 +1564,25 @@ function updateJjkPack3PlayerPreState(p, _inp, dt) {
   if (p.heroClass === 'hakari') {
     p.hakariStanceTimer = Math.max(0, (p.hakariStanceTimer || 0) - dt);
     p.hakariBuffTimer = Math.max(0, (p.hakariBuffTimer || 0) - dt);
+    p.hakariTripleTimer = Math.max(0, (p.hakariTripleTimer || 0) - dt);
+    p.hakariExhaustTimer = Math.max(0, (p.hakariExhaustTimer || 0) - dt);
+    if (p.state !== 'hakari_gamble_stance' && (p.hakariGambleStanceTimer || 0) > 0) {
+      p.hakariGambleStanceTimer = Math.max(0, p.hakariGambleStanceTimer - dt);
+    }
+    if ((p.hakariTripleTimer || 0) > 0 && Math.random() < 16 * dt) {
+      const r = Math.random();
+      const col = r < 0.34 ? '#4ade80' : r < 0.67 ? '#ef4444' : '#a855f7';
+      particles.push({
+        x: p.x + (Math.random() - 0.5) * 26,
+        y: p.y + (Math.random() - 0.5) * 26,
+        vx: (Math.random() - 0.5) * 34,
+        vy: -20 - Math.random() * 24,
+        life: 0.24,
+        maxLife: 0.24,
+        color: col,
+        size: 2.8
+      });
+    }
     if ((p.hakariShieldTimer || 0) > 0) {
       p.hakariShieldTimer = Math.max(0, p.hakariShieldTimer - dt);
       if (p.hakariShieldTimer <= 0) p.hakariShieldHp = 0;
@@ -1652,15 +1801,20 @@ function onJjkPack3MeleeHit(attacker, defender) {
   }
 
   if (attacker.heroClass === 'hakari') {
+    const isTriple = (attacker.hakariTripleTimer || 0) > 0;
     const hitMode = attacker.hakariLastHitMode || 'phys';
-    if (hitMode === 'mag' && !isDevNoDebuffsFor(defender)) {
+    if ((isTriple || hitMode === 'mag') && !isDevNoDebuffsFor(defender)) {
       const debuffMult =
         typeof getJjkPack2DebuffDurationMult === 'function' ? getJjkPack2DebuffDurationMult(defender, false) : 1.0;
       defender.hakariWeakenTimer = Math.max(defender.hakariWeakenTimer || 0, Math.max(0.8, 2.0 * debuffMult));
       emitParticles(defender.x, defender.y, '#a855f7', 10, 25, 115, 0.16, 0.34, 2.8);
-      emitText(defender.x, defender.y - 42, 'ОСЛАБЛЕНИЕ', '#c084fc', 0.9);
-    } else if (hitMode === 'pure') {
+      if (!isTriple) emitText(defender.x, defender.y - 42, 'ОСЛАБЛЕНИЕ', '#c084fc', 0.9);
+    }
+    if (isTriple || hitMode === 'pure') {
       emitParticles(defender.x, defender.y, '#4ade80', 10, 30, 130, 0.16, 0.34, 2.8);
+    }
+    if (isTriple) {
+      emitParticles(defender.x, defender.y, '#ef4444', 8, 30, 130, 0.16, 0.32, 2.8);
     }
   }
 }
@@ -1686,7 +1840,7 @@ function updateJjkPack3WorldEffects(dt) {
         dom.tickTimer = (dom.tickTimer !== undefined ? dom.tickTimer : 2.2) - dt;
         if (dom.tickTimer <= 0) {
           dom.tickTimer = 2.2;
-          const owner = players.find((pl) => pl && pl.id === dom.ownerId) || {
+          const owner = [...players, ...enemies].find((pl) => pl && pl.id === dom.ownerId) || {
             id: dom.ownerId,
             name: dom.ownerName || 'Махито',
             isPlayer: dom.ownerIsPlayer,

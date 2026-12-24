@@ -107,6 +107,34 @@ const JJK_SUPER_SKILL_REGISTRY = {
     icon: 'worm',
     getCd: (p) => p.superSkillCd || 0,
     getActive: (p) => p.state === 'mahito_worm' || (p.mahitoWormTimer || 0) > 0
+  },
+  mahoraga: {
+    id: 'mahoraga_leap',
+    name: 'Обвал',
+    hint: 'Обвал Сибуи (Прыжок Титана)',
+    cd: 60,
+    icon: 'titan_leap',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'mahoraga_leap_cast' || p.state === 'mahoraga_leap'
+  },
+  hakari: {
+    id: 'hakari_gamble',
+    name: 'Ва-Банк',
+    hint: 'Стойка Ва-Банк → Тройной Кулак',
+    cd: 55,
+    icon: 'gamble',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) =>
+      p.state === 'hakari_gamble_stance' || (p.hakariGambleStanceTimer || 0) > 0 || (p.hakariTripleTimer || 0) > 0
+  },
+  itadori: {
+    id: 'itadori_divergent',
+    name: 'Дивергент',
+    hint: 'Дивергентный Кулак: Сверх-Детонация',
+    cd: 55,
+    icon: 'divergent',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'itadori_div_cast' || p.state === 'itadori_div_dash'
   }
 };
 
@@ -167,6 +195,10 @@ function tryJjkSuperSkill(p, inp) {
     p.attackOriginAngle = aim;
     p.angle = aim;
     return true;
+  }
+
+  if (p.heroClass === 'mahoraga') {
+    return tryMahoragaTitanLeap(p, inp);
   }
 
   if (typeof tryJjkPack2SuperSkill === 'function' && tryJjkPack2SuperSkill(p, inp)) return true;
@@ -582,6 +614,18 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
     }
   }
 
+  // 2.7. Стойка Ва-Банк Хакари (R): впитывает сырой урон в Банк и режет входящий урон на 70%
+  let hakariGambleRawHit = 0;
+  if (
+    defender.isPlayer &&
+    defender.heroClass === 'hakari' &&
+    defender.state !== 'dead' &&
+    (defender.hakariGambleStanceTimer || 0) > 0
+  ) {
+    hakariGambleRawHit = dmg;
+    dmg = Math.max(1, Math.round(dmg * 0.3));
+  }
+
   // 3. Пассивка Годжо «Бесконечность»: при получении урона активируется (если не в КД) и режет урон на 75%
   // Пробитие барьера (pierceBarrier) игнорирует 75% снижение урона!
   if (defender.isPlayer && defender.heroClass === 'gojo' && defender.state !== 'dead') {
@@ -644,9 +688,14 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
     }
   }
 
-  // 5. Проклятый щит поглощения Хакари (1-1-1 Страховка: 160 ОЗ)
+  // 5. Проклятый щит поглощения Хакари (1-1-1 Страховка / бонус от Тройного Кулака)
   if (typeof absorbHakariShield === 'function') {
     dmg = absorbHakariShield(defender, dmg);
+  }
+
+  // 5.5. Начисление Банка Стойки Ва-Банк (после щита, чтобы свежеполученный щит не съедал триггерный удар)
+  if (hakariGambleRawHit > 0 && typeof onHakariGambleStanceHit === 'function') {
+    onHakariGambleStanceHit(defender, hakariGambleRawHit);
   }
 
   // 6. Пассивка Сугуру Гето «Подмена проклятым духом» (при смертельном ударе или >= 25% макс. ОЗ)
@@ -1295,6 +1344,10 @@ function detonateSukunaFuga(pr) {
 // МАХОРАГА: ПРОЛОМ ГЕНЕРАЛА (ПКМ) И ПРИНУДИТЕЛЬНАЯ АДАПТАЦИЯ (E)
 // ============================================================================
 function tryMahoragaDash(p, aimAngle) {
+  if ((p.mahoragaExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА ТИТАНА: ${p.mahoragaExhaustTimer.toFixed(1)}с`, '#ff9248', 0.88);
+    return;
+  }
   const hero = window.HeroCatalog.getHero('mahoraga');
   if ((p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ПРОЛОМ: ${p.rmbCooldown.toFixed(1)}с`, '#d48b63', 0.82);
@@ -1321,6 +1374,296 @@ function tryMahoragaDash(p, aimAngle) {
   p.rmbCooldown = (hero.rmbCooldown || 6.5) * getAltarCooldownMult(p);
   emitSfx('swingHeavy');
   emitText(p.x, p.y - 36, 'РЫВОК ГЕНЕРАЛА!', '#ffd86b', 1.05);
+}
+
+// Супер-приём Махораги (R, КД 60с): «Обвал Сибуи (Прыжок Титана)»
+function tryMahoragaTitanLeap(p, inp) {
+  if ((p.mahoragaExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА ТИТАНА: ${p.mahoragaExhaustTimer.toFixed(1)}с`, '#ff9248', 0.88);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `ОБВАЛ: ${p.superSkillCd.toFixed(1)}с`, '#ff9248', 0.88);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
+  const maxSpan = Math.hypot(WORLD_W, WORLD_H);
+  const aimD = clamp((inp && inp.aimDist) || 340, 75, maxSpan);
+  const tx = clamp(p.x + Math.cos(aim) * aimD, TILE + p.radius + 10, WORLD_W - TILE - p.radius - 10);
+  const ty = clamp(p.y + Math.sin(aim) * aimD, TILE + p.radius + 10, WORLD_H - TILE - p.radius - 10);
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'mahoraga_leap_cast';
+  p.stateTimer = 0;
+  p.stateDuration = 0.8;
+  p.superCastTimer = 0.8;
+  p.superCastMax = 0.8;
+  p.superCastKind = 'mahoraga_leap';
+  p.superCastX = tx;
+  p.superCastY = ty;
+  p.superCastAngle = aim;
+  p.mahoLeapStartX = p.x;
+  p.mahoLeapStartY = p.y;
+  p.mahoLeapTargetX = tx;
+  p.mahoLeapTargetY = ty;
+  p.mahoragaLeapZ = 0;
+  p.angle = aim;
+
+  jjkSuperSeqId++;
+  const fxId = `sfx${jjkSuperSeqId}`;
+  p._mahoLeapFxId = fxId;
+  jjkSuperEffects.push({
+    id: fxId,
+    kind: 'mahoraga_slam',
+    phase: 'telegraph',
+    ownerId: p.id,
+    x: tx,
+    y: ty,
+    x2: p.x,
+    y2: p.y,
+    radius: 155,
+    timer: 1.35,
+    maxTimer: 1.35,
+    color: '#ff6b1a'
+  });
+
+  emitSfx('bossRoar');
+  emitShake(5.5, 0.22);
+  emitImpactCrater(p.x, p.y, 44, 'stone');
+  emitDebris(p.x, p.y, 12, '#8b7a68', 50, 180, 3.8);
+  emitParticles(p.x, p.y, '#ff8a3d', 20, 35, 165, 0.24, 0.55, 3.6);
+  emitText(p.x, p.y - 48, 'ОБВАЛ СИБУИ!', '#ff9248', 1.24);
+  emitLog(`${p.name} готовит Прыжок Титана («Обвал Сибуи»)!`, 'gold');
+  return true;
+}
+
+function executeMahoragaTitanLanding(p) {
+  const tx = p.mahoLeapTargetX !== undefined ? p.mahoLeapTargetX : p.x;
+  const ty = p.mahoLeapTargetY !== undefined ? p.mahoLeapTargetY : p.y;
+  p.x = tx;
+  p.y = ty;
+  p.vx = 0;
+  p.vy = 0;
+  p.mahoragaLeapZ = 0;
+  p.superCastTimer = 0;
+  p.superCastKind = '';
+
+  const blastR = 155;
+  const isPvp = gameMode === 'pvp';
+  const blastDmg = isPvp ? 30 : 38;
+
+  // Ломаем разрушаемые колонны рядом с точкой приземления
+  for (let i = OBSTACLES.length - 1; i >= 0; i--) {
+    const rect = OBSTACLES[i];
+    if (!rect || !rect.destructible) continue;
+    const cx = clamp(tx, rect.x, rect.x + rect.w);
+    const cy = clamp(ty, rect.y, rect.y + rect.h);
+    if (dist(tx, ty, cx, cy) <= blastR + 18) {
+      emitDestroyPillar(rect, 'Обвал Сибуи сокрушил каменную преграду!');
+    }
+  }
+  resolveCircleRects(p);
+
+  // Тотемы Колосса в радиусе взрывной волны
+  for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+    const tot = colossusTotems[ti];
+    if (tot.hp > 0 && dist(tx, ty, tot.x, tot.y) <= blastR + tot.radius) {
+      hitColossusTotem(tot, p);
+    }
+  }
+
+  // Переводим телеграф в ударную волну приземления
+  const existing = jjkSuperEffects.find((fx) => fx && fx.id === p._mahoLeapFxId);
+  if (existing) {
+    existing.phase = 'impact';
+    existing.x = tx;
+    existing.y = ty;
+    existing.timer = 0.65;
+    existing.maxTimer = 0.65;
+  } else {
+    jjkSuperSeqId++;
+    jjkSuperEffects.push({
+      id: `sfx${jjkSuperSeqId}`,
+      kind: 'mahoraga_slam',
+      phase: 'impact',
+      ownerId: p.id,
+      x: tx,
+      y: ty,
+      radius: blastR,
+      timer: 0.65,
+      maxTimer: 0.65,
+      color: '#ff6b1a'
+    });
+  }
+
+  // Создаём 6 огненно-оранжевых разломов-ломаных длиной 320–560 px на 10.0 с
+  const baseRot = Math.random() * TAU;
+  for (let k = 0; k < 6; k++) {
+    const baseAng = baseRot + (k * TAU) / 6 + (Math.random() - 0.5) * 0.28;
+    const totalLen = 320 + Math.random() * 240;
+    const segs = 4;
+    const pts = [{ x: Math.round(tx), y: Math.round(ty) }];
+    let cx = tx;
+    let cy = ty;
+    let curAng = baseAng;
+    for (let s = 1; s <= segs; s++) {
+      curAng += (Math.random() - 0.5) * 0.42;
+      const stepLen = totalLen / segs;
+      cx = clamp(cx + Math.cos(curAng) * stepLen, TILE + 12, WORLD_W - TILE - 12);
+      cy = clamp(cy + Math.sin(curAng) * stepLen, TILE + 12, WORLD_H - TILE - 12);
+      pts.push({ x: Math.round(cx), y: Math.round(cy) });
+    }
+    const lastPt = pts[pts.length - 1];
+    jjkSuperSeqId++;
+    jjkSuperEffects.push({
+      id: `sfx${jjkSuperSeqId}`,
+      kind: 'mahoraga_fire_crack',
+      phase: 'active',
+      ownerId: p.id,
+      ownerTeam: p.team || 'players',
+      x: Math.round(tx),
+      y: Math.round(ty),
+      x2: lastPt.x,
+      y2: lastPt.y,
+      angle: baseAng,
+      halfWidth: 24,
+      points: pts,
+      timer: 10.0,
+      maxTimer: 10.0,
+      color: '#ff6b1a'
+    });
+  }
+
+  emitSfx('guardBreak');
+  emitSfx('fireHit');
+  emitShake(13.5, 0.38);
+  emitHitCinematic(tx, ty, 0.42);
+  emitImpactCrater(tx, ty, 84, 'fire');
+  emitFireRing(tx, ty, blastR, 0.42, 'fire');
+  emitDebris(tx, ty, 20, '#8b7a68', 90, 320, 4.6);
+  emitParticles(tx, ty, '#ff6b1a', 36, 70, 340, 0.25, 0.65, 4.4);
+  emitParticles(tx, ty, '#ffd166', 20, 50, 250, 0.2, 0.5, 3.4);
+
+  // Урон, отброс и стаггер 0.55 с в радиусе 155 px
+  for (const cand of [...players, ...enemies]) {
+    if (!cand || cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    const d = dist(tx, ty, cand.x, cand.y);
+    if (d <= blastR + cand.radius) {
+      const pushAng = d > 1 ? Math.atan2(cand.y - ty, cand.x - tx) : p.angle;
+      const kbMult = cand.isBoss ? 0.3 : 1.0;
+      cand.vx += Math.cos(pushAng) * 240 * kbMult;
+      cand.vy += Math.sin(pushAng) * 240 * kbMult;
+      const dealt = applyJjkDirectDamage(p, cand, blastDmg, {
+        dmgType: 'melee',
+        dmgCategory: 'fist',
+        pierceArmorRatio: 0.4,
+        isHeavyOrSkill: true
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitSfx('hitHeavy');
+        emitParticles(cand.x, cand.y, '#ff7b29', 14, 40, 180, 0.18, 0.4, 3.4);
+        emitText(cand.x, cand.y - 30, `-${dealt} ОБВАЛ!`, '#ff9248', 1.14);
+      }
+      if (cand.state !== 'dead' && !cand.isBoss && !isDevNoDebuffsFor(cand)) {
+        if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
+          cand.blocking = false;
+          cand.state = 'stagger';
+          cand.stateTimer = 0;
+          cand.stateDuration = Math.max(cand.stateDuration || 0, 0.55);
+        }
+      }
+    }
+  }
+
+  // Расплата: проклятая энергия в 0 (сразу регенерирует), stamina-истощение не трогаем, 3.5с без скиллов и -20% скорости
+  p.superSkillCd = 60.0 * getAltarCooldownMult(p);
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.mahoragaExhaustTimer = 3.5;
+  emitText(p.x, p.y - 52, 'ПЕРЕГРУЗКА ТИТАНА!', '#ff9248', 1.18);
+}
+
+function updateMahoragaFireCracks(dt) {
+  if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
+  const cracks = jjkSuperEffects.filter((fx) => fx && fx.kind === 'mahoraga_fire_crack' && (fx.timer || 0) > 0);
+  if (cracks.length === 0) return;
+
+  const isPvp = gameMode === 'pvp';
+  const tickDmg = isPvp ? 4 : 6;
+
+  for (const fx of cracks) {
+    const owner =
+      [...players, ...enemies].find((pl) => pl && pl.id === fx.ownerId) || {
+        id: fx.ownerId,
+        name: 'Махорага',
+        isPlayer: true,
+        heroClass: 'mahoraga',
+        team: fx.ownerTeam || 'players'
+      };
+    const pts = Array.isArray(fx.points) && fx.points.length >= 2 ? fx.points : [{ x: fx.x, y: fx.y }, { x: fx.x2, y: fx.y2 }];
+    const hw = fx.halfWidth || 24;
+
+    // Лёгкие угольки вдоль разлома
+    if (Math.random() < 8 * dt && pts.length >= 2) {
+      const si = Math.floor(Math.random() * (pts.length - 1));
+      const t = Math.random();
+      const px = lerp(pts[si].x, pts[si + 1].x, t) + (Math.random() - 0.5) * 18;
+      const py = lerp(pts[si].y, pts[si + 1].y, t) + (Math.random() - 0.5) * 18;
+      particles.push({
+        x: px,
+        y: py,
+        vx: (Math.random() - 0.5) * 24,
+        vy: -18 - Math.random() * 28,
+        life: 0.34,
+        maxLife: 0.34,
+        color: Math.random() < 0.55 ? '#ff6b1a' : '#ffd166',
+        size: 2.6
+      });
+    }
+
+    for (const cand of [...players, ...enemies]) {
+      if (!cand || cand.id === fx.ownerId || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+      if (isFriendly(owner, cand)) continue;
+      if (cand.state === 'mahoraga_leap') continue;
+
+      let touching = false;
+      const hitRad = hw + (cand.radius || 18);
+      for (let s = 0; s < pts.length - 1; s++) {
+        if (pointToSegmentDist(cand.x, cand.y, pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y) <= hitRad) {
+          touching = true;
+          break;
+        }
+      }
+      if (!touching) continue;
+
+      // Накладываем/обновляем горение (поджог)
+      if (!isDevNoDebuffsFor(cand)) {
+        cand.burnTimer = Math.max(cand.burnTimer || 0, 2.5);
+        cand.burnDps = Math.max(cand.burnDps || 0, 5);
+        cand.burnOwner = owner;
+      }
+
+      // Прямой тик 6 PvE / 4 PvP раз в 0.75 с (через штамп на цели, без спама)
+      if (gameTime - (cand._mahoCrackLastTick || -99) >= 0.75) {
+        cand._mahoCrackLastTick = gameTime;
+        const dealt = applyJjkDirectDamage(owner, cand, tickDmg, {
+          dmgType: 'dot',
+          dmgCategory: 'fist',
+          pierceArmorRatio: 0.35
+        });
+        if (dealt > 0) {
+          emitParticles(cand.x, cand.y, '#ff6b1a', 7, 25, 110, 0.16, 0.36, 2.8);
+          emitText(cand.x, cand.y - 24, `-${dealt} РАЗЛОМ`, '#ff8a3d', 0.86);
+        }
+      }
+    }
+  }
 }
 
 function triggerMahoragaDashSlam(p) {
@@ -1689,6 +2032,11 @@ function tryJjkPlayerSkill(p, aimAngle, inp = null) {
     return true;
   }
 
+  if (p.heroClass === 'mahoraga' && (p.mahoragaExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА ТИТАНА: ${p.mahoragaExhaustTimer.toFixed(1)}с`, '#ff9248', 0.88);
+    return true;
+  }
+
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if ((p.skillCooldown || 0) > 0) {
@@ -1806,6 +2154,10 @@ function updateJjkPlayerPreState(p, inp, dt) {
   p.mahoWheelFlash = Math.max(0, (p.mahoWheelFlash || 0) - dt);
   p.mahoAdaptBuffTimer = Math.max(0, (p.mahoAdaptBuffTimer || 0) - dt);
   p.mahoRoarSpeedTimer = Math.max(0, (p.mahoRoarSpeedTimer || 0) - dt);
+  p.mahoragaExhaustTimer = Math.max(0, (p.mahoragaExhaustTimer || 0) - dt);
+  if (p.state !== 'mahoraga_leap' && (p.mahoragaLeapZ || 0) !== 0) {
+    p.mahoragaLeapZ = 0;
+  }
   if (typeof updateJjkDomainCast === 'function') {
     updateJjkDomainCast(p, dt);
   }
@@ -1970,6 +2322,11 @@ function updateJjkPlayerPreState(p, inp, dt) {
 }
 
 function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
+  if (p.heroClass === 'mahoraga' && (p.mahoragaExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА ТИТАНА: ${p.mahoragaExhaustTimer.toFixed(1)}с`, '#ff9248', 0.88);
+    return true;
+  }
+
   const hero = window.HeroCatalog.getHero(p.heroClass);
   const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
 
@@ -2286,6 +2643,50 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
       launchSukunaWorldStorm(p);
       p.state = 'idle';
       p.stateTimer = 0;
+    }
+    return true;
+  }
+
+  // Махорага: зарядка Прыжка Титана (0.8 с) -> полёт по параболе (0.55 с)
+  if (p.state === 'mahoraga_leap_cast') {
+    p.superCastTimer = Math.max(0, (p.superCastTimer || 0) - dt);
+    p.vx *= Math.pow(0.01, dt);
+    p.vy *= Math.pow(0.01, dt);
+    if (Math.random() < 26 * dt) {
+      emitParticles(p.x + (Math.random() - 0.5) * 28, p.y + (Math.random() - 0.5) * 28, '#ff7b29', 1, 20, 110, 0.16, 0.34, 3.2);
+    }
+    if (p.superCastTimer <= 0) {
+      p.state = 'mahoraga_leap';
+      p.stateTimer = 0;
+      p.stateDuration = 0.55;
+      p.mahoLeapStartX = p.x;
+      p.mahoLeapStartY = p.y;
+      p.mahoragaLeapZ = 0;
+      p.invulnTimer = Math.max(p.invulnTimer || 0, 0.65);
+      p.angle = Math.atan2((p.mahoLeapTargetY || p.y) - p.y, (p.mahoLeapTargetX || p.x) - p.x);
+      emitSfx('dodge');
+      emitShake(6.5, 0.2);
+      emitImpactCrater(p.x, p.y, 58, 'stone');
+      emitDebris(p.x, p.y, 16, '#8b7a68', 80, 260, 4.2);
+      emitParticles(p.x, p.y, '#ff8a3d', 24, 50, 240, 0.2, 0.48, 3.8);
+    }
+    return true;
+  }
+
+  if (p.state === 'mahoraga_leap') {
+    const dur = p.stateDuration || 0.55;
+    const t = clamp(p.stateTimer / dur, 0, 1);
+    p.x = lerp(p.mahoLeapStartX || p.x, p.mahoLeapTargetX || p.x, t);
+    p.y = lerp(p.mahoLeapStartY || p.y, p.mahoLeapTargetY || p.y, t);
+    p.vx = 0;
+    p.vy = 0;
+    p.mahoragaLeapZ = Math.sin(t * PI) * 190;
+    p.invulnTimer = Math.max(p.invulnTimer || 0, 0.12);
+    if (t >= 1) {
+      executeMahoragaTitanLanding(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.28;
     }
     return true;
   }
@@ -2625,7 +3026,7 @@ function updateJjkWorldEffects(dt) {
   if (!clashNeutralized) {
     for (let i = jjkDomains.length - 1; i >= 0; i--) {
       const dom = jjkDomains[i];
-      const owner = players.find((pl) => pl.id === dom.ownerId) || {
+      const owner = [...players, ...enemies].find((pl) => pl && pl.id === dom.ownerId) || {
         id: dom.ownerId,
         name: dom.ownerName,
         isPlayer: dom.ownerIsPlayer,
@@ -2845,12 +3246,16 @@ function updateJjkWorldEffects(dt) {
       }
     }
   }
+  if (typeof updateJjkPack2WorldEffects === 'function') {
+    updateJjkPack2WorldEffects(dt);
+  }
   if (typeof updateJjkPack3WorldEffects === 'function') {
     updateJjkPack3WorldEffects(dt);
   }
   if (typeof updateJjkPack4WorldEffects === 'function') {
     updateJjkPack4WorldEffects(dt);
   }
+  updateMahoragaFireCracks(dt);
   for (let i = jjkSlashes.length - 1; i >= 0; i--) {
     jjkSlashes[i].timer -= dt;
     if (jjkSlashes[i].timer <= 0) jjkSlashes.splice(i, 1);
@@ -2863,15 +3268,19 @@ function updateJjkWorldEffects(dt) {
         continue;
       }
       if (fx.phase === 'telegraph' || fx.phase === 'charge') {
-        const owner = players.find((pl) => pl && pl.id === fx.ownerId);
+        const owner = [...players, ...enemies].find((pl) => pl && pl.id === fx.ownerId);
         const stillCasting =
           owner &&
           owner.state !== 'dead' &&
           (owner.state === 'kashimo_dragon_cast' ||
             owner.state === 'geto_uzumaki_cast' ||
-            owner.state === 'yuta_beam_cast');
+            owner.state === 'yuta_beam_cast' ||
+            owner.state === 'mahoraga_leap_cast' ||
+            owner.state === 'mahoraga_leap');
         if (!stillCasting) {
           jjkSuperEffects.splice(i, 1);
+        } else if (fx.kind === 'mahoraga_slam') {
+          fx.timer = Math.max(0.05, (fx.timer || 0) - dt);
         }
         continue;
       }

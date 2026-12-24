@@ -106,8 +106,21 @@ function checkMeleeHit(attacker, defender) {
   const inFrontShieldArc = defFacingDiff <= 1.22;
   const isFlankHit = defFacingDiff > 1.38;
 
+  const isHakariTriple = !!(attacker.isPlayer && attacker.heroClass === 'hakari' && (attacker.hakariTripleTimer || 0) > 0);
+  if (isHakariTriple && ((defender.isPlayer && defender.blocking) || (!defender.isPlayer && defender.state === 'guard'))) {
+    defender.blocking = false;
+    defender.blockHoldDuration = 0;
+    if (!defender.isPlayer && defender.state === 'guard') {
+      defender.state = 'idle';
+      defender.stateTimer = 0;
+    }
+    emitSfx('guardBreak');
+    emitSparks(hitMidX, hitMidY, angleToDef, '#4ade80', 14, 240);
+    emitText(defender.x, defender.y - 42, 'ТРОЙНОЙ КУЛАК: ПРОБИТИЕ!', '#4ade80', 1.04);
+  }
+
   // 1. Защитник — игрок с поднятым щитом / блоком
-  if (defender.isPlayer && defender.blocking && defender.state === 'idle') {
+  if (!isHakariTriple && defender.isPlayer && defender.blocking && defender.state === 'idle') {
     if (inFrontShieldArc) {
       const defHero = window.HeroCatalog.getHero(defender.heroClass);
       const blockAge = gameTime - defender.blockStartTime;
@@ -238,7 +251,7 @@ function checkMeleeHit(attacker, defender) {
   }
 
   // 2. Защитник — ИИ в защитной стойке
-  if (!defender.isPlayer && defender.state === 'guard' && inFrontShieldArc) {
+  if (!isHakariTriple && !defender.isPlayer && defender.state === 'guard' && inFrontShieldArc) {
     const defCfg = window.EnemyCatalog.getArchetype(defender.archetype);
     const diff = getDifficultyCfg();
     const eBlockMult = diff.enemyPassives ? defCfg.blockMult || 1.0 : 1.0;
@@ -326,10 +339,12 @@ function checkMeleeHit(attacker, defender) {
 
   // Броня (Босса или закалённые латы Рыцаря/Стража) снижает обычные удары, но пробивается в оглушении или пробивающими выпадами Копейщика
   const hakariHitMode = attacker.isPlayer && attacker.heroClass === 'hakari' ? attacker.hakariLastHitMode || 'phys' : '';
-  if (hakariHitMode === 'phys') {
+  if (isHakariTriple) {
+    dmg = Math.max(1, Math.round(dmg * 1.2));
+  } else if (hakariHitMode === 'phys') {
     dmg = Math.max(1, Math.round(dmg * 1.25));
   }
-  const hakariPurePierce = hakariHitMode === 'pure';
+  const hakariPurePierce = isHakariTriple || hakariHitMode === 'pure';
   const piercesArmor =
     attacker.attackType === 'counter' ||
     attacker.attackType === 'enemy_spear_pierce' ||
@@ -337,7 +352,10 @@ function checkMeleeHit(attacker, defender) {
     hakariPurePierce;
   const hasPartialPierce = !piercesArmor && (attacker.armorPierceTimer || 0) > 0;
   const hasMahoPierce = !piercesArmor && !hasPartialPierce && attacker.isPlayer && attacker.heroClass === 'mahoraga';
-  if (hakariPurePierce && !tag) {
+  if (isHakariTriple && !tag) {
+    tag = 'ТРОЙНОЙ КУЛАК!';
+    tagColor = '#4ade80';
+  } else if (hakariPurePierce && !tag) {
     tag = 'ЧИСТЫЙ!';
     tagColor = '#4ade80';
   }

@@ -97,7 +97,11 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   p.state = 'windup';
   p.stateTimer = 0;
   p.attackType = isBlockCounter ? 'counter' : isVolley ? 'volley' : 'slash';
-  p.stateDuration = isBlockCounter ? 0.06 : isVolley ? hero.windup * 1.25 : hero.windup;
+  let windupDur = isBlockCounter ? 0.06 : isVolley ? hero.windup * 1.25 : hero.windup;
+  if (hero.id === 'hakari' && (p.hakariTripleTimer || 0) > 0) {
+    windupDur = Math.max(0.04, windupDur / 1.25);
+  }
+  p.stateDuration = windupDur;
 
   let baseDmg = isVolley ? hero.volleyDamage || 21 : hero.attackDamage;
   if (gameMode === 'pvp') {
@@ -455,6 +459,18 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
   }
   if ((p.kashimoExhaustTimer || 0) > 0 && p.heroClass === 'kashimo') {
     emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.88);
+    return;
+  }
+  if ((p.mahoragaExhaustTimer || 0) > 0 && p.heroClass === 'mahoraga') {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА ТИТАНА: ${p.mahoragaExhaustTimer.toFixed(1)}с`, '#ff9248', 0.88);
+    return;
+  }
+  if ((p.hakariExhaustTimer || 0) > 0 && p.heroClass === 'hakari') {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.hakariExhaustTimer.toFixed(1)}с`, '#f87171', 0.88);
+    return;
+  }
+  if ((p.itadoriExhaustTimer || 0) > 0 && p.heroClass === 'itadori') {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.itadoriExhaustTimer.toFixed(1)}с`, '#38bdf8', 0.88);
     return;
   }
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
@@ -1099,7 +1115,9 @@ function updatePlayer(p, inp, dt) {
     const voidSlowMult =
       (p.voidSlowTimer || 0) > 0 ? (gameMode === 'pvp' ? PVP_BALANCE.gojoVoidSlowMult : 0.55) : 1.0;
     const mahoSpeedMult =
-      ((p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0) * ((p.mahoRoarSpeedTimer || 0) > 0 ? 1.22 : 1.0);
+      ((p.mahoAdaptBuffTimer || 0) > 0 ? 1.16 : 1.0) *
+      ((p.mahoRoarSpeedTimer || 0) > 0 ? 1.22 : 1.0) *
+      ((p.mahoragaExhaustTimer || 0) > 0 ? 0.8 : 1.0);
     const domCastSlowMult = (p.jjkDomCastTimer || 0) > 0 ? 0.45 : 1.0;
     const sukunaExhMult = (p.sukunaExhaustTimer || 0) > 0 ? 0.85 : 1.0;
     const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
@@ -1207,8 +1225,8 @@ function updatePlayer(p, inp, dt) {
               ? 0.07
               : p.attackType === 'toji_spear'
                 ? 0.10
-                : hero.id === 'hakari' && (p.hakariJackpotTimer || 0) > 0
-                  ? 0.07
+                : hero.id === 'hakari' && ((p.hakariJackpotTimer || 0) > 0 || (p.hakariTripleTimer || 0) > 0)
+                  ? 0.064
                   : hero.id === 'itadori' ||
                       hero.id === 'mahito' ||
                       hero.id === 'kashimo' ||
@@ -1250,11 +1268,13 @@ function updatePlayer(p, inp, dt) {
                           ? 'rgba(255, 216, 107, 0.92)'
                           : 'rgba(96, 239, 255, 0.88)'
                         : hero.id === 'hakari'
-                          ? p.hakariLastHitMode === 'pure'
-                            ? 'rgba(74, 222, 128, 0.9)'
-                            : p.hakariLastHitMode === 'mag'
-                              ? 'rgba(192, 132, 252, 0.88)'
-                              : 'rgba(251, 146, 60, 0.88)'
+                          ? (p.hakariTripleTimer || 0) > 0
+                            ? 'rgba(74, 222, 128, 0.96)'
+                            : p.hakariLastHitMode === 'pure'
+                              ? 'rgba(74, 222, 128, 0.9)'
+                              : p.hakariLastHitMode === 'mag'
+                                ? 'rgba(192, 132, 252, 0.88)'
+                                : 'rgba(251, 146, 60, 0.88)'
                           : hero.id === 'yuta'
                             ? 'rgba(244, 114, 182, 0.88)'
                             : hero.id === 'geto'
@@ -1337,7 +1357,9 @@ function updatePlayer(p, inp, dt) {
               ? 0.19
               : hero.id === 'hakari' && (p.hakariJackpotTimer || 0) > 0
                 ? 0.11
-                : hero.recovery || 0.34;
+                : hero.id === 'hakari' && (p.hakariTripleTimer || 0) > 0
+                  ? Math.max(0.11, (hero.recovery || 0.24) / 1.25)
+                  : hero.recovery || 0.34;
       p.whiffed = !p.hitConnected;
     }
   } else if (p.state === 'recovery') {
@@ -1412,7 +1434,9 @@ function updatePlayer(p, inp, dt) {
 
   p.x += p.vx * dt;
   p.y += p.vy * dt;
-  resolveCircleRects(p);
+  if (p.state !== 'mahoraga_leap') {
+    resolveCircleRects(p);
+  }
 }
 
 
