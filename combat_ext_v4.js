@@ -240,6 +240,10 @@ function addYutaCopiedTech(p, techId) {
 }
 
 function tryYutaRikaStrike(p, aimAngle) {
+  if ((p.yutaRikaCooldown || 0) > 0) {
+    emitText(p.x, p.y - 30, `РИКА ВОССТАНАВЛИВАЕТСЯ (${p.yutaRikaCooldown.toFixed(1)}с)!`, '#f472b6', 0.88);
+    return true;
+  }
   const hero = window.HeroCatalog.getHero('yuta');
   if ((p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `РИКА: ${p.rmbCooldown.toFixed(1)}с`, '#f472b6', 0.82);
@@ -640,6 +644,10 @@ function handleYutaTojiDashHit(p, cand, pushA, kbMult) {
 }
 
 function tryYutaCastCopied(p, inp) {
+  if ((p.yutaRikaCooldown || 0) > 0) {
+    emitText(p.x, p.y - 30, `РИКА ВОССТАНАВЛИВАЕТСЯ (${p.yutaRikaCooldown.toFixed(1)}с)!`, '#f472b6', 0.88);
+    return true;
+  }
   const techId = p.yutaCopiedTech || (Array.isArray(p.yutaTechPool) && p.yutaTechPool[0]) || '';
   if (!techId) {
     emitText(p.x, p.y - 30, 'СКОПИРУЙ ТЕХНИКУ (ПКМ)!', '#f472b6', 0.9);
@@ -835,6 +843,10 @@ function spawnGetoSpirit(owner, spiritIdx, aimAngle) {
 }
 
 function tryGetoSummonSpirit(p, aimAngle) {
+  if ((p.getoSuperExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.getoSuperExhaustTimer.toFixed(1)}с`, '#a855f7', 0.88);
+    return true;
+  }
   const cfg = getGetoSpiritCfg(p.getoSelectedSpirit || 0);
   const isUlt = cfg.tier === 'ult';
   if (getGetoAliveSpirits(p.id).some((s) => s.spiritKind === cfg.kind)) {
@@ -1293,6 +1305,437 @@ function getYutaSlotHudList(p) {
   return out;
 }
 
+// ============================================================================
+// СУПЕР-ПРИЁМЫ 4-ГО СЛОТА: УЗУМАКИ ГЕТО (R) И ЛУЧ ЧИСТОЙ ЛЮБВИ ЮТЫ (R)
+// ============================================================================
+function tryGetoUzumaki(p, inp) {
+  if ((p.getoSuperExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.getoSuperExhaustTimer.toFixed(1)}с`, '#a855f7', 0.88);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `УЗУМАКИ: ${p.superSkillCd.toFixed(1)}с`, '#c084fc', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  const alive = getGetoAliveSpirits(p.id);
+  if (alive.length === 0) {
+    emitText(p.x, p.y - 38, 'НУЖЕН ХОТЯ БЫ 1 ДУХ!', '#f472b6', 1.02);
+    return true;
+  }
+
+  const ultCount = alive.filter((s) => s.spiritTier === 'ult').length;
+  const normCount = alive.length - ultCount;
+  const isPvp = gameMode === 'pvp';
+
+  let tier = 1;
+  let dmg = isPvp ? 34 : 42;
+  let radius = 110;
+  if (ultCount >= 2 || (ultCount >= 1 && normCount >= 2)) {
+    tier = 4;
+    dmg = isPvp ? 74 : 96;
+    radius = 215;
+  } else if (ultCount === 1 && normCount === 1) {
+    tier = 4;
+    dmg = isPvp ? 65 : 84;
+    radius = 190;
+  } else if (ultCount === 1) {
+    tier = 3;
+    dmg = isPvp ? 56 : 72;
+    radius = 165;
+  } else if (normCount >= 2) {
+    tier = 2;
+    dmg = isPvp ? 50 : 64;
+    radius = 145;
+  }
+
+  const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
+  const aimD = clamp((inp && inp.aimDist) || 260, 80, 360);
+  const tx = clamp(p.x + Math.cos(aim) * aimD, TILE + 36, WORLD_W - TILE - 36);
+  const ty = clamp(p.y + Math.sin(aim) * aimD, TILE + 36, WORLD_H - TILE - 36);
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'geto_uzumaki_cast';
+  p.stateTimer = 0;
+  p.stateDuration = 0.95;
+  p.superCastTimer = 0.95;
+  p.superCastMax = 0.95;
+  p.superCastKind = 'geto_uzumaki';
+  p.superCastX = tx;
+  p.superCastY = ty;
+  p.superCastAngle = aim;
+  p.angle = aim;
+  p.getoUzumakiTier = tier;
+  p.getoUzumakiDmg = dmg;
+  p.getoUzumakiRadius = radius;
+  p.getoUzumakiSpiritIds = alive.map((s) => s.id);
+
+  jjkSuperSeqId++;
+  const fxId = `sfx${jjkSuperSeqId}`;
+  p._getoUzumakiFxId = fxId;
+  jjkSuperEffects.push({
+    id: fxId,
+    kind: 'geto_uzumaki',
+    phase: 'charge',
+    ownerId: p.id,
+    x: p.x + Math.cos(aim) * 52,
+    y: p.y + Math.sin(aim) * 52,
+    x2: tx,
+    y2: ty,
+    angle: aim,
+    radius,
+    tier,
+    dmg,
+    timer: 0.95,
+    maxTimer: 0.95,
+    color: tier >= 4 ? '#e879f9' : '#a855f7'
+  });
+
+  emitSfx('bossRoar');
+  emitParticles(p.x, p.y, '#a855f7', 22, 40, 180, 0.22, 0.5, 3.6);
+  emitText(p.x, p.y - 48, tier >= 4 ? 'ПИКОВЫЙ УЗУМАКИ!' : `МАКСИМУМ: УЗУМАКИ (T${tier})!`, '#e879f9', 1.22);
+  emitLog(`${p.name} сжимает проклятых духов в «Максимум: Узумаки» (тир ${tier})!`, 'blood');
+  return true;
+}
+
+function launchGetoUzumakiShot(p) {
+  const aim = p.superCastAngle !== undefined ? p.superCastAngle : p.angle;
+  const sx = p.x + Math.cos(aim) * 52;
+  const sy = p.y + Math.sin(aim) * 52;
+  const tx = p.superCastX || clamp(p.x + Math.cos(aim) * 260, TILE + 36, WORLD_W - TILE - 36);
+  const ty = p.superCastY || clamp(p.y + Math.sin(aim) * 260, TILE + 36, WORLD_H - TILE - 36);
+
+  // Поглощаем всех живых духов Гето и отправляем их слоты в личный КД
+  const alive = getGetoAliveSpirits(p.id);
+  for (const sp of alive) {
+    sp._dissolvedVoluntary = false;
+    sp._getoCdApplied = true;
+    setGetoSpiritCooldown(p, sp.spiritKind, sp.spiritTier, false);
+    sp.state = 'dead';
+    sp.hp = 0;
+    emitParticles(sp.x, sp.y, '#a855f7', 12, 30, 140, 0.16, 0.36, 3.0);
+  }
+
+  // Расплата: КД 60с, энергия в 0 (сразу копится), 3.0с без призывов/техник
+  p.superSkillCd = 60.0 * getAltarCooldownMult(p);
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.getoSuperExhaustTimer = 3.0;
+  p.superCastTimer = 0;
+  p.superCastKind = '';
+
+  const tier = p.getoUzumakiTier || 1;
+  const dmg = p.getoUzumakiDmg || (gameMode === 'pvp' ? 34 : 42);
+  const radius = p.getoUzumakiRadius || 110;
+
+  const existing = jjkSuperEffects.find((fx) => fx.id === p._getoUzumakiFxId);
+  if (existing) {
+    existing.phase = 'fire';
+    existing.x = sx;
+    existing.y = sy;
+    existing.sx = sx;
+    existing.sy = sy;
+    existing.x2 = tx;
+    existing.y2 = ty;
+    existing.angle = Math.atan2(ty - sy, tx - sx);
+    existing.timer = 0.28;
+    existing.maxTimer = 0.28;
+    existing.dmg = dmg;
+    existing.radius = radius;
+    existing.tier = tier;
+  } else {
+    jjkSuperSeqId++;
+    jjkSuperEffects.push({
+      id: `sfx${jjkSuperSeqId}`,
+      kind: 'geto_uzumaki',
+      phase: 'fire',
+      ownerId: p.id,
+      x: sx,
+      y: sy,
+      sx,
+      sy,
+      x2: tx,
+      y2: ty,
+      angle: Math.atan2(ty - sy, tx - sx),
+      radius,
+      tier,
+      dmg,
+      timer: 0.28,
+      maxTimer: 0.28,
+      color: tier >= 4 ? '#e879f9' : '#a855f7'
+    });
+  }
+
+  emitSfx('fireball');
+  emitShake(8.0, 0.22);
+  emitText(p.x, p.y - 44, 'ПЕРЕГРУЗКА! (3.0с)', '#c084fc', 1.02);
+}
+
+function detonateGetoUzumaki(fx) {
+  const owner = players.find((pl) => pl && pl.id === fx.ownerId) || {
+    id: fx.ownerId,
+    name: 'Сугуру Гето',
+    isPlayer: true,
+    heroClass: 'geto',
+    team: fx.ownerId,
+    x: fx.x2,
+    y: fx.y2
+  };
+  const cx = fx.x2;
+  const cy = fx.y2;
+  const rad = fx.radius || 110;
+  const dmg = fx.dmg || 42;
+  const tier = fx.tier || 1;
+
+  fx.phase = 'explode';
+  fx.x = cx;
+  fx.y = cy;
+  fx.timer = 0.65;
+  fx.maxTimer = 0.65;
+
+  emitSfx('fireHit');
+  emitSfx('bossRoar');
+  emitShake(tier >= 4 ? 14.0 : 9.5, tier >= 4 ? 0.42 : 0.28);
+  emitHitCinematic(cx, cy, tier >= 4 ? 0.48 : 0.34);
+  emitImpactCrater(cx, cy, Math.min(96, Math.round(rad * 0.48)), 'fire');
+  emitFireRing(cx, cy, rad, 0.4, 'purple');
+  emitParticles(cx, cy, '#a855f7', 34, 65, 310, 0.24, 0.62, 4.4);
+  emitParticles(cx, cy, '#f5d0fe', 20, 45, 220, 0.18, 0.48, 3.6);
+
+  // Тотемы Колосса
+  for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+    const tot = colossusTotems[ti];
+    if (tot.hp > 0 && dist(cx, cy, tot.x, tot.y) <= rad + tot.radius) {
+      hitColossusTotem(tot, owner);
+    }
+  }
+
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === owner.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+    if (isFriendly(owner, cand)) continue;
+    const d = dist(cx, cy, cand.x, cand.y);
+    if (d <= rad + cand.radius) {
+      // Гравитационное схлопывание к центру воронки (особенно сильное на Пиковом Узумаки)
+      if (d > 10) {
+        const pullAng = Math.atan2(cy - cand.y, cx - cand.x);
+        const pullF = cand.isBoss ? 0.3 : tier >= 4 ? 0.85 : 0.55;
+        const step = Math.min(d - 8, rad * 0.45) * pullF;
+        cand.x += Math.cos(pullAng) * step;
+        cand.y += Math.sin(pullAng) * step;
+        cand.vx += Math.cos(pullAng) * (tier >= 4 ? 260 : 160) * (cand.isBoss ? 0.35 : 1.0);
+        cand.vy += Math.sin(pullAng) * (tier >= 4 ? 260 : 160) * (cand.isBoss ? 0.35 : 1.0);
+        resolveCircleRects(cand);
+      }
+      const dealt = applyJjkDirectDamage(owner, cand, dmg, {
+        dmgType: 'ranged',
+        dmgCategory: 'geto_spirits',
+        pierceArmorRatio: tier >= 4 ? 0.6 : 0.35,
+        pierceBarrier: tier >= 4,
+        isHeavyOrSkill: true
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        emitText(cand.x, cand.y - 32, `-${dealt} УЗУМАКИ!`, '#e879f9', tier >= 4 ? 1.24 : 1.1);
+      }
+    }
+  }
+}
+
+function tryYutaLoveBeam(p, inp) {
+  if ((p.yutaRikaCooldown || 0) > 0) {
+    emitText(p.x, p.y - 32, `РИКА ВОССТАНАВЛИВАЕТСЯ (${p.yutaRikaCooldown.toFixed(1)}с)!`, '#f472b6', 0.9);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `ЛУЧ ЛЮБВИ: ${p.superSkillCd.toFixed(1)}с`, '#f472b6', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'yuta_beam_cast';
+  p.stateTimer = 0;
+  p.stateDuration = 1.05;
+  p.superCastTimer = 1.05;
+  p.superCastMax = 1.05;
+  p.superCastKind = 'yuta_love_beam';
+  p.superCastAngle = aim;
+  p.angle = aim;
+
+  // Рика выдвигается вперёд рядом с Ютой
+  p.yutaRikaX = p.x + Math.cos(aim) * 34 - Math.sin(aim) * 18;
+  p.yutaRikaY = p.y + Math.sin(aim) * 34 + Math.cos(aim) * 18;
+
+  jjkSuperSeqId++;
+  const fxId = `sfx${jjkSuperSeqId}`;
+  p._yutaBeamFxId = fxId;
+  jjkSuperEffects.push({
+    id: fxId,
+    kind: 'yuta_love_beam',
+    phase: 'charge',
+    ownerId: p.id,
+    x: p.x + Math.cos(aim) * 38,
+    y: p.y + Math.sin(aim) * 38,
+    x2: p.x + Math.cos(aim) * 1100,
+    y2: p.y + Math.sin(aim) * 1100,
+    angle: aim,
+    length: 1100,
+    halfWidth: 56,
+    timer: 1.05,
+    maxTimer: 1.05,
+    color: '#f472b6'
+  });
+
+  emitSfx('bossRoar');
+  emitParticles(p.x, p.y, '#f472b6', 20, 35, 165, 0.22, 0.5, 3.4);
+  emitText(p.x, p.y - 48, 'ЛУЧ ЧИСТОЙ ЛЮБВИ!', '#fbcfe8', 1.24);
+  emitLog(`${p.name} и Рика концентрируют «Луч Чистой Любви»!`, 'gold');
+  return true;
+}
+
+function fireYutaLoveBeam(p) {
+  const aim = p.superCastAngle !== undefined ? p.superCastAngle : p.angle;
+  const sx = p.x + Math.cos(aim) * 34;
+  const sy = p.y + Math.sin(aim) * 34;
+  const len = 1100;
+  const ex = sx + Math.cos(aim) * len;
+  const ey = sy + Math.sin(aim) * len;
+
+  // Расплата: КД 60с, энергия в 0 (сразу копится), Рика уходит на восстановление на 5.0с!
+  p.superSkillCd = 60.0 * getAltarCooldownMult(p);
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.yutaRikaCooldown = 5.0;
+  p.superCastTimer = 0;
+  p.superCastKind = '';
+
+  const existing = jjkSuperEffects.find((fx) => fx.id === p._yutaBeamFxId);
+  const fxObj = existing || {
+    id: `sfx${++jjkSuperSeqId}`,
+    kind: 'yuta_love_beam',
+    ownerId: p.id,
+    color: '#f472b6'
+  };
+  fxObj.phase = 'fire';
+  fxObj.x = sx;
+  fxObj.y = sy;
+  fxObj.x2 = ex;
+  fxObj.y2 = ey;
+  fxObj.angle = aim;
+  fxObj.length = len;
+  fxObj.halfWidth = 56;
+  fxObj.timer = 0.65;
+  fxObj.maxTimer = 0.65;
+  fxObj.tickTimer = 0;
+  fxObj.ticksLeft = 4;
+  if (!existing) jjkSuperEffects.push(fxObj);
+
+  emitSfx('fireHit');
+  emitSfx('bossRoar');
+  emitShake(12.0, 0.42);
+  emitHitCinematic(sx + Math.cos(aim) * 140, sy + Math.sin(aim) * 140, 0.42);
+  emitParticles(sx, sy, '#fbcfe8', 28, 60, 280, 0.22, 0.52, 4.2);
+  emitText(p.x, p.y - 46, 'РИКА ВОССТАНАВЛИВАЕТСЯ! (5.0с)', '#f472b6', 1.06);
+}
+
+function tryJjkPack4SuperSkill(p, inp) {
+  if (p.heroClass === 'geto') {
+    return tryGetoUzumaki(p, inp);
+  }
+  if (p.heroClass === 'yuta') {
+    return tryYutaLoveBeam(p, inp);
+  }
+  return false;
+}
+
+function updateJjkPack4PlayerCustomState(p, inp, ix, iy, dt) {
+  if (p.state === 'geto_uzumaki_cast') {
+    p.superCastTimer = Math.max(0, (p.superCastTimer || 0) - dt);
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    p.superCastAngle = p.angle;
+    const aimD = clamp((inp && inp.aimDist) || 260, 80, 360);
+    p.superCastX = clamp(p.x + Math.cos(p.angle) * aimD, TILE + 36, WORLD_W - TILE - 36);
+    p.superCastY = clamp(p.y + Math.sin(p.angle) * aimD, TILE + 36, WORLD_H - TILE - 36);
+    const slowSpd = (p.moveSpeed || 200) * 0.25;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    const vortexX = p.x + Math.cos(p.angle) * 52;
+    const vortexY = p.y + Math.sin(p.angle) * 52;
+    const fx = jjkSuperEffects.find((f) => f.id === p._getoUzumakiFxId);
+    if (fx && fx.phase === 'charge') {
+      fx.x = vortexX;
+      fx.y = vortexY;
+      fx.x2 = p.superCastX;
+      fx.y2 = p.superCastY;
+      fx.angle = p.angle;
+      fx.timer = p.superCastTimer;
+    }
+
+    // Притягиваем живых духов Гето в спиральную воронку
+    const alive = getGetoAliveSpirits(p.id);
+    for (const sp of alive) {
+      const a = Math.atan2(vortexY - sp.y, vortexX - sp.x);
+      sp.x = lerp(sp.x, vortexX, clamp(dt * 4.5, 0, 1));
+      sp.y = lerp(sp.y, vortexY, clamp(dt * 4.5, 0, 1));
+      sp.vx = Math.cos(a) * 180;
+      sp.vy = Math.sin(a) * 180;
+    }
+
+    if (Math.random() < 26 * dt) {
+      emitParticles(vortexX, vortexY, '#c084fc', 1, 20, 120, 0.14, 0.34, 3.2);
+    }
+    if (p.superCastTimer <= 0) {
+      launchGetoUzumakiShot(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.28;
+    }
+    return true;
+  }
+
+  if (p.state === 'yuta_beam_cast') {
+    p.superCastTimer = Math.max(0, (p.superCastTimer || 0) - dt);
+    p.angle = rotateToward(p.angle, inp.aim, 5.5 * dt);
+    p.superCastAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 206) * 0.2;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    p.yutaRikaX = p.x + Math.cos(p.angle) * 34 - Math.sin(p.angle) * 18;
+    p.yutaRikaY = p.y + Math.sin(p.angle) * 34 + Math.cos(p.angle) * 18;
+    const sx = p.x + Math.cos(p.angle) * 38;
+    const sy = p.y + Math.sin(p.angle) * 38;
+    const fx = jjkSuperEffects.find((f) => f.id === p._yutaBeamFxId);
+    if (fx && fx.phase === 'charge') {
+      fx.x = sx;
+      fx.y = sy;
+      fx.x2 = sx + Math.cos(p.angle) * 1100;
+      fx.y2 = sy + Math.sin(p.angle) * 1100;
+      fx.angle = p.angle;
+      fx.timer = p.superCastTimer;
+    }
+    if (Math.random() < 30 * dt) {
+      emitParticles(sx, sy, Math.random() < 0.5 ? '#fbcfe8' : '#f472b6', 1, 20, 110, 0.14, 0.3, 3.2);
+    }
+    if (p.superCastTimer <= 0) {
+      fireYutaLoveBeam(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.35;
+    }
+    return true;
+  }
+
+  return false;
+}
+
 function tryJjkPack4PlayerAlt(p, inp) {
   if (p.heroClass === 'yuta') {
     return tryYutaRikaStrike(p, inp.aim);
@@ -1316,11 +1759,15 @@ function tryJjkPack4PlayerSkill(p, aimAngle) {
 function updateJjkPack4PlayerPreState(p, _inp, dt) {
   if (!p) return;
   p.yutaCopyCd = Math.max(0, (p.yutaCopyCd || 0) - dt);
+  p.yutaRikaCooldown = Math.max(0, (p.yutaRikaCooldown || 0) - dt);
   p.getoSwapCd = Math.max(0, (p.getoSwapCd || 0) - dt);
   p.getoSwitchCd = Math.max(0, (p.getoSwitchCd || 0) - dt);
+  p.getoSuperExhaustTimer = Math.max(0, (p.getoSuperExhaustTimer || 0) - dt);
   if (isDevInfSkillsFor(p)) {
     p.yutaCopyCd = 0;
+    p.yutaRikaCooldown = 0;
     p.getoSwapCd = 0;
+    p.getoSuperExhaustTimer = 0;
     p.getoSpiritCds = {};
   } else if (p.getoSpiritCds && typeof p.getoSpiritCds === 'object') {
     for (const k of Object.keys(p.getoSpiritCds)) {
@@ -1351,7 +1798,82 @@ function updateJjkPack4StatusEffects(e, dt) {
   }
 }
 
-function updateJjkPack4WorldEffects(_dt) {
+function updateJjkPack4WorldEffects(dt) {
+  // Обновление мировых супер-эффектов Пакета 4 (Узумаки Гето и Луч Чистой Любви Юты)
+  if (typeof jjkSuperEffects !== 'undefined' && Array.isArray(jjkSuperEffects)) {
+    for (let i = jjkSuperEffects.length - 1; i >= 0; i--) {
+      const fx = jjkSuperEffects[i];
+      if (!fx) continue;
+      if (fx.kind === 'geto_uzumaki' && fx.phase === 'fire') {
+        fx.timer -= dt;
+        const prog = 1 - clamp(fx.timer / Math.max(0.01, fx.maxTimer || 0.28), 0, 1);
+        fx.x = lerp(fx.sx !== undefined ? fx.sx : fx.x, fx.x2, prog);
+        fx.y = lerp(fx.sy !== undefined ? fx.sy : fx.y, fx.y2, prog);
+        if (Math.random() < 35 * dt) {
+          emitParticles(fx.x, fx.y, '#c084fc', 1, 20, 110, 0.14, 0.3, 3.2);
+        }
+        if (fx.timer <= 0) {
+          detonateGetoUzumaki(fx);
+        }
+      } else if (fx.kind === 'yuta_love_beam' && fx.phase === 'fire') {
+        fx.timer -= dt;
+        fx.tickTimer = (fx.tickTimer || 0) - dt;
+        if (fx.tickTimer <= 0 && (fx.ticksLeft || 0) > 0) {
+          fx.tickTimer = 0.16;
+          fx.ticksLeft--;
+          const owner = players.find((pl) => pl && pl.id === fx.ownerId) || {
+            id: fx.ownerId,
+            name: 'Юта Оккоцу',
+            isPlayer: true,
+            heroClass: 'yuta',
+            team: fx.ownerId,
+            x: fx.x,
+            y: fx.y
+          };
+          const tickBase = gameMode === 'pvp' ? 14 : 18; // 4 тика = 56 PvP / 72 PvE
+          const hw = fx.halfWidth || 56;
+          // Тотемы Колосса на линии луча
+          for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+            const tot = colossusTotems[ti];
+            if (
+              tot.hp > 0 &&
+              typeof pointToSegmentDist === 'function' &&
+              pointToSegmentDist(tot.x, tot.y, fx.x, fx.y, fx.x2, fx.y2) <= hw + tot.radius
+            ) {
+              hitColossusTotem(tot, owner);
+            }
+          }
+          for (const cand of [...players, ...enemies]) {
+            if (cand.id === owner.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+            if (isFriendly(owner, cand)) continue;
+            if (
+              typeof pointToSegmentDist === 'function' &&
+              pointToSegmentDist(cand.x, cand.y, fx.x, fx.y, fx.x2, fx.y2) <= hw + cand.radius
+            ) {
+              // Частично пробивает блок: блок режет лишь 35% (остаётся 65%)
+              const blockMult = cand.blocking || cand.state === 'guard' ? 0.65 : 1.0;
+              const rawDmg = Math.max(1, Math.round(tickBase * blockMult));
+              const dealt = applyJjkDirectDamage(owner, cand, rawDmg, {
+                dmgType: 'ranged',
+                dmgCategory: 'hakari_pure',
+                pierceArmorRatio: 0.45,
+                isHeavyOrSkill: true
+              });
+              if (dealt > 0) {
+                stats.hitsLanded++;
+                const kbMult = cand.isBoss ? 0.3 : 1.0;
+                cand.vx += Math.cos(fx.angle) * 170 * kbMult;
+                cand.vy += Math.sin(fx.angle) * 170 * kbMult;
+                emitParticles(cand.x, cand.y, '#fbcfe8', 10, 35, 160, 0.14, 0.32, 3.0);
+                emitText(cand.x, cand.y - 28, `-${dealt} ЛЮБОВЬ!`, '#f9a8d4', 1.05);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Возврат лишних духов Гето без КД после окончания «Утробы проклятий»
   for (const p of players) {
     if (!p || p.state === 'dead' || p.heroClass !== 'geto') continue;
@@ -1528,7 +2050,7 @@ function drawJjkPack4OverlayFallback(ctx, time) {
   // Фоллбэк-силуэт Рики возле Юты (до подключения JjkPack4Renderer)
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
-    if (!p || p.heroClass !== 'yuta' || p.state === 'dead') continue;
+    if (!p || p.heroClass !== 'yuta' || p.state === 'dead' || (p.yutaRikaCooldown || 0) > 0) continue;
     const rx = p.yutaRikaX !== undefined ? p.yutaRikaX : p.x - 28;
     const ry = p.yutaRikaY !== undefined ? p.yutaRikaY : p.y - 24;
     const striking = (p.yutaRikaStrikeTimer || 0) > 0;

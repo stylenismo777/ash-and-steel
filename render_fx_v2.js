@@ -535,6 +535,32 @@
     ctx.quadraticCurveTo(headX + 0.5 * s, 1.8 * s, headX - 2.2 * s, 3.0 * s);
     ctx.stroke();
 
+    // Визуал одышки после Блица (клубы пара от дыхания и капли пота)
+    if (isWinded) {
+      ctx.save();
+      const breathPhase = (time * 1.45) % 1;
+      for (let b = 0; b < 3; b++) {
+        const bp = (breathPhase + b * 0.33) % 1;
+        const bx = headX + (9.5 + bp * 11.5) * s;
+        const by = (b - 1) * 3.2 * s + Math.sin(time * 4 + b * 2) * 2.2 * s;
+        const br = (2.1 + bp * 3.2) * s;
+        const ba = Math.sin(bp * PI) * 0.42;
+        ctx.fillStyle = `rgba(226, 232, 240, ${ba.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, TAU);
+        ctx.fill();
+      }
+      // Мелкая капля пота на виске
+      const dropP = (time * 2.1) % 1;
+      const dx = headX + 3.5 * s;
+      const dy = (-9.2 - dropP * 3.5) * s;
+      ctx.fillStyle = `rgba(186, 230, 253, ${(0.85 * (1 - dropP)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(dx, dy, 1.3 * s, 2.0 * s, 0.3, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
     if (state === 'heal') drawBloodFlask(ctx, s);
     drawVoidSlowAura(ctx, e, s, time);
     ctx.restore();
@@ -802,13 +828,71 @@
     const state = anim.state;
     const awakened = !!e.tojiAwakened;
     const isSpear = (e.tojiWeapon || 'dagger') === 'spear';
+    const isBlitz = (e.tojiBlitzTimer || 0) > 0;
+    const isWinded = !isBlitz && (e.tojiWindedTimer || 0) > 0;
     const isDash = state === 'skill_dash' && e.skillDashKind === 'toji_dash';
     const isAttack = state === 'windup' || state === 'active' || state === 'recovery';
 
     ctx.save();
 
-    // 1. Остаточные тени при Небесном рывке или при движении в Пробуждении 2-го сезона
-    if (isDash || (awakened && anim.moveAmp > 0.22)) {
+    // 1. Остаточные силуэты (afterimages) при Блице Небесного Ограничения, Небесном рывке или Пробуждении
+    if (isBlitz) {
+      const ghostCount = 4;
+      const stepDist = 14.5 * s;
+      const jitter = Math.sin(time * 42) * 3.8 * s;
+      // Резкие скоростные шлейфы сверхскорости позади Тодзи
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let ln = -2; ln <= 2; ln++) {
+        const ly = ln * 6.4 * s + Math.sin(time * 30 + ln * 1.9) * 1.8 * s;
+        const lLen = (34 + (Math.abs(ln) % 2) * 18) * s;
+        const gLine = ctx.createLinearGradient(-lLen - 8 * s, ly, 4 * s, ly);
+        gLine.addColorStop(0, 'rgba(103, 232, 249, 0)');
+        gLine.addColorStop(0.55, ln % 2 === 0 ? 'rgba(103, 232, 249, 0.55)' : 'rgba(255, 46, 85, 0.52)');
+        gLine.addColorStop(1, 'rgba(255, 255, 255, 0.85)');
+        ctx.strokeStyle = gLine;
+        ctx.lineWidth = (ln === 0 ? 2.4 : 1.5) * s;
+        ctx.beginPath();
+        ctx.moveTo(-lLen - 8 * s, ly);
+        ctx.lineTo(4 * s, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (let g = ghostCount; g >= 1; g--) {
+        const gx = -g * stepDist;
+        const gy = (g % 2 === 0 ? 1 : -1) * jitter * (g / ghostCount);
+        const alpha = 0.44 * (1 - (g - 1) / (ghostCount + 0.4));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Силуэт торса и плеч в сверхскорости
+        ctx.fillStyle = g % 2 === 0 ? '#112a3d' : '#2a0e22';
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, 11.5 * s, 15.6 * s, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = g % 2 === 0 ? 'rgba(103, 232, 249, 0.88)' : 'rgba(255, 56, 98, 0.82)';
+        ctx.lineWidth = 1.6 * s;
+        ctx.stroke();
+        // Силуэт головы
+        ctx.fillStyle = g % 2 === 0 ? '#193b54' : '#3a142d';
+        ctx.beginPath();
+        ctx.arc(gx + 2.6 * s, gy, 7.6 * s, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Вспышка-ореол Небесного Ограничения вокруг Тодзи в Блице
+      drawSoftGlow(
+        ctx,
+        2 * s,
+        0,
+        34 * s * (0.9 + 0.1 * Math.sin(time * 28)),
+        'rgba(224, 249, 255, 0.48)',
+        'rgba(103, 232, 249, 0.24)',
+        'rgba(255, 46, 85, 0)'
+      );
+    } else if (isDash || (awakened && anim.moveAmp > 0.22)) {
       const ghostCount = isDash ? 3 : 2;
       const stepDist = isDash ? 13.5 * s : 9.0 * s * anim.moveAmp;
       for (let g = ghostCount; g >= 1; g--) {
@@ -825,6 +909,19 @@
         ctx.stroke();
         ctx.restore();
       }
+    }
+
+    // Приглушённый контур и дымка усталости при одышке после Блица
+    if (isWinded) {
+      drawSoftGlow(
+        ctx,
+        0,
+        0,
+        25 * s,
+        'rgba(148, 163, 184, 0.24)',
+        'rgba(100, 116, 139, 0.14)',
+        'rgba(30, 41, 59, 0)'
+      );
     }
 
     // 2. Пульсирующая тёмно-фиолетовая / багровая хищная аура Пробуждения 2-го сезона
@@ -861,7 +958,14 @@
     let lHandY = -12.6 * s;
     let torsoTwist = 0;
 
-    if (isDash) {
+    if (isBlitz) {
+      rHandX = 18.5 * s;
+      rHandY = 5.5 * s;
+      lHandX = -3.5 * s;
+      lHandY = -14.2 * s;
+      weaponAngle = -0.14 + Math.sin(time * 45) * 0.22;
+      torsoTwist = 0.26;
+    } else if (isDash) {
       rHandX = 17.5 * s;
       rHandY = 6.5 * s;
       lHandX = -2.0 * s;
@@ -1100,6 +1204,32 @@
     ctx.moveTo(headX + 2.2 * s, 3.4 * s);
     ctx.quadraticCurveTo(headX - 1.5 * s, 2.0 * s, headX - 4.5 * s, 3.0 * s);
     ctx.stroke();
+
+    // Визуал одышки после Блица (клубы пара от дыхания и капли пота)
+    if (isWinded) {
+      ctx.save();
+      const breathPhase = (time * 1.45) % 1;
+      for (let b = 0; b < 3; b++) {
+        const bp = (breathPhase + b * 0.33) % 1;
+        const bx = headX + (9.5 + bp * 11.5) * s;
+        const by = (b - 1) * 3.2 * s + Math.sin(time * 4 + b * 2) * 2.2 * s;
+        const br = (2.1 + bp * 3.2) * s;
+        const ba = Math.sin(bp * PI) * 0.42;
+        ctx.fillStyle = `rgba(226, 232, 240, ${ba.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, TAU);
+        ctx.fill();
+      }
+      // Мелкая капля пота на виске
+      const dropP = (time * 2.1) % 1;
+      const dx = headX + 3.5 * s;
+      const dy = (-9.2 - dropP * 3.5) * s;
+      ctx.fillStyle = `rgba(186, 230, 253, ${(0.85 * (1 - dropP)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(dx, dy, 1.3 * s, 2.0 * s, 0.3, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
 
     if (state === 'heal') drawBloodFlask(ctx, s);
     drawVoidSlowAura(ctx, e, s, time);
@@ -1872,11 +2002,172 @@
     else if (e.heroClass === 'toji') drawToji(ctx, e, opts, anim);
   }
 
+  function drawOverlayEffects(ctx, _jjkDomains, _jjkSlashes, gameTime) {
+    if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
+    const t = gameTime || 0;
+    for (let i = 0; i < jjkSuperEffects.length; i++) {
+      const fx = jjkSuperEffects[i];
+      if (!fx || fx.kind !== 'toji_blitz_slash' || (fx.timer || 0) <= 0) continue;
+      const maxT = Math.max(0.01, fx.maxTimer || 0.28);
+      const a = clamp(fx.timer / maxT, 0, 1);
+      const p = 1 - a;
+      const dx = (fx.x2 !== undefined ? fx.x2 : fx.x) - fx.x;
+      const dy = (fx.y2 !== undefined ? fx.y2 : fx.y) - fx.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 2) continue;
+      const ang = Math.atan2(dy, dx);
+      const seed = (fx.x * 0.13 + fx.y * 0.29 + i * 7.1);
+
+      ctx.save();
+      ctx.globalAlpha = clamp(a * 1.15, 0, 1);
+
+      // 1. Аниме-росчерк клинка в локальных координатах отрезка (0 -> len)
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.rotate(ang);
+
+      const bladeHalfW = (5.5 + a * 8.5) * (0.85 + 0.15 * Math.sin(p * PI));
+
+      // Широкий бирюзово-алый ореол разрыва воздуха
+      const auraG = ctx.createLinearGradient(0, 0, len, 0);
+      auraG.addColorStop(0, 'rgba(103, 232, 249, 0)');
+      auraG.addColorStop(0.28, 'rgba(103, 232, 249, 0.32)');
+      auraG.addColorStop(0.75, 'rgba(255, 46, 85, 0.34)');
+      auraG.addColorStop(1, 'rgba(255, 255, 255, 0.55)');
+      ctx.fillStyle = auraG;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.quadraticCurveTo(len * 0.52, -bladeHalfW * 1.9, len + 14, 0);
+      ctx.quadraticCurveTo(len * 0.52, bladeHalfW * 1.9, -10, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Алая кромка кровотечения (верхняя грань росчерка)
+      const crimsonG = ctx.createLinearGradient(0, 0, len, 0);
+      crimsonG.addColorStop(0, 'rgba(255, 46, 85, 0)');
+      crimsonG.addColorStop(0.35, 'rgba(255, 46, 85, 0.85)');
+      crimsonG.addColorStop(0.88, 'rgba(255, 92, 128, 0.95)');
+      crimsonG.addColorStop(1, 'rgba(255, 228, 235, 0.9)');
+      ctx.fillStyle = crimsonG;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.56, -bladeHalfW * 1.05, len + 10, 0);
+      ctx.quadraticCurveTo(len * 0.56, -bladeHalfW * 0.22, 0, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Бирюзовая кромка Небесного Копья (нижняя грань росчерка)
+      const cyanG = ctx.createLinearGradient(0, 0, len, 0);
+      cyanG.addColorStop(0, 'rgba(56, 224, 255, 0)');
+      cyanG.addColorStop(0.35, 'rgba(103, 232, 249, 0.88)');
+      cyanG.addColorStop(0.88, 'rgba(186, 246, 255, 0.96)');
+      cyanG.addColorStop(1, 'rgba(255, 255, 255, 0.95)');
+      ctx.fillStyle = cyanG;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.56, bladeHalfW * 0.22, len + 10, 0);
+      ctx.quadraticCurveTo(len * 0.56, bladeHalfW * 1.05, 0, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Бритвенно-острое бело-серебряное лезвие в центре
+      const coreG = ctx.createLinearGradient(0, 0, len, 0);
+      coreG.addColorStop(0, 'rgba(226, 232, 240, 0.15)');
+      coreG.addColorStop(0.42, 'rgba(248, 250, 252, 0.92)');
+      coreG.addColorStop(1, '#ffffff');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.quadraticCurveTo(len * 0.6, -bladeHalfW * 0.42, len + 16, 0);
+      ctx.quadraticCurveTo(len * 0.6, bladeHalfW * 0.42, 4, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Тонкие скоростные линии-шлейфы (speedlines) параллельно удару
+      ctx.lineCap = 'round';
+      for (let sIdx = 0; sIdx < 3; sIdx++) {
+        const sy = (sIdx - 1) * (11 + a * 6);
+        const sx0 = len * (0.12 + sIdx * 0.11);
+        const sx1 = len * (0.68 + sIdx * 0.1);
+        ctx.strokeStyle = sIdx === 1 ? 'rgba(255, 255, 255, 0.72)' : sIdx === 0 ? 'rgba(103, 232, 249, 0.65)' : 'rgba(255, 46, 85, 0.62)';
+        ctx.lineWidth = (sIdx === 1 ? 1.4 : 1.15) * a;
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy);
+        ctx.lineTo(sx1, sy);
+        ctx.stroke();
+      }
+
+      // 6 острых искр-осколков, разлетающихся вдоль вектора удара
+      for (let sp = 0; sp < 6; sp++) {
+        const f = 0.2 + (sp / 5) * 0.75;
+        const side = sp % 2 === 0 ? 1 : -1;
+        const drift = p * (22 + (sp % 3) * 14);
+        const sx = len * f + drift * 0.65;
+        const sy = side * (4 + (sp % 3) * 5 + drift * 0.55);
+        const sl = (7 + (sp % 2) * 5) * a;
+        ctx.strokeStyle = sp % 3 === 0 ? '#ffffff' : sp % 2 === 0 ? '#67e8f9' : '#ff385c';
+        ctx.lineWidth = 1.6 * a;
+        ctx.beginPath();
+        ctx.moveTo(sx - sl, sy - side * sl * 0.25);
+        ctx.lineTo(sx + sl * 0.4, sy + side * sl * 0.15);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // 2. «Разрыв воздуха» в точке старта и точке удара (крестообразная звезда + ударное кольцо)
+      const drawAirTear = (px, py, scaleMul) => {
+        const ringR = (10 + p * 34) * scaleMul;
+        drawSoftGlow(
+          ctx,
+          px,
+          py,
+          24 * scaleMul * a,
+          'rgba(255, 255, 255, 0.75)',
+          'rgba(103, 232, 249, 0.34)',
+          'rgba(255, 46, 85, 0)'
+        );
+        ctx.strokeStyle = `rgba(186, 246, 255, ${(0.72 * a).toFixed(3)})`;
+        ctx.lineWidth = 1.8 * a;
+        ctx.beginPath();
+        ctx.arc(px, py, ringR, 0, TAU);
+        ctx.stroke();
+
+        // Острая 4-лучевая аниме-звезда
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang + 0.35 + Math.sin(seed + t) * 0.12);
+        const rayLong = (22 + a * 18) * scaleMul;
+        const rayShort = (11 + a * 10) * scaleMul;
+        const rayW = (2.4 * a + 0.6) * scaleMul;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(rayLong, 0);
+        ctx.lineTo(rayW, rayW);
+        ctx.lineTo(0, rayShort);
+        ctx.lineTo(-rayW, rayW);
+        ctx.lineTo(-rayLong, 0);
+        ctx.lineTo(-rayW, -rayW);
+        ctx.lineTo(0, -rayShort);
+        ctx.lineTo(rayW, -rayW);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+
+      drawAirTear(fx.x, fx.y, 0.72);
+      drawAirTear(fx.x2, fx.y2, 1.08);
+
+      ctx.restore();
+    }
+  }
+
   window.JjkPack2Renderer = {
     handles,
     drawModel,
     drawDead,
     drawProjectile,
-    drawDomain
+    drawDomain,
+    drawOverlayEffects
   };
 })();

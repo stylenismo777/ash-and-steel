@@ -147,6 +147,15 @@
           <span class="slot-meta" id="slot-skill-meta">Готово</span>
         </button>
 
+        <button class="inv-slot inv-slot-super hidden" id="slot-super" data-slot="5" title="Супер-приём героя (R)">
+          <span class="slot-key" id="slot-super-key">R</span>
+          <svg class="slot-icon" id="slot-super-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M12 2 L14.8 8.6 L22 9.4 L16.5 14 L18.2 21 L12 17.3 L5.8 21 L7.5 14 L2 9.4 L9.2 8.6 Z" />
+          </svg>
+          <span class="slot-name" id="slot-super-name">Супер</span>
+          <span class="slot-meta" id="slot-super-meta">Готово</span>
+        </button>
+
         <button class="inv-slot" id="slot-potion" data-slot="3" title="Фляга крови: [F] — восстанавливает ОЗ (уязвимость во время глотка)">
           <span class="slot-key" id="slot-potion-key">F</span>
           <svg class="slot-icon potion-icon" viewBox="0 0 32 32" aria-hidden="true">
@@ -536,6 +545,13 @@
               <input type="checkbox" id="set-hit-cinematics" checked />
               <span>Кинематографичные удары (приближение камеры и замедление времени)</span>
             </label>
+          </div>
+          <div class="setting-row">
+            <label class="toggle-label" for="set-separate-super-btn">
+              <input type="checkbox" id="set-separate-super-btn" checked />
+              <span>Отдельная кнопка супер-приёмов (4-й слот HUD)</span>
+            </label>
+            <span class="setting-note">Вкл: запуск супер-приёмов по клавише (по умолч. R) и иконка в HUD. Выкл: у Годжо/Сукуны работает удержание E.</span>
           </div>
           <div class="setting-row-actions">
             <button id="btn-settings-fullscreen" class="icon-btn">Переключить полный экран</button>

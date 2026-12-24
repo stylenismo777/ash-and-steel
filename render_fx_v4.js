@@ -632,7 +632,7 @@
     if (typeof players === 'undefined' || !Array.isArray(players)) return;
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
-      if (!p || p.heroClass !== 'yuta' || p.state === 'dead') continue;
+      if (!p || p.heroClass !== 'yuta' || p.state === 'dead' || (p.yutaRikaCooldown || 0) > 0) continue;
       const restAng = (p.angle || 0) + 2.35;
       const rx = p.yutaRikaX !== undefined ? p.yutaRikaX : p.x + Math.cos(restAng) * 34;
       const ry = p.yutaRikaY !== undefined ? p.yutaRikaY : p.y + Math.sin(restAng) * 34;
@@ -1827,8 +1827,482 @@
     else if (dom.kind === 'geto_domain') drawGetoDomain(ctx, dom, t);
   }
 
+  // Хелпер: многослойная спираль проклятий Узумаки (0 shadowBlur)
+  function drawUzumakiSpiral(ctx, maxR, arms, spin, tier, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const steps = 16;
+    const turns = 1.45 + tier * 0.16;
+
+    for (let arm = 0; arm < arms; arm++) {
+      const baseA = spin + (TAU / arms) * arm;
+      const isCrimson = tier >= 3 && arm % 2 === 1;
+
+      // Слой 1: густая чёрно-фиолетовая тень рукава
+      ctx.strokeStyle = 'rgba(14, 4, 26, 0.88)';
+      ctx.lineWidth = (5.4 + tier * 1.2) * (maxR / 44);
+      ctx.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const f = s / steps;
+        const rr = maxR * Math.pow(f, 0.92);
+        const aa = baseA + f * TAU * turns;
+        const px = Math.cos(aa) * rr;
+        const py = Math.sin(aa) * rr;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Слой 2: яркий фиолетовый / алый поток проклятой энергии
+      ctx.strokeStyle = isCrimson ? 'rgba(225, 29, 72, 0.82)' : 'rgba(168, 85, 247, 0.86)';
+      ctx.lineWidth = (2.8 + tier * 0.55) * (maxR / 44);
+      ctx.beginPath();
+      for (let s = 1; s <= steps; s++) {
+        const f = s / steps;
+        const rr = maxR * Math.pow(f, 0.92);
+        const aa = baseA + f * TAU * turns;
+        const px = Math.cos(aa) * rr;
+        const py = Math.sin(aa) * rr;
+        if (s === 1) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Слой 3: тонкий сиренево-белый блик
+      ctx.strokeStyle = isCrimson ? 'rgba(254, 205, 211, 0.72)' : 'rgba(240, 171, 252, 0.78)';
+      ctx.lineWidth = Math.max(1.0, (1.1 + tier * 0.18) * (maxR / 44));
+      ctx.beginPath();
+      for (let s = 3; s <= steps; s++) {
+        const f = s / steps;
+        const rr = maxR * Math.pow(f, 0.92);
+        const aa = baseA + f * TAU * turns;
+        const px = Math.cos(aa) * rr;
+        const py = Math.sin(aa) * rr;
+        if (s === 3) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Чёрное коллапсирующее ядро в центре спирали
+    const coreR = maxR * 0.28;
+    const coreG = ctx.createRadialGradient(0, 0, coreR * 0.15, 0, 0, coreR * 1.4);
+    coreG.addColorStop(0, '#05010a');
+    coreG.addColorStop(0.65, '#1e0638');
+    coreG.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = coreG;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 1.4, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = tier >= 4 ? '#f5d0fe' : '#c084fc';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 0.95, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Искажённая маска/глаз проклятия внутри Узумаки на тирах 3-4
+  function drawCurseFaceSilhouette(ctx, x, y, scale, rot, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(12, 4, 22, 0.90)';
+    ctx.strokeStyle = 'rgba(225, 29, 72, 0.78)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 9.5, 12.5, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    // Два светящихся перекошенных глаза
+    ctx.fillStyle = '#f5d0fe';
+    ctx.beginPath();
+    ctx.ellipse(-3.2, -2.5, 2.3, 1.3, -0.25, 0, TAU);
+    ctx.ellipse(3.2, -2.0, 2.0, 1.4, 0.28, 0, TAU);
+    ctx.fill();
+    // Кричащий рот
+    ctx.fillStyle = '#e11d48';
+    ctx.beginPath();
+    ctx.ellipse(0, 4.5, 3.6, 4.8, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPack4SuperEffects(ctx, t) {
+    if (typeof jjkSuperEffects === 'undefined' || !Array.isArray(jjkSuperEffects)) return;
+    for (let i = 0; i < jjkSuperEffects.length; i++) {
+      const fx = jjkSuperEffects[i];
+      if (!fx || (fx.timer || 0) <= 0) continue;
+
+      if (fx.kind === 'geto_uzumaki') {
+        const tier = clamp(fx.tier || 1, 1, 4);
+        const arms = 3 + tier; // от 4 до 7 рукавов спирали
+        ctx.save();
+
+        if (fx.phase === 'charge') {
+          const prog = 1 - clamp(fx.timer / Math.max(0.01, fx.maxTimer || 0.95), 0, 1);
+          const r = (20 + tier * 9) * (0.52 + easeOut(prog) * 0.68);
+          const spin = t * (4.5 + prog * 9.5 + tier * 1.4);
+
+          // Мрачный фиолетово-алый гравитационный ореол
+          drawSoftGlow(
+            ctx,
+            fx.x,
+            fx.y,
+            r * 1.95,
+            'rgba(168, 85, 247, 0.45)',
+            tier >= 3 ? 'rgba(190, 24, 93, 0.28)' : 'rgba(88, 28, 135, 0.28)',
+            'rgba(10, 2, 20, 0)'
+          );
+
+          // Втягивающиеся сгустки-души по спирали снаружи к центру
+          const soulCount = 7 + tier * 3;
+          for (let s = 0; s < soulCount; s++) {
+            const sp = (t * (1.6 + tier * 0.25) + s / soulCount) % 1;
+            const distR = lerp(r * 2.5, r * 0.2, sp);
+            const sa = s * (TAU / soulCount) + sp * 4.2 + t * 2.2;
+            const sx = fx.x + Math.cos(sa) * distR;
+            const sy = fx.y + Math.sin(sa) * distR;
+            const sr = (2.6 + (s % 3) * 1.1) * (1 - sp * 0.55);
+            ctx.fillStyle = s % 3 === 0 ? 'rgba(225, 29, 72, 0.82)' : 'rgba(22, 6, 40, 0.92)';
+            ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(sx, sy, sr, 0, TAU);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Главная чёрно-фиолетовая спираль проклятий
+          ctx.save();
+          ctx.translate(fx.x, fx.y);
+          drawUzumakiSpiral(ctx, r, arms, spin, tier, 0.95);
+
+          // Багрово-фиолетовые всполохи по краю вихря
+          for (let fl = 0; fl < 3 + tier; fl++) {
+            const fa = -spin * 0.7 + fl * (TAU / (3 + tier));
+            ctx.strokeStyle = fl % 2 === 0 ? 'rgba(244, 63, 94, 0.75)' : 'rgba(232, 121, 249, 0.80)';
+            ctx.lineWidth = 2.0 + prog * 1.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * (1.06 + (fl % 2) * 0.14), fa, fa + 0.62);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (fx.phase === 'fire') {
+          const maxT = Math.max(0.01, fx.maxTimer || 0.28);
+          const r = 26 + tier * 8.5;
+          const spin = t * (14 + tier * 2.2);
+          const sx = fx.sx !== undefined ? fx.sx : fx.x;
+          const sy = fx.sy !== undefined ? fx.sy : fx.y;
+
+          // Спирально-дымный шлейф за летящим Узумаки
+          const trG = ctx.createLinearGradient(sx, sy, fx.x, fx.y);
+          trG.addColorStop(0, 'rgba(30, 8, 52, 0)');
+          trG.addColorStop(0.55, 'rgba(147, 51, 234, 0.45)');
+          trG.addColorStop(1, 'rgba(225, 29, 72, 0.72)');
+          ctx.strokeStyle = trG;
+          ctx.lineWidth = r * 1.15;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(fx.x, fx.y);
+          ctx.stroke();
+
+          drawSoftGlow(
+            ctx,
+            fx.x,
+            fx.y,
+            r * 2.1,
+            'rgba(240, 171, 252, 0.65)',
+            'rgba(147, 51, 234, 0.42)',
+            'rgba(16, 4, 30, 0)'
+          );
+
+          ctx.save();
+          ctx.translate(fx.x, fx.y);
+          drawUzumakiSpiral(ctx, r, arms, spin, tier, 1.0);
+          if (tier >= 3) {
+            for (let m = 0; m < tier - 1; m++) {
+              const ma = spin * 0.45 + m * (TAU / (tier - 1));
+              drawCurseFaceSilhouette(ctx, Math.cos(ma) * r * 0.55, Math.sin(ma) * r * 0.55, 0.68, ma, 0.88);
+            }
+          }
+          ctx.restore();
+        } else if (fx.phase === 'explode') {
+          const a = clamp(fx.timer / Math.max(0.01, fx.maxTimer || 0.65), 0, 1);
+          const p = 1 - a;
+          const rad = (fx.radius || 110) * (0.58 + easeOut(p) * 0.52);
+          const spin = t * (8.5 + tier * 1.8);
+
+          ctx.globalAlpha = clamp(a * 1.15, 0, 1);
+
+          // Внешний тёмно-фиолетовый купол взрыва
+          const exG = ctx.createRadialGradient(fx.x, fx.y, rad * 0.08, fx.x, fx.y, rad * 1.15);
+          exG.addColorStop(0, 'rgba(8, 2, 18, 0.90)');
+          exG.addColorStop(0.38, 'rgba(88, 28, 135, 0.62)');
+          exG.addColorStop(0.72, tier >= 3 ? 'rgba(190, 24, 93, 0.42)' : 'rgba(147, 51, 234, 0.36)');
+          exG.addColorStop(1, 'rgba(20, 4, 36, 0)');
+          ctx.fillStyle = exG;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, rad * 1.15, 0, TAU);
+          ctx.fill();
+
+          // Гигантская спираль Узумаки внутри зоны взрыва
+          ctx.save();
+          ctx.translate(fx.x, fx.y);
+          drawUzumakiSpiral(ctx, rad * 0.92, arms + 1, spin, tier, clamp(a * 1.1, 0, 1));
+
+          // На тирах 3-4: искажённые силуэты-маски проклятий внутри вихря
+          if (tier >= 3) {
+            const faceN = tier >= 4 ? 6 : 4;
+            for (let m = 0; m < faceN; m++) {
+              const ma = -spin * 0.35 + m * (TAU / faceN);
+              const md = rad * (0.38 + (m % 2) * 0.24);
+              drawCurseFaceSilhouette(ctx, Math.cos(ma) * md, Math.sin(ma) * md, 0.85 + tier * 0.08, ma + PI * 0.5, a * 0.92);
+            }
+          }
+
+          // 3 мощных расходящихся ударных кольца и гравитационные дуги схлопывания
+          ctx.strokeStyle = '#f0abfc';
+          ctx.lineWidth = 6.5 * a + 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, 0, TAU);
+          ctx.stroke();
+
+          ctx.strokeStyle = tier >= 3 ? '#fb7185' : '#a855f7';
+          ctx.lineWidth = 3.8 * a + 0.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * (0.72 + p * 0.2), 0, TAU);
+          ctx.stroke();
+
+          // Гравитационные дуги по краям
+          for (let g = 0; g < 6; g++) {
+            const ga = spin * 0.5 + g * (TAU / 6);
+            ctx.strokeStyle = g % 2 === 0 ? 'rgba(240, 171, 252, 0.78)' : 'rgba(225, 29, 72, 0.72)';
+            ctx.lineWidth = 2.6 * a;
+            ctx.beginPath();
+            ctx.arc(0, 0, rad * (1.08 + p * 0.16), ga, ga + 0.55);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (fx.kind === 'yuta_love_beam') {
+        const dx = (fx.x2 !== undefined ? fx.x2 : fx.x + 1100) - fx.x;
+        const dy = (fx.y2 !== undefined ? fx.y2 : fx.y) - fx.y;
+        const ang = Math.atan2(dy, dx);
+        const len = Math.hypot(dx, dy) || fx.length || 1100;
+
+        ctx.save();
+        ctx.translate(fx.x, fx.y);
+        ctx.rotate(ang);
+
+        if (fx.phase === 'charge') {
+          const prog = 1 - clamp(fx.timer / Math.max(0.01, fx.maxTimer || 1.05), 0, 1);
+          const pulse = 0.88 + 0.12 * Math.sin(t * 28);
+          const corrHalfW = lerp(42, 10, prog);
+
+          // 1. Полупрозрачный сужающийся коридор-предупреждение + лазерный луч-прицел на всю длину
+          const warnG = ctx.createLinearGradient(0, -corrHalfW, 0, corrHalfW);
+          warnG.addColorStop(0, 'rgba(244, 114, 182, 0)');
+          warnG.addColorStop(0.5, `rgba(244, 114, 182, ${(0.12 + prog * 0.20).toFixed(3)})`);
+          warnG.addColorStop(1, 'rgba(244, 114, 182, 0)');
+          ctx.fillStyle = warnG;
+          ctx.fillRect(0, -corrHalfW, len, corrHalfW * 2);
+
+          // Внешние тонкие границы-прицелы
+          ctx.strokeStyle = `rgba(249, 168, 212, ${(0.35 + prog * 0.45).toFixed(3)})`;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([14, 10]);
+          ctx.beginPath();
+          ctx.moveTo(0, -corrHalfW);
+          ctx.lineTo(len, -corrHalfW);
+          ctx.moveTo(0, corrHalfW);
+          ctx.lineTo(len, corrHalfW);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Центральный острый лазерный прицел
+          ctx.strokeStyle = `rgba(255, 92, 184, ${(0.55 + prog * 0.42).toFixed(3)})`;
+          ctx.lineWidth = 3.2 + prog * 3.0;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(len, 0);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2 + prog * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(len, 0);
+          ctx.stroke();
+
+          // 2. Нарастающий ослепительный бело-розовый/сиреневый сгусток между Ютой и Рикой
+          const orbR = (14 + prog * 28) * pulse;
+          drawSoftGlow(
+            ctx,
+            0,
+            0,
+            orbR * 2.4,
+            'rgba(255, 255, 255, 0.92)',
+            'rgba(255, 92, 184, 0.52)',
+            'rgba(201, 107, 255, 0)'
+          );
+
+          // Вращающиеся кольца фокусировки (круговое + 2 перспективных эллипса)
+          ctx.save();
+          ctx.rotate(t * (3.5 + prog * 5.0));
+          ctx.strokeStyle = '#f9a8d4';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, lerp(52, 22, prog), 0, TAU);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          for (let ring = 0; ring < 2; ring++) {
+            const rxOff = 14 + ring * 20;
+            const ringRy = lerp(44, 18, prog) * (1 - ring * 0.22);
+            ctx.strokeStyle = ring === 0 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(201, 107, 255, 0.78)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(rxOff, 0, 7 + ring * 2, ringRy, 0, 0, TAU);
+            ctx.stroke();
+          }
+
+          // Стягивающиеся лучики энергии к ядру
+          for (let ray = 0; ray < 8; ray++) {
+            const ra = t * 2.2 + ray * (TAU / 8);
+            const r0 = lerp(64, 24, (t * 2.4 + ray * 0.125) % 1);
+            const r1 = Math.max(6, r0 - 18);
+            ctx.strokeStyle = ray % 2 === 0 ? '#ffffff' : '#f472b6';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ra) * r0, Math.sin(ra) * r0);
+            ctx.lineTo(Math.cos(ra) * r1, Math.sin(ra) * r1);
+            ctx.stroke();
+          }
+
+          // Ослепительное белое ядро
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, orbR * 0.62, 0, TAU);
+          ctx.fill();
+        } else if (fx.phase === 'fire') {
+          const a = clamp(fx.timer / Math.max(0.01, fx.maxTimer || 0.65), 0, 1);
+          const p = 1 - a;
+          const pulse = 0.92 + 0.08 * Math.sin(t * 44);
+          const hw = (fx.halfWidth || 56) * (0.52 + a * 0.58) * pulse;
+
+          ctx.globalAlpha = clamp(a * 1.18, 0, 1);
+
+          // 1. Широкий внешний ореол (#ff5cb8 / #c96bff) без shadowBlur
+          const outerHalf = hw * 1.72;
+          const outerG = ctx.createLinearGradient(0, -outerHalf, 0, outerHalf);
+          outerG.addColorStop(0, 'rgba(201, 107, 255, 0)');
+          outerG.addColorStop(0.22, 'rgba(201, 107, 255, 0.34)');
+          outerG.addColorStop(0.5, 'rgba(255, 92, 184, 0.56)');
+          outerG.addColorStop(0.78, 'rgba(201, 107, 255, 0.34)');
+          outerG.addColorStop(1, 'rgba(201, 107, 255, 0)');
+          ctx.fillStyle = outerG;
+          ctx.fillRect(0, -outerHalf, len, outerHalf * 2);
+
+          // 2. Насыщенное пульсирующее тело луча
+          const midG = ctx.createLinearGradient(0, -hw, 0, hw);
+          midG.addColorStop(0, 'rgba(201, 107, 255, 0.25)');
+          midG.addColorStop(0.22, 'rgba(255, 92, 184, 0.88)');
+          midG.addColorStop(0.5, 'rgba(255, 224, 242, 0.96)');
+          midG.addColorStop(0.78, 'rgba(255, 92, 184, 0.88)');
+          midG.addColorStop(1, 'rgba(201, 107, 255, 0.25)');
+          ctx.fillStyle = midG;
+          ctx.fillRect(0, -hw, len, hw * 2);
+
+          // 3. Ослепительное белое ядро луча
+          const coreHalf = hw * 0.44;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, -coreHalf, len, coreHalf * 2);
+
+          // 4. Спиральные энергетические обмотки, бегущие вдоль всей длины луча!
+          const segStep = 28;
+          ctx.lineCap = 'round';
+          for (let strand = 0; strand < 2; strand++) {
+            const phaseOff = strand * PI;
+            ctx.strokeStyle = strand === 0 ? 'rgba(255, 92, 184, 0.90)' : 'rgba(232, 121, 249, 0.88)';
+            ctx.lineWidth = (strand === 0 ? 5.2 : 3.8) * a + 1.2;
+            ctx.beginPath();
+            for (let x = 0; x <= len; x += segStep) {
+              const wy = Math.sin(x * 0.024 - t * 32 + phaseOff) * (hw * 0.92);
+              if (x === 0) ctx.moveTo(x, wy);
+              else ctx.lineTo(x, wy);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 1.6 * a + 0.4;
+            ctx.beginPath();
+            for (let x = 0; x <= len; x += segStep) {
+              const wy = Math.sin(x * 0.024 - t * 32 + phaseOff) * (hw * 0.92);
+              if (x === 0) ctx.moveTo(x, wy);
+              else ctx.lineTo(x, wy);
+            }
+            ctx.stroke();
+          }
+
+          // 5. Кольца отдачи у точки старта + бегущие вперёд ударные эллипсы
+          for (let rIdx = 0; rIdx < 4; rIdx++) {
+            const rx = 18 + rIdx * 36 + ((t * 420 + rIdx * 90) % 240);
+            const ry = hw * (1.28 - rIdx * 0.1);
+            ctx.strokeStyle = rIdx % 2 === 0 ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 92, 184, 0.85)';
+            ctx.lineWidth = (3.4 - rIdx * 0.5) * a + 0.8;
+            ctx.beginPath();
+            ctx.ellipse(rx, 0, 10 + rIdx * 2, ry, 0, 0, TAU);
+            ctx.stroke();
+          }
+
+          // Мощная сферическая вспышка-взрыв в точке выстрела (0, 0)
+          drawSoftGlow(
+            ctx,
+            6,
+            0,
+            hw * 2.1,
+            'rgba(255, 255, 255, 0.98)',
+            'rgba(255, 92, 184, 0.65)',
+            'rgba(201, 107, 255, 0)'
+          );
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(8, 0, hw * 0.72, hw * 1.05, 0, 0, TAU);
+          ctx.fill();
+
+          // 6. Поток искр и энергетических полосок по обоим краям луча
+          for (let sp = 0; sp < 18; sp++) {
+            const sx = ((t * (720 + (sp % 4) * 180) + sp * 73) % len);
+            const side = sp % 2 === 0 ? 1 : -1;
+            const sy = side * (hw * (0.78 + (sp % 3) * 0.26));
+            const sl = 18 + (sp % 4) * 12;
+            ctx.strokeStyle = sp % 3 === 0 ? '#ffffff' : sp % 2 === 0 ? '#ff5cb8' : '#e879f9';
+            ctx.lineWidth = (sp % 3 === 0 ? 2.4 : 1.6) * a + 0.5;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + sl, sy + side * 2.5);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+  }
+
   function drawOverlayEffects(ctx, _jjkDomains, _jjkSlashes, gameTime) {
-    drawYutaRikaOverlays(ctx, gameTime || 0);
+    const t = gameTime || 0;
+    drawYutaRikaOverlays(ctx, t);
+    drawPack4SuperEffects(ctx, t);
   }
 
   window.JjkPack4Renderer = {

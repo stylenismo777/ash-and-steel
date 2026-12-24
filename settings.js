@@ -11,13 +11,14 @@
     dodge: 'Space',
     skill: 'KeyE',
     extraSkill: 'KeyQ',
+    superSkill: 'KeyR',
     jjkSlot1: 'Digit1',
     jjkSlot2: 'Digit2',
     jjkSlot3: 'Digit3',
     jjkSlot4: 'Digit4',
     jjkSlot5: 'Digit5',
     potion: 'KeyF',
-    restart: 'KeyR',
+    restart: 'Backspace',
     network: 'KeyN',
     mute: 'KeyM'
   };
@@ -30,6 +31,7 @@
     { action: 'dodge', label: 'Уворот / перекат' },
     { action: 'skill', label: 'Особое умение' },
     { action: 'extraSkill', label: 'Доп. умение (маги JJK)', secretOnly: true },
+    { action: 'superSkill', label: 'Супер-приём (4-й слот JJK)', secretOnly: true },
     { action: 'jjkSlot1', label: 'Слот духа / техники 1', secretOnly: true },
     { action: 'jjkSlot2', label: 'Слот духа / техники 2', secretOnly: true },
     { action: 'jjkSlot3', label: 'Слот духа / техники 3', secretOnly: true },
@@ -53,6 +55,7 @@
     hideOpponentTrajectory: true, // Скрывать траекторию у соперников в PvP
     flashIntensity: 0.6, // Яркость ослепляющих вспышек (флешек) 0..1
     enableHitCinematics: true, // Кинематографичность при особых ударах (зум и замедление времени)
+    separateSuperBtn: true, // Отдельная кнопка супер-приёмов (4-й слот HUD)
     keybinds: { ...DEFAULT_KEYBINDS }
   };
 
@@ -128,9 +131,14 @@
         if (typeof parsed.enableHitCinematics === 'boolean') {
           out.enableHitCinematics = parsed.enableHitCinematics;
         }
+        if (typeof parsed.separateSuperBtn === 'boolean') {
+          out.separateSuperBtn = parsed.separateSuperBtn;
+        }
         if (parsed.keybinds && typeof parsed.keybinds === 'object') {
           const hadExtraSkill =
             typeof parsed.keybinds.extraSkill === 'string' && !!parsed.keybinds.extraSkill;
+          const hadSuperSkill =
+            typeof parsed.keybinds.superSkill === 'string' && !!parsed.keybinds.superSkill;
           const hadJjkSlots =
             typeof parsed.keybinds.jjkSlot1 === 'string' && !!parsed.keybinds.jjkSlot1;
           for (const key of Object.keys(DEFAULT_KEYBINDS)) {
@@ -144,6 +152,13 @@
               out.keybinds.potion = 'KeyF';
             }
             out.keybinds.extraSkill = 'KeyQ';
+          }
+          // Миграция под 4-ю кнопку супер-приёмов (KeyR): переносим быстрый рестарт со старого KeyR на Backspace
+          if (!hadSuperSkill) {
+            if (out.keybinds.restart === 'KeyR') {
+              out.keybinds.restart = 'Backspace';
+            }
+            out.keybinds.superSkill = 'KeyR';
           }
           // Миграция под слоты 1–5 (Юта/Гето): если зелье было на дефолтном Digit3, переносим на KeyF
           if (!hadJjkSlots) {

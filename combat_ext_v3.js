@@ -116,6 +116,8 @@ function getJjkPack3AttackDmgMult(attacker, opts = null) {
 
 function getJjkPack3IncomingDmgMult(defender) {
   if (!defender || !defender.isPlayer || defender.state === 'dead') return 1.0;
+  // Махито: форма Душевного Червя (−50% входящего урона)
+  if (defender.heroClass === 'mahito' && (defender.mahitoWormTimer || 0) > 0) return 0.5;
   // Махито: Истинное обличье (−20% входящего урона)
   if (defender.heroClass === 'mahito' && (defender.mahitoTrueFormTimer || 0) > 0) return 0.8;
   // У Касимо в Истощении штрафа входящего урона НЕТ
@@ -211,7 +213,7 @@ function transformTargetToSlime(target, attacker) {
     target.state === 'gojo_red_hold' ||
     target.state === 'gojo_e_hold' ||
     target.state === 'sukuna_e_hold' ||
-    target.state === 'kashimo_e_hold' ||
+    target.state === 'kashimo_rmb_hold' ||
     target.state === 'drinking'
   ) {
     target.state = 'idle';
@@ -344,6 +346,10 @@ function activateMahitoDomain(p, _aimAngle) {
 
 function tryMahitoDomain(p, aimAngle) {
   if ((p.jjkDomCastTimer || 0) > 0) return true;
+  if ((p.mahitoExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 28, `ПЕРЕГРУЗКА: ${p.mahitoExhaustTimer.toFixed(1)}с`, '#c084fc', 0.85);
+    return true;
+  }
   const hero = window.HeroCatalog.getHero('mahito');
   if ((p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ТЕРРИТОРИЯ: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.82);
@@ -813,7 +819,19 @@ function tryJjkPack3PlayerAlt(p, inp) {
     return tryMahitoDomain(p, inp.aim);
   }
   if (p.heroClass === 'kashimo') {
-    return tryKashimoBolt(p, inp.aim);
+    if ((p.kashimoExhaustTimer || 0) > 0) {
+      emitText(p.x, p.y - 28, `ПЕРЕГРУЗКА: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.85);
+      return true;
+    }
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'kashimo_rmb_hold';
+    p.stateTimer = 0;
+    p.kashimoChargeTimer = 0;
+    p.attackOriginAngle = inp.aim;
+    p.angle = inp.aim;
+    return true;
   }
   if (p.heroClass === 'hakari') {
     return tryHakariStanceSwap(p);
@@ -833,23 +851,25 @@ function fireKashimoChargedBolt(p, aimAngle) {
   p.jjkLastTech = 'kashimo_bolt';
 
   const isUlt = (p.kashimoAmberTimer || 0) > 0;
-  const maxRange = 460;
-  const halfWidth = 26;
+  // Радиус и ширину НЕ увеличиваем (как у обычной молнии: 420 px, полуширина 21 px), но цвет ярко-фиолетовый!
+  const maxRange = 420;
+  const halfWidth = 21;
   const hitLen = typeof traceTrajectoryDist === 'function' ? traceTrajectoryDist(p.x, p.y, aimAngle, maxRange) : maxRange;
   const x1 = p.x + Math.cos(aimAngle) * (p.radius + 6);
   const y1 = p.y + Math.sin(aimAngle) * (p.radius + 6);
   const x2 = p.x + Math.cos(aimAngle) * Math.max(p.radius + 14, hitLen);
   const y2 = p.y + Math.sin(aimAngle) * Math.max(p.radius + 14, hitLen);
 
-  const boltColor = isUlt ? '#ffe07d' : '#7aefff';
-  emitKashimoBolt(x1, y1, x2, y2, boltColor, 8.2, 0.42);
-  emitKashimoBolt(x1, y1, x2, y2, '#ffffff', 3.6, 0.34);
+  const boltColor = '#b84dff';
+  const coreColor = '#f0c4ff';
+  emitKashimoBolt(x1, y1, x2, y2, boltColor, 6.2, 0.38);
+  emitKashimoBolt(x1, y1, x2, y2, coreColor, 2.8, 0.30);
   emitSfx('bossRoar');
   emitSfx('parry');
-  emitShake(9.5, 0.26);
-  emitParticles(x1, y1, boltColor, 20, 50, 220, 0.18, 0.4, 3.6);
-  emitParticles(x2, y2, boltColor, 26, 55, 260, 0.2, 0.46, 3.8);
-  emitText(p.x, p.y - 46, 'ЗАРЯЖЕННАЯ МОЛНИЯ!', boltColor, 1.22);
+  emitShake(8.5, 0.24);
+  emitParticles(x1, y1, boltColor, 18, 45, 210, 0.18, 0.4, 3.5);
+  emitParticles(x2, y2, coreColor, 22, 50, 240, 0.2, 0.44, 3.6);
+  emitText(p.x, p.y - 46, 'ЗАРЯЖЕННАЯ МОЛНИЯ!', '#d896ff', 1.2);
 
   if (typeof destroyBloodSpearsOnSegment === 'function') {
     destroyBloodSpearsOnSegment(x1, y1, x2, y2, halfWidth, boltColor, 'ИСПЕПЕЛЕНО!');
@@ -876,27 +896,25 @@ function fireKashimoChargedBolt(p, aimAngle) {
       if (dealt > 0) {
         stats.hitsLanded++;
         emitSfx('hitHeavy');
-        emitParticles(cand.x, cand.y, boltColor, 22, 45, 220, 0.2, 0.45, 3.8);
-        emitText(cand.x, cand.y - 30, `-${dealt} ПЕРЕГРУЗКА!`, boltColor, 1.18);
+        emitParticles(cand.x, cand.y, boltColor, 20, 45, 210, 0.2, 0.45, 3.6);
+        emitText(cand.x, cand.y - 30, `-${dealt} ПЕРЕГРУЗКА!`, '#d896ff', 1.18);
         if (cand.state !== 'dead' && !isDevNoDebuffsFor(cand)) {
           applyKashimoShock(cand, p, isUlt);
           if (cand.isPlayer) {
             // В PvP: переворот экрана строго вверх ногами (180°) на 1.5с!
             cand.kashimoInvertTimer = Math.max(cand.kashimoInvertTimer || 0, 1.5);
-            emitText(cand.x, cand.y - 52, 'ПЕРЕВОРОТ 180° (1.5с)!', '#7aefff', 1.14);
+            emitText(cand.x, cand.y - 52, 'ПЕРЕВОРОТ 180° (1.5с)!', '#e4b3ff', 1.14);
           } else if (cand.isBoss) {
-            // Боссам без станлока: электро-сбой/замедление на 1.2с
             cand.kashimoAuraSlowTimer = Math.max(cand.kashimoAuraSlowTimer || 0, 1.2);
             cand.disorientTimer = Math.max(cand.disorientTimer || 0, 1.2);
-            emitText(cand.x, cand.y - 48, 'ЭЛЕКТРО-СБОЙ (1.2с)!', '#7aefff', 1.04);
+            emitText(cand.x, cand.y - 48, 'ЭЛЕКТРО-СБОЙ (1.2с)!', '#e4b3ff', 1.04);
           } else {
-            // Обычным PvE мобам: электро-оглушение на 1.2с
             cand.blocking = false;
             cand.state = 'stagger';
             cand.stateTimer = 0;
             cand.stateDuration = Math.max(cand.stateDuration || 0, 1.2);
             cand.kashimoAuraSlowTimer = Math.max(cand.kashimoAuraSlowTimer || 0, 1.2);
-            emitText(cand.x, cand.y - 48, 'ЭЛЕКТРО-ШОК (1.2с)!', '#7aefff', 1.06);
+            emitText(cand.x, cand.y - 48, 'ЭЛЕКТРО-ШОК (1.2с)!', '#e4b3ff', 1.06);
           }
         }
       }
@@ -904,8 +922,268 @@ function fireKashimoChargedBolt(p, aimAngle) {
   }
 }
 
+// Супер-приём Касимо (R, КД 60с): «Громовой Дракон (Удар Небес)»
+function tryKashimoThunderDragon(p, inp) {
+  if ((p.kashimoExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.88);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `ДРАКОН: ${p.superSkillCd.toFixed(1)}с`, '#c084fc', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
+  const aimD = clamp((inp && inp.aimDist) || 210, 40, 320);
+  const tx = clamp(p.x + Math.cos(aim) * aimD, TILE + 36, WORLD_W - TILE - 36);
+  const ty = clamp(p.y + Math.sin(aim) * aimD, TILE + 36, WORLD_H - TILE - 36);
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'kashimo_dragon_cast';
+  p.stateTimer = 0;
+  p.stateDuration = 0.9;
+  p.superCastTimer = 0.9;
+  p.superCastMax = 0.9;
+  p.superCastKind = 'kashimo_dragon';
+  p.superCastX = tx;
+  p.superCastY = ty;
+  p.superCastAngle = aim;
+  p.angle = aim;
+
+  jjkSuperSeqId++;
+  const fxId = `sfx${jjkSuperSeqId}`;
+  p._kashimoDragonFxId = fxId;
+  jjkSuperEffects.push({
+    id: fxId,
+    kind: 'kashimo_dragon',
+    phase: 'telegraph',
+    ownerId: p.id,
+    x: tx,
+    y: ty,
+    x2: tx,
+    y2: ty - 420,
+    angle: aim,
+    r1: 115,
+    r2: 240,
+    radius: 240,
+    timer: 0.9,
+    maxTimer: 0.9,
+    color: '#b84dff'
+  });
+
+  emitSfx('parry');
+  emitParticles(tx, ty, '#b84dff', 18, 30, 150, 0.25, 0.65, 3.4);
+  emitText(p.x, p.y - 48, 'ГРОМОВОЙ ДРАКОН!', '#d896ff', 1.24);
+  emitLog(`${p.name} призывает с небес Громового Дракона!`, 'gold');
+  return true;
+}
+
+function executeKashimoThunderDragonStrike(p) {
+  const tx = p.superCastX || p.x;
+  const ty = p.superCastY || p.y;
+  const isPvp = gameMode === 'pvp';
+  const r1 = 115;
+  const r2 = 240;
+
+  p.superSkillCd = 60.0 * getAltarCooldownMult(p);
+  // Расплата: проклятая энергия в 0 (сразу копится), staminaDelay = 0, 3.0с без скиллов
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.kashimoExhaustTimer = 3.0;
+  p.superCastTimer = 0;
+  p.superCastKind = '';
+
+  const existing = jjkSuperEffects.find((fx) => fx.id === p._kashimoDragonFxId);
+  if (existing) {
+    existing.phase = 'strike';
+    existing.timer = 0.95;
+    existing.maxTimer = 0.95;
+  } else {
+    jjkSuperSeqId++;
+    jjkSuperEffects.push({
+      id: `sfx${jjkSuperSeqId}`,
+      kind: 'kashimo_dragon',
+      phase: 'strike',
+      ownerId: p.id,
+      x: tx,
+      y: ty,
+      x2: tx,
+      y2: ty - 420,
+      angle: p.angle,
+      r1,
+      r2,
+      radius: r2,
+      timer: 0.95,
+      maxTimer: 0.95,
+      color: '#b84dff'
+    });
+  }
+
+  emitSfx('bossRoar');
+  emitSfx('fireHit');
+  emitShake(13.0, 0.38);
+  emitHitCinematic(tx, ty, 0.45);
+  emitImpactCrater(tx, ty, 82, 'fire');
+  emitFireRing(tx, ty, r1, 0.34, 'purple');
+  emitFireRing(tx, ty, r2, 0.42, 'purple');
+  emitKashimoBolt(tx, Math.max(0, ty - 420), tx, ty, '#b84dff', 12.0, 0.48);
+  emitKashimoBolt(tx - 16, Math.max(0, ty - 400), tx, ty, '#f0c4ff', 5.2, 0.42);
+  emitKashimoBolt(tx + 16, Math.max(0, ty - 400), tx, ty, '#60efff', 4.6, 0.38);
+  emitParticles(tx, ty, '#b84dff', 38, 80, 360, 0.25, 0.65, 4.5);
+  emitParticles(tx, ty, '#f0c4ff', 22, 60, 280, 0.2, 0.5, 3.6);
+  emitText(p.x, p.y - 44, 'ПЕРЕГРУЗКА! (3.0с)', '#fbbf24', 1.08);
+
+  // Тотемы Колосса в эпицентре / средней зоне
+  for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
+    const tot = colossusTotems[ti];
+    if (tot.hp > 0 && dist(tx, ty, tot.x, tot.y) <= r2 + tot.radius) {
+      hitColossusTotem(tot, p);
+    }
+  }
+
+  // 3 зоны урона по всей арене (перекат с invulnTimer > 0 доджит, блок режет 40%)
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    const d = dist(tx, ty, cand.x, cand.y);
+    const kbMult = cand.isBoss ? 0.3 : 1.0;
+    const pushAng = d > 1 ? Math.atan2(cand.y - ty, cand.x - tx) : p.angle;
+    const blockMult = cand.blocking || cand.state === 'guard' ? 0.6 : 1.0;
+
+    let rawDmg = 0;
+    let zoneTag = '';
+    if (d <= r1 + cand.radius) {
+      rawDmg = Math.round((isPvp ? 46 : 58) * blockMult);
+      zoneTag = 'ЭПИЦЕНТР!';
+    } else if (d <= r2 + cand.radius) {
+      rawDmg = Math.round((isPvp ? 27 : 34) * blockMult);
+      zoneTag = 'УДАР НЕБЕС!';
+    } else {
+      rawDmg = Math.round((isPvp ? 12 : 16) * blockMult);
+      zoneTag = 'РАЗРЯД';
+    }
+
+    const dealt = applyJjkDirectDamage(p, cand, rawDmg, {
+      dmgType: 'ranged',
+      dmgCategory: 'kashimo_elec_ult',
+      pierceArmorRatio: 0.4,
+      isHeavyOrSkill: true
+    });
+    if (dealt > 0) {
+      stats.hitsLanded++;
+      emitText(cand.x, cand.y - 30, `-${dealt} ${zoneTag}`, '#d896ff', d <= r1 + cand.radius ? 1.2 : 1.02);
+      if (cand.state !== 'dead' && !isDevNoDebuffsFor(cand)) {
+        if (d <= r1 + cand.radius) {
+          applyKashimoShock(cand, p, true);
+          if (!(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(cand))) {
+            cand.blocking = false;
+            cand.state = 'stagger';
+            cand.stateTimer = 0;
+            const resist = typeof getJjkControlResistMult === 'function' ? getJjkControlResistMult(cand, false) : 1.0;
+            cand.stateDuration = Math.max(cand.stateDuration || 0, (cand.isBoss ? 0.45 : 1.0) * resist);
+          }
+          cand.vx += Math.cos(pushAng) * 280 * kbMult;
+          cand.vy += Math.sin(pushAng) * 280 * kbMult;
+        } else if (d <= r2 + cand.radius) {
+          applyKashimoShock(cand, p, true);
+          cand.vx += Math.cos(pushAng) * 420 * kbMult;
+          cand.vy += Math.sin(pushAng) * 420 * kbMult;
+        } else {
+          cand.vx += Math.cos(pushAng) * 160 * kbMult;
+          cand.vy += Math.sin(pushAng) * 160 * kbMult;
+          emitParticles(cand.x, cand.y, '#d896ff', 8, 25, 110, 0.14, 0.3, 2.8);
+        }
+      }
+    }
+  }
+}
+
+// Супер-приём Махито (R, КД 60с): «Монстр Трансфигурации (Душевный Червь)»
+function tryMahitoSoulWorm(p, inp) {
+  if ((p.mahitoExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.mahitoExhaustTimer.toFixed(1)}с`, '#c084fc', 0.88);
+    return true;
+  }
+  if ((p.superSkillCd || 0) > 0) {
+    emitText(p.x, p.y - 30, `ЧЕРВЬ: ${p.superSkillCd.toFixed(1)}с`, '#c084fc', 0.85);
+    return true;
+  }
+  if (p.state !== 'idle' && p.state !== 'recovery') return true;
+
+  p.blocking = false;
+  p.blockHoldDuration = 0;
+  p.state = 'mahito_worm';
+  p.stateTimer = 0;
+  p.stateDuration = 2.5;
+  p.mahitoWormTimer = 2.5;
+  p.mahitoWormHitMap = new Map();
+  p.superSkillCd = 60.0 * getAltarCooldownMult(p);
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  if (inp && typeof inp.aim === 'number') p.angle = inp.aim;
+
+  emitSfx('bossRoar');
+  emitShake(8.0, 0.25);
+  emitFireRing(p.x, p.y, 110, 0.3, 'purple');
+  emitParticles(p.x, p.y, '#9333ea', 28, 50, 230, 0.24, 0.56, 4.0);
+  emitText(p.x, p.y - 48, 'ДУШЕВНЫЙ ЧЕРВЬ!', '#e9d5ff', 1.24);
+  emitLog(`${p.name} превращается в гигантского Душевного Червя на 2.5 с!`, 'blood');
+  return true;
+}
+
+function finishMahitoSoulWorm(p) {
+  p.mahitoWormTimer = 0;
+  p.mahitoWormHitMap = null;
+  p.state = 'idle';
+  p.stateTimer = 0;
+  // Расплата: энергия в 0 (сразу копится) + 3.0с без скиллов
+  p.stamina = 0;
+  p.staminaDelay = 0;
+  p.exhaustedTimer = 0;
+  p.mahitoExhaustTimer = 3.0;
+
+  const isPvp = gameMode === 'pvp';
+  const blastR = 135;
+  const blastDmg = isPvp ? 20 : 26;
+
+  emitSfx('fireHit');
+  emitShake(9.5, 0.28);
+  emitFireRing(p.x, p.y, blastR, 0.36, 'purple');
+  emitImpactCrater(p.x, p.y, 60, 'stone');
+  emitParticles(p.x, p.y, '#a855f7', 30, 60, 260, 0.22, 0.55, 4.0);
+  emitParticles(p.x, p.y, '#f3e8ff', 16, 40, 190, 0.18, 0.42, 3.2);
+  emitText(p.x, p.y - 46, 'ВЗРЫВ ДУШ! ПЕРЕГРУЗКА (3.0с)', '#d8b4fe', 1.12);
+
+  for (const cand of [...players, ...enemies]) {
+    if (cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+    if (isFriendly(p, cand)) continue;
+    const d = dist(p.x, p.y, cand.x, cand.y);
+    if (d <= blastR + cand.radius) {
+      const dealt = applyJjkDirectDamage(p, cand, blastDmg, {
+        dmgType: 'melee',
+        dmgCategory: 'mahito_soul',
+        pierceArmorRatio: 0.5,
+        isHeavyOrSkill: true
+      });
+      if (dealt > 0) {
+        stats.hitsLanded++;
+        const pushA = d > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : p.angle;
+        const kbMult = cand.isBoss ? 0.35 : 1.0;
+        cand.vx += Math.cos(pushA) * 320 * kbMult;
+        cand.vy += Math.sin(pushA) * 320 * kbMult;
+        emitText(cand.x, cand.y - 28, `-${dealt} ДУША!`, '#e9d5ff', 1.12);
+      }
+    }
+  }
+}
+
 function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
-  if (p.state === 'kashimo_e_hold') {
+  // Касимо: удержание ПКМ (0.85с -> Заряженная фиолетовая молния 180°, короткий клик -> обычная молния)
+  if (p.state === 'kashimo_rmb_hold') {
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     p.kashimoChargeTimer = (p.kashimoChargeTimer || 0) + dt;
     p.angle = rotateToward(p.angle, inp.aim, 12 * dt);
@@ -914,24 +1192,24 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
     p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
     p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
 
-    if (!inp.skillHold) {
+    if (!inp.block) {
       const held = p.kashimoChargeTimer;
       p.kashimoChargeTimer = 0;
       p.state = 'idle';
       if (held < 0.36) {
-        tryKashimoAmber(p, p.angle);
+        tryKashimoBolt(p, p.angle);
       }
       return true;
     }
     if (p.kashimoChargeTimer >= 0.22) {
       if ((p.kashimoExhaustTimer || 0) > 0) {
-        emitText(p.x, p.y - 34, `ИСТОЩЕНИЕ: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.88);
+        emitText(p.x, p.y - 34, `ПЕРЕГРУЗКА: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.88);
         p.kashimoChargeTimer = 0;
         p.state = 'idle';
         return true;
       }
       if ((p.kashimoChargedBoltCd || 0) > 0) {
-        emitText(p.x, p.y - 34, `ЗАР. МОЛНИЯ: ${p.kashimoChargedBoltCd.toFixed(1)}с`, '#60efff', 0.88);
+        emitText(p.x, p.y - 34, `ЗАР. МОЛНИЯ: ${p.kashimoChargedBoltCd.toFixed(1)}с`, '#d896ff', 0.88);
         p.kashimoChargeTimer = 0;
         p.state = 'idle';
         return true;
@@ -943,7 +1221,7 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
         return true;
       }
       if (Math.random() < 28 * dt) {
-        const col = (p.kashimoAmberTimer || 0) > 0 ? '#ffd86b' : '#60efff';
+        const col = Math.random() < 0.5 ? '#b84dff' : '#f0c4ff';
         emitParticles(p.x + (Math.random() - 0.5) * 30, p.y + (Math.random() - 0.5) * 30, col, 1, 25, 130, 0.14, 0.3, 3.2);
       }
     }
@@ -955,6 +1233,106 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
     }
     return true;
   }
+
+  // Касимо: каст Громового Дракона (0.9с телеграфия)
+  if (p.state === 'kashimo_dragon_cast') {
+    p.superCastTimer = Math.max(0, (p.superCastTimer || 0) - dt);
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    const slowSpd = (p.moveSpeed || 210) * 0.25;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+    if (Math.random() < 26 * dt) {
+      emitParticles(p.superCastX || p.x, p.superCastY || p.y, '#b84dff', 1, 20, 110, 0.15, 0.35, 3.2);
+    }
+    if (p.superCastTimer <= 0) {
+      executeKashimoThunderDragonStrike(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.28;
+    }
+    return true;
+  }
+
+  // Махито: форма Душевного Червя (2.5с управляемого тарана + ломает колонны + -50% урона)
+  if (p.state === 'mahito_worm') {
+    p.mahitoWormTimer = Math.max(0, (p.mahitoWormTimer || 0) - dt);
+    const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
+    const wormSpd = (p.moveSpeed || 206) * 1.35 * moveSpeedMult;
+    let dirX = ix;
+    let dirY = iy;
+    if (Math.hypot(dirX, dirY) < 0.05) {
+      dirX = Math.cos(inp.aim);
+      dirY = Math.sin(inp.aim);
+    } else {
+      const len = Math.hypot(dirX, dirY) || 1;
+      dirX /= len;
+      dirY /= len;
+    }
+    const moveAng = Math.atan2(dirY, dirX);
+    p.angle = rotateToward(p.angle, moveAng, 14 * dt);
+    p.vx = lerp(p.vx, dirX * wormSpd, 12 * dt);
+    p.vy = lerp(p.vy, dirY * wormSpd, 12 * dt);
+    p.stepPhase += dt * 16;
+
+    if (Math.random() < 22 * dt) {
+      emitParticles(p.x + (Math.random() - 0.5) * 26, p.y + (Math.random() - 0.5) * 26, '#a855f7', 1, 20, 95, 0.18, 0.4, 3.4);
+    }
+
+    // Ломаем разрушаемые колонны (преграды) на пути Червя!
+    for (let oi = OBSTACLES.length - 1; oi >= 0; oi--) {
+      const rect = OBSTACLES[oi];
+      if (!rect || rect.kind !== 'pillar') continue;
+      if (pointInRect(p.x, p.y, rect, p.radius + 18)) {
+        emitDestroyPillar(rect, `${p.name} в форме Душевного Червя сокрушил каменную преграду!`);
+      }
+    }
+
+    // Обновляем КД тарана по целям (раз в 0.35с)
+    if (!p.mahitoWormHitMap) p.mahitoWormHitMap = new Map();
+    for (const [cid, tRem] of p.mahitoWormHitMap.entries()) {
+      if (tRem - dt <= 0) p.mahitoWormHitMap.delete(cid);
+      else p.mahitoWormHitMap.set(cid, tRem - dt);
+    }
+
+    const ramDmg = gameMode === 'pvp' ? 11 : 14;
+    const inTrueForm = (p.mahitoTrueFormTimer || 0) > 0;
+    for (const cand of [...players, ...enemies]) {
+      if (cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+      if (isFriendly(p, cand)) continue;
+      if (p.mahitoWormHitMap.has(cand.id)) continue;
+      const d = dist(p.x, p.y, cand.x, cand.y);
+      if (d <= p.radius + cand.radius + 18) {
+        p.mahitoWormHitMap.set(cand.id, 0.35);
+        const dealt = applyJjkDirectDamage(p, cand, ramDmg, {
+          dmgType: 'melee',
+          dmgCategory: 'mahito_soul',
+          pierceArmorRatio: 0.4,
+          isHeavyOrSkill: true
+        });
+        if (dealt > 0) {
+          stats.hitsLanded++;
+          const pushA = d > 1 ? Math.atan2(cand.y - p.y, cand.x - p.x) : p.angle;
+          const kbMult = cand.isBoss ? 0.35 : 1.0;
+          cand.vx += Math.cos(pushA) * 340 * kbMult;
+          cand.vy += Math.sin(pushA) * 340 * kbMult;
+          emitSfx('hitHeavy');
+          emitShake(5.5, 0.14);
+          emitParticles(cand.x, cand.y, '#c084fc', 12, 35, 160, 0.16, 0.36, 3.2);
+          emitText(cand.x, cand.y - 28, `-${dealt} ТАРАН!`, '#d8b4fe', 1.05);
+          if (cand.state !== 'dead') {
+            if (inTrueForm) applyMahitoSoulCurse(cand, p);
+            else addMahitoSoulStacks(cand, p, 1);
+          }
+        }
+      }
+    }
+
+    if (p.mahitoWormTimer <= 0) {
+      finishMahitoSoulWorm(p);
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -963,15 +1341,7 @@ function tryJjkPack3PlayerSkill(p, aimAngle) {
     return tryMahitoTrueForm(p, aimAngle);
   }
   if (p.heroClass === 'kashimo') {
-    if (p.state !== 'idle' && p.state !== 'recovery') return true;
-    p.blocking = false;
-    p.blockHoldDuration = 0;
-    p.state = 'kashimo_e_hold';
-    p.stateTimer = 0;
-    p.kashimoChargeTimer = 0;
-    p.attackOriginAngle = aimAngle;
-    p.angle = aimAngle;
-    return true;
+    return tryKashimoAmber(p, aimAngle);
   }
   if (p.heroClass === 'hakari') {
     return tryHakariDomain(p, aimAngle);
@@ -979,8 +1349,19 @@ function tryJjkPack3PlayerSkill(p, aimAngle) {
   return false;
 }
 
+function tryJjkPack3SuperSkill(p, inp) {
+  if (p.heroClass === 'kashimo') {
+    return tryKashimoThunderDragon(p, inp);
+  }
+  if (p.heroClass === 'mahito') {
+    return tryMahitoSoulWorm(p, inp);
+  }
+  return false;
+}
+
 function updateJjkPack3PlayerPreState(p, _inp, dt) {
   // Таймеры Махито
+  p.mahitoExhaustTimer = Math.max(0, (p.mahitoExhaustTimer || 0) - dt);
   if ((p.mahitoTrueFormTimer || 0) > 0) {
     p.mahitoTrueFormTimer = Math.max(0, p.mahitoTrueFormTimer - dt);
     if (Math.random() < 8 * dt) {

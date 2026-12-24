@@ -342,6 +342,19 @@ function serializeEntity(e) {
     dcT: e.isPlayer && (e.jjkDomCastTimer || 0) > 0 ? Math.round(e.jjkDomCastTimer * 100) / 100 : 0,
     dcM: e.isPlayer && (e.jjkDomCastTimer || 0) > 0 ? Math.round((e.jjkDomCastMax || 1.6) * 100) / 100 : 0,
     dcK: e.isPlayer && (e.jjkDomCastTimer || 0) > 0 ? e.jjkDomCastKind || '' : '',
+    supCd: Math.round((e.superSkillCd || 0) * 10) / 10,
+    supCT: (e.superCastTimer || 0) > 0 ? Math.round(e.superCastTimer * 100) / 100 : 0,
+    supCM: (e.superCastTimer || 0) > 0 ? Math.round((e.superCastMax || 1) * 100) / 100 : 0,
+    supCK: (e.superCastTimer || 0) > 0 ? e.superCastKind || '' : '',
+    supCX: (e.superCastTimer || 0) > 0 ? Math.round(e.superCastX || 0) : 0,
+    supCY: (e.superCastTimer || 0) > 0 ? Math.round(e.superCastY || 0) : 0,
+    supCA: (e.superCastTimer || 0) > 0 ? Math.round((e.superCastAngle || 0) * 1000) / 1000 : 0,
+    ytRkCd: Math.round((e.yutaRikaCooldown || 0) * 10) / 10,
+    tjWnd: Math.round((e.tojiWindedTimer || 0) * 10) / 10,
+    tjBlz: Math.round((e.tojiBlitzTimer || 0) * 100) / 100,
+    mhWrm: Math.round((e.mahitoWormTimer || 0) * 100) / 100,
+    mhExh: Math.round((e.mahitoExhaustTimer || 0) * 10) / 10,
+    gtExh: Math.round((e.getoSuperExhaustTimer || 0) * 10) / 10,
     isGs: e.isGetoSpirit ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
@@ -543,6 +556,26 @@ function sendSnapshot() {
       csR: d.casinoResult || ''
     })),
     jjkS: jjkSlashes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), a: Math.round(s.angle * 1000) / 1000, l: s.len, t: Math.round(s.timer * 100) / 100, mt: s.maxTimer, h: s.heavy ? 1 : 0, c: s.color || '#ff2e4c' })),
+    jjkFx: (typeof jjkSuperEffects !== 'undefined' ? jjkSuperEffects : []).map((fx) => ({
+      id: fx.id,
+      k: fx.kind,
+      ph: fx.phase || '',
+      o: fx.ownerId || '',
+      x: Math.round(fx.x || 0),
+      y: Math.round(fx.y || 0),
+      x2: Math.round(fx.x2 || 0),
+      y2: Math.round(fx.y2 || 0),
+      a: Math.round((fx.angle || 0) * 1000) / 1000,
+      r: Math.round(fx.radius || 0),
+      r1: Math.round(fx.r1 || 0),
+      r2: Math.round(fx.r2 || 0),
+      hw: Math.round(fx.halfWidth || 0),
+      len: Math.round(fx.length || 0),
+      tr: fx.tier || 0,
+      t: Math.round((fx.timer || 0) * 100) / 100,
+      mt: Math.round((fx.maxTimer || 1) * 100) / 100,
+      c: fx.color || ''
+    })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     clash:
       typeof jjkDualClash !== 'undefined' && jjkDualClash && jjkDualClash.active
@@ -770,6 +803,28 @@ function applySnapshot(msg) {
     casinoResult: d.csR || ''
   }));
   jjkSlashes = (Array.isArray(msg.jjkS) ? msg.jjkS : []).map((s) => ({ x: s.x, y: s.y, angle: s.a, len: s.l, timer: s.t, maxTimer: s.mt || 0.22, heavy: !!s.h, color: s.c || '#ff2e4c' }));
+  if (typeof jjkSuperEffects !== 'undefined') {
+    jjkSuperEffects = (Array.isArray(msg.jjkFx) ? msg.jjkFx : []).map((fx) => ({
+      id: fx.id,
+      kind: fx.k,
+      phase: fx.ph || '',
+      ownerId: fx.o || '',
+      x: fx.x || 0,
+      y: fx.y || 0,
+      x2: fx.x2 || 0,
+      y2: fx.y2 || 0,
+      angle: fx.a || 0,
+      radius: fx.r || 0,
+      r1: fx.r1 || 0,
+      r2: fx.r2 || 0,
+      halfWidth: fx.hw || 0,
+      length: fx.len || 0,
+      tier: fx.tr || 0,
+      timer: fx.t || 0,
+      maxTimer: fx.mt || 1,
+      color: fx.c || ''
+    }));
+  }
   if (typeof jjkTripleClashTimer !== 'undefined') {
     jjkTripleClashTimer = typeof msg.jTc === 'number' ? msg.jTc : 0;
   }
@@ -883,6 +938,19 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.jjkDomCastTimer = s.dcT || 0;
     e.jjkDomCastMax = s.dcM || 0;
     e.jjkDomCastKind = s.dcK || '';
+    e.superSkillCd = s.supCd || 0;
+    e.superCastTimer = s.supCT || 0;
+    e.superCastMax = s.supCM || 0;
+    e.superCastKind = s.supCK || '';
+    e.superCastX = s.supCX || 0;
+    e.superCastY = s.supCY || 0;
+    e.superCastAngle = s.supCA || 0;
+    e.yutaRikaCooldown = s.ytRkCd || 0;
+    e.tojiWindedTimer = s.tjWnd || 0;
+    e.tojiBlitzTimer = s.tjBlz || 0;
+    e.mahitoWormTimer = s.mhWrm || 0;
+    e.mahitoExhaustTimer = s.mhExh || 0;
+    e.getoSuperExhaustTimer = s.gtExh || 0;
     e.isGetoSpirit = !!s.isGs;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';
@@ -1226,10 +1294,13 @@ function sendGuestInput(force = false) {
     ah: localInput.atkHold ? 1 : 0,
     skh: localInput.skillHold ? 1 : 0,
     exh: localInput.extraSkill ? 1 : 0,
+    suph: localInput.superHold ? 1 : 0,
+    ssb: localInput.separateSuper ? 1 : 0,
     atk: localInput.atkSeq,
     alt: localInput.altSeq,
     sk: localInput.skillSeq,
     exk: localInput.extraSkillSeq,
+    sup: localInput.superSeq,
     jsl: localInput.jjkSlotSelect,
     jss: localInput.jjkSlotSeq,
     ddg: localInput.dodgeSeq,
@@ -1383,10 +1454,13 @@ net.onMessage = (msg, fromPlayerId) => {
       atkHold: !!msg.ah,
       skillHold: !!msg.skh,
       extraSkill: !!msg.exh,
+      superHold: !!msg.suph,
+      separateSuper: msg.ssb === undefined ? true : !!msg.ssb,
       atkSeq: Number(msg.atk) || 0,
       altSeq: Number(msg.alt) || 0,
       skillSeq: Number(msg.sk) || 0,
       extraSkillSeq: Number(msg.exk) || 0,
+      superSeq: Number(msg.sup) || 0,
       jjkSlotSelect: typeof msg.jsl === 'number' ? msg.jsl : -1,
       jjkSlotSeq: Number(msg.jss) || 0,
       dodgeSeq: Number(msg.ddg) || 0,

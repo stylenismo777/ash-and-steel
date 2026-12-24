@@ -1850,8 +1850,17 @@ function syncHud() {
   if (ui.slotSkill) {
     const hasActiveClone =
       meHero.id === 'archer' && archerClones.some((c) => c.ownerId === me.id && c.hp > 0 && c.life > 0);
+    const sepSuper = window.GameSettings.get().separateSuperBtn !== false;
     ui.slotSkillKey.textContent = window.GameSettings.formatKeyCode(kb.skill || 'KeyE');
     ui.slotSkillName.textContent = hasActiveClone ? 'Обмен' : meHero.skillName || 'Умение';
+    if (!sepSuper && (meHero.id === 'gojo' || meHero.id === 'sukuna')) {
+      ui.slotSkill.title =
+        meHero.id === 'gojo'
+          ? 'Клик E: Безграничная Пустота • Удержание E (1.3с): 200% Пустой Фиолетовый'
+          : 'Клик E: Зловещее Святилище • Удержание E (1.3с): Шквал Мировых Разрезов';
+    } else {
+      ui.slotSkill.title = `Особое умение героя (${window.GameSettings.formatKeyCode(kb.skill || 'KeyE')})`;
+    }
     const skCd = me.skillCooldown || 0;
     if (hasActiveClone) {
       ui.slotSkillMeta.textContent = 'НАЖМИ!';
@@ -1887,9 +1896,64 @@ function syncHud() {
       ui.slotSkillMeta.textContent =
         meHero.id === 'hakari' && (me.hakariPity || 0) > 0
           ? `ШАНС ${Math.round((0.22 + me.hakariPity) * 100)}%`
-          : 'Готово';
+          : !sepSuper && (meHero.id === 'gojo' || meHero.id === 'sukuna')
+            ? 'УДЕРЖ: СУПЕР'
+            : 'Готово';
       ui.slotSkill.classList.remove('on-cd', 'skill-swap');
       ui.slotSkill.classList.add('skill-ready');
+    }
+  }
+
+  // 4-й слот супер-приёмов (показывается при separateSuperBtn !== false для героев с супер-приёмом)
+  if (ui.slotSuper) {
+    const sepSuper = window.GameSettings.get().separateSuperBtn !== false;
+    const supCfg =
+      sepSuper && typeof getJjkSuperSkillConfig === 'function' ? getJjkSuperSkillConfig(meHero.id) : null;
+    if (!supCfg) {
+      ui.slotSuper.classList.add('hidden');
+    } else {
+      ui.slotSuper.classList.remove('hidden');
+      const keyLabel = window.GameSettings.formatKeyCode(kb.superSkill || 'KeyR');
+      ui.slotSuperKey.textContent = keyLabel;
+      ui.slotSuperName.textContent = supCfg.name;
+      ui.slotSuper.title = `${supCfg.hint} [${keyLabel}] (КД ${supCfg.cd}с)`;
+      if (ui.slotSuperIcon && ui.slotSuperIcon.dataset.superIcon !== supCfg.icon) {
+        ui.slotSuperIcon.dataset.superIcon = supCfg.icon;
+        ui.slotSuperIcon.innerHTML = getJjkSuperIconPath(supCfg.icon);
+      }
+      const supCd = supCfg.getCd ? supCfg.getCd(me) : me.superSkillCd || 0;
+      const isActive = supCfg.getActive ? !!supCfg.getActive(me) : false;
+      const isBlocked =
+        (meHero.id === 'yuta' && (me.yutaRikaCooldown || 0) > 0) ||
+        (meHero.id === 'kashimo' && (me.kashimoExhaustTimer || 0) > 0) ||
+        (meHero.id === 'mahito' && (me.mahitoExhaustTimer || 0) > 0) ||
+        (meHero.id === 'geto' && (me.getoSuperExhaustTimer || 0) > 0) ||
+        (meHero.id === 'gojo' && (me.gojoBrainOverheatTimer || 0) > 0) ||
+        (meHero.id === 'sukuna' && (me.sukunaExhaustTimer || 0) > 0);
+
+      if (isActive) {
+        const activeT =
+          meHero.id === 'mahito'
+            ? me.mahitoWormTimer || 0
+            : meHero.id === 'toji'
+              ? me.tojiBlitzTimer || me.superCastTimer || 0
+              : me.superCastTimer || 0;
+        ui.slotSuperMeta.textContent = activeT > 0.05 ? `${activeT.toFixed(1)}с` : 'КАСТ!';
+        ui.slotSuper.classList.remove('on-cd', 'skill-ready');
+        ui.slotSuper.classList.add('skill-swap');
+      } else if (supCd > 0.05) {
+        ui.slotSuperMeta.textContent = `${supCd >= 10 ? Math.ceil(supCd) : supCd.toFixed(1)}с`;
+        ui.slotSuper.classList.add('on-cd');
+        ui.slotSuper.classList.remove('skill-ready', 'skill-swap');
+      } else if (isBlocked) {
+        ui.slotSuperMeta.textContent = meHero.id === 'yuta' ? `РИКА ${(me.yutaRikaCooldown || 0).toFixed(1)}с` : 'ПЕРЕГР.';
+        ui.slotSuper.classList.add('on-cd');
+        ui.slotSuper.classList.remove('skill-ready', 'skill-swap');
+      } else {
+        ui.slotSuperMeta.textContent = 'Готово';
+        ui.slotSuper.classList.remove('on-cd', 'skill-swap');
+        ui.slotSuper.classList.add('skill-ready');
+      }
     }
   }
 
@@ -1907,6 +1971,27 @@ function syncHud() {
   renderJjkSlotBar(me);
   renderMahoAdaptHud(me);
   updateHudOcclusion();
+}
+
+function getJjkSuperIconPath(iconKind) {
+  switch (iconKind) {
+    case 'purple200':
+      return '<circle cx="12" cy="12" r="8" fill="none" stroke="#c084fc" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="#e9d5ff"/>';
+    case 'storm':
+      return '<path d="M4 20 L20 4 M4 10 L14 20 M10 4 L20 14" stroke="#ff425e" stroke-width="2.4" stroke-linecap="round"/>';
+    case 'dragon':
+      return '<path d="M14 2 L6 13 H12 L10 22 L19 10 H13 Z" fill="#c084fc" stroke="#f0c4ff" stroke-width="1"/>';
+    case 'uzumaki':
+      return '<path d="M12 12 m-8 0 a8 8 0 1 0 16 0 a6 6 0 1 0 -12 0 a4 4 0 1 0 8 0" fill="none" stroke="#c084fc" stroke-width="2.2" stroke-linecap="round"/>';
+    case 'love_beam':
+      return '<path d="M3 12 H21 M15 6 L21 12 L15 18" fill="none" stroke="#f472b6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="12" r="3" fill="#fbcfe8"/>';
+    case 'blitz':
+      return '<path d="M4 18 L12 6 L14 12 L20 4 L15 18 L11 13 Z" fill="#78e8ff"/>';
+    case 'worm':
+      return '<path d="M5 17 C6 9 11 6 15 9 C18 11 17 16 19 17" fill="none" stroke="#c084fc" stroke-width="4.2" stroke-linecap="round"/><circle cx="18.5" cy="16.5" r="2.2" fill="#f3e8ff"/>';
+    default:
+      return '<path fill="currentColor" d="M12 2 L14.8 8.6 L22 9.4 L16.5 14 L18.2 21 L12 17.3 L5.8 21 L7.5 14 L2 9.4 L9.2 8.6 Z"/>';
+  }
 }
 
 let cachedHudOcclusionEls = null;

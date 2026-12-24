@@ -154,6 +154,17 @@ function advanceToNextRoom() {
     p.kashimoChargedBoltCd = 0;
     p.kashimoChargeTimer = 0;
     p.kashimoInvertTimer = 0;
+    p.superSkillCd = 0;
+    p.superCastTimer = 0;
+    p.superCastMax = 0;
+    p.superCastKind = '';
+    p.yutaRikaCooldown = 0;
+    p.tojiWindedTimer = 0;
+    p.tojiBlitzTimer = 0;
+    p.tojiBlitzHitsLeft = 0;
+    p.mahitoWormTimer = 0;
+    p.mahitoExhaustTimer = 0;
+    p.getoSuperExhaustTimer = 0;
     if (p.getoSpiritCds) p.getoSpiritCds = {};
     p.burnTimer = 0;
     p.bleedTimer = 0;
@@ -350,6 +361,7 @@ function resetGame(overrideMode = null) {
       p.lastAltSeq = inp.altSeq || 0;
       p.lastSkillSeq = inp.skillSeq || 0;
       p.lastExtraSkillSeq = inp.extraSkillSeq || 0;
+      p.lastSuperSeq = inp.superSeq || 0;
       p.lastJjkSlotSeq = inp.jjkSlotSeq || 0;
       p.lastDodgeSeq = inp.dodgeSeq;
       p.lastPotSeq = inp.potSeq;
@@ -776,6 +788,8 @@ function refreshLocalMovementInput() {
   localInput.atkHold = !modalOpen && mouse.leftDown;
   localInput.skillHold = !modalOpen && keys.has(kb.skill || 'KeyE');
   localInput.extraSkill = !modalOpen && keys.has(kb.extraSkill || 'KeyQ');
+  localInput.superHold = !modalOpen && keys.has(kb.superSkill || 'KeyR');
+  localInput.separateSuper = window.GameSettings.get().separateSuperBtn !== false;
 
   const me = getMyPlayer();
   if (me) {

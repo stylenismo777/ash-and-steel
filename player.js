@@ -433,9 +433,10 @@ function updateArcherClones(dt) {
   }
 }
 
-function tryPlayerSkill(p, aimAngle) {
+function tryPlayerSkill(p, aimAngle, inp = null) {
   if (gameOver || p.state === 'dead') return;
   if ((p.jjkDomCastTimer || 0) > 0) return;
+  if ((p.mahitoWormTimer || 0) > 0 || (p.tojiBlitzTimer || 0) > 0) return;
   if ((p.sukunaExhaustTimer || 0) > 0) {
     emitText(p.x, p.y - 30, `ИСТОЩЕНИЕ ХРАМА: ${p.sukunaExhaustTimer.toFixed(1)}с`, '#ff4d6a', 0.88);
     return;
@@ -444,8 +445,20 @@ function tryPlayerSkill(p, aimAngle) {
     emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
     return;
   }
+  if ((p.mahitoExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.mahitoExhaustTimer.toFixed(1)}с`, '#c084fc', 0.88);
+    return;
+  }
+  if ((p.getoSuperExhaustTimer || 0) > 0) {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.getoSuperExhaustTimer.toFixed(1)}с`, '#a855f7', 0.88);
+    return;
+  }
+  if ((p.kashimoExhaustTimer || 0) > 0 && p.heroClass === 'kashimo') {
+    emitText(p.x, p.y - 30, `ПЕРЕГРУЗКА: ${p.kashimoExhaustTimer.toFixed(1)}с`, '#fbbf24', 0.88);
+    return;
+  }
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
-  if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle)) return;
+  if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle, inp)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if (hero.id === 'archer') {
@@ -686,6 +699,10 @@ function updatePlayer(p, inp, dt) {
     p.gojoReverseTimer = 0;
     p.gojoBrainOverheatTimer = 0;
     p.sukunaExhaustTimer = 0;
+    p.mahitoExhaustTimer = 0;
+    p.getoSuperExhaustTimer = 0;
+    p.tojiWindedTimer = 0;
+    p.yutaRikaCooldown = 0;
   }
   if (isDevInfStaminaFor(p)) {
     p.stamina = p.maxStamina;
@@ -695,6 +712,8 @@ function updatePlayer(p, inp, dt) {
   if (isDevInfSkillsFor(p)) {
     p.skillCooldown = 0;
     p.rmbCooldown = 0;
+    p.superSkillCd = 0;
+    p.yutaRikaCooldown = 0;
   }
   updateStatusEffects(p, dt);
   if (p.state === 'dead') return;
@@ -741,15 +760,31 @@ function updatePlayer(p, inp, dt) {
   }
   if ((inp.skillSeq || 0) > (p.lastSkillSeq || 0)) {
     p.lastSkillSeq = inp.skillSeq;
-    tryPlayerSkill(p, effectiveAim);
+    tryPlayerSkill(p, effectiveAim, effInp);
+  }
+  if ((inp.superSeq || 0) > (p.lastSuperSeq || 0)) {
+    p.lastSuperSeq = inp.superSeq;
+    if (
+      !isSlime &&
+      !isDomCasting &&
+      (p.mahitoWormTimer || 0) <= 0 &&
+      (p.tojiBlitzTimer || 0) <= 0 &&
+      typeof tryJjkSuperSkill === 'function'
+    ) {
+      tryJjkSuperSkill(p, effInp);
+    }
   }
   if ((inp.extraSkillSeq || 0) > (p.lastExtraSkillSeq || 0)) {
     p.lastExtraSkillSeq = inp.extraSkillSeq;
     if (
       !isSlime &&
       !isDomCasting &&
+      (p.mahitoWormTimer || 0) <= 0 &&
+      (p.tojiBlitzTimer || 0) <= 0 &&
       (p.sukunaExhaustTimer || 0) <= 0 &&
       (p.gojoBrainOverheatTimer || 0) <= 0 &&
+      (p.mahitoExhaustTimer || 0) <= 0 &&
+      (p.getoSuperExhaustTimer || 0) <= 0 &&
       typeof handleJjkExtraSkill === 'function'
     ) {
       handleJjkExtraSkill(p, effInp);

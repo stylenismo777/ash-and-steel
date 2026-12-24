@@ -541,6 +541,29 @@ body {
   box-shadow: inset 0 0 12px rgba(124, 201, 255, 0.3);
 }
 
+.inv-slot-super {
+  border-color: #6b438c;
+  background: rgba(20, 13, 28, 0.92);
+}
+
+.inv-slot-super.skill-ready {
+  border-color: #c084fc;
+  box-shadow:
+    0 0 14px rgba(168, 85, 247, 0.28),
+    inset 0 0 12px rgba(192, 132, 252, 0.24);
+}
+
+.inv-slot-super.skill-swap {
+  border-color: #facc15;
+  box-shadow:
+    0 0 16px rgba(250, 204, 21, 0.36),
+    inset 0 0 14px rgba(250, 204, 21, 0.26);
+}
+
+.inv-slot-super .slot-icon {
+  color: #e9d5ff;
+}
+
 .slot-key {
   position: absolute;
   top: 4px;

@@ -3041,6 +3041,9 @@
   // =========================================================================
   function drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime) {
     const t = gameTime || 0;
+    if (window.JjkPack2Renderer && window.JjkPack2Renderer.drawOverlayEffects) {
+      window.JjkPack2Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, t);
+    }
     if (window.JjkPack3Renderer && window.JjkPack3Renderer.drawOverlayEffects) {
       window.JjkPack3Renderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, t);
     } else if (typeof drawJjkPack3BoltsFallback === 'function') {

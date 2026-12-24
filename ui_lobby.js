@@ -1646,7 +1646,9 @@ function renderControlsHint(st) {
   const kb = st.keybinds || window.GameSettings.DEFAULT_KEYBINDS;
   const fmt = window.GameSettings.formatKeyCode;
   const skillHint = isJjkUnlocked()
-    ? `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения`
+    ? st.separateSuperBtn !== false
+      ? `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd>/<kbd>${fmt(kb.superSkill || 'KeyR')}</kbd> умения`
+      : `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения`
     : `<kbd>${fmt(kb.skill || 'KeyE')}</kbd> умение`;
   ui.controlsHint.innerHTML = `
     <div><kbd>${fmt(kb.moveUp)}</kbd><kbd>${fmt(kb.moveLeft)}</kbd><kbd>${fmt(kb.moveDown)}</kbd><kbd>${fmt(kb.moveRight)}</kbd> шаг</div>
@@ -1689,6 +1691,9 @@ function applySettingsToUi(st) {
   }
   if (ui.setHitCinematics) {
     ui.setHitCinematics.checked = st.enableHitCinematics !== false;
+  }
+  if (ui.setSeparateSuperBtn) {
+    ui.setSeparateSuperBtn.checked = st.separateSuperBtn !== false;
   }
 
   const anyAudioOn = (st.musicEnabled && st.musicVolume > 0) || (st.sfxEnabled && st.sfxVolume > 0);
@@ -1763,6 +1768,12 @@ function triggerGameplayActionByCode(code) {
   }
   if (code === (kb.extraSkill || 'KeyQ')) {
     localInput.extraSkillSeq++;
+    refreshLocalMovementInput();
+    sendGuestInput(true);
+    return true;
+  }
+  if (code === (kb.superSkill || 'KeyR') && window.GameSettings.get().separateSuperBtn !== false) {
+    localInput.superSeq++;
     refreshLocalMovementInput();
     sendGuestInput(true);
     return true;
@@ -1963,7 +1974,11 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
   const kb = window.GameSettings.get().keybinds;
-  if (e.code === (kb.skill || 'KeyE') || e.code === (kb.extraSkill || 'KeyQ')) {
+  if (
+    e.code === (kb.skill || 'KeyE') ||
+    e.code === (kb.extraSkill || 'KeyQ') ||
+    e.code === (kb.superSkill || 'KeyR')
+  ) {
     refreshLocalMovementInput();
     sendGuestInput(true);
   }
@@ -2321,6 +2336,11 @@ if (ui.setHitCinematics) {
     window.GameSettings.set({ enableHitCinematics: ui.setHitCinematics.checked });
   });
 }
+if (ui.setSeparateSuperBtn) {
+  ui.setSeparateSuperBtn.addEventListener('change', () => {
+    window.GameSettings.set({ separateSuperBtn: ui.setSeparateSuperBtn.checked });
+  });
+}
 
 ui.setControlsHint.addEventListener('change', () => {
   window.GameSettings.set({ showControlsHint: ui.setControlsHint.checked });
@@ -2354,6 +2374,15 @@ ui.slotPotion.addEventListener('click', () => {
   localInput.potSeq++;
   sendGuestInput(true);
 });
+if (ui.slotSuper) {
+  ui.slotSuper.addEventListener('click', () => {
+    if (window.GameSettings.get().separateSuperBtn !== false) {
+      localInput.superSeq++;
+      refreshLocalMovementInput();
+      sendGuestInput(true);
+    }
+  });
+}
 
 // ============================================================================
 // КНОПКИ СЕТЕВОГО ЛОББИ

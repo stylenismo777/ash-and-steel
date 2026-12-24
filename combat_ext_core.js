@@ -34,12 +34,145 @@ function clearJjkWorldState() {
   jjkDomains.length = 0;
   jjkSlashes.length = 0;
   sukunaStorms.length = 0;
+  if (typeof jjkSuperEffects !== 'undefined' && Array.isArray(jjkSuperEffects)) jjkSuperEffects.length = 0;
   if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) jjkBolts.length = 0;
   if (typeof clearJjkClashState === 'function') clearJjkClashState();
   if (window.JjkRenderer && window.JjkRenderer.clearSukunaStormOverlay) {
     window.JjkRenderer.clearSukunaStormOverlay();
   }
   if (typeof resetLocalScreenCssFx === 'function') resetLocalScreenCssFx();
+}
+
+// Реестр супер-приёмов 4-го слота HUD (легко расширяется для Захода 2: Махорага, Хакари, Итадори)
+const JJK_SUPER_SKILL_REGISTRY = {
+  gojo: {
+    id: 'gojo_purple200',
+    name: '200% Фиол.',
+    hint: '200% Пустой Фиолетовый',
+    cd: 60,
+    icon: 'purple200',
+    getCd: (p) => p.gojoPurple200Cd || 0,
+    getActive: (p) => p.state === 'gojo_purple200_cast' || (p.state === 'gojo_e_hold' && p.gojoChargeKind === 'purple200')
+  },
+  sukuna: {
+    id: 'sukuna_storm',
+    name: 'Шквал',
+    hint: 'Шквал Мировых Разрезов',
+    cd: 60,
+    icon: 'storm',
+    getCd: (p) => p.sukunaStormCd || 0,
+    getActive: (p) => p.state === 'sukuna_storm_cast' || p.state === 'sukuna_e_hold'
+  },
+  kashimo: {
+    id: 'kashimo_dragon',
+    name: 'Дракон',
+    hint: 'Громовой Дракон (Удар Небес)',
+    cd: 60,
+    icon: 'dragon',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'kashimo_dragon_cast'
+  },
+  geto: {
+    id: 'geto_uzumaki',
+    name: 'Узумаки',
+    hint: 'Максимум: Узумаки (поглощает духов)',
+    cd: 60,
+    icon: 'uzumaki',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'geto_uzumaki_cast'
+  },
+  yuta: {
+    id: 'yuta_love_beam',
+    name: 'Луч Любви',
+    hint: 'Луч Чистой Любви',
+    cd: 60,
+    icon: 'love_beam',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'yuta_beam_cast'
+  },
+  toji: {
+    id: 'toji_blitz',
+    name: 'Блиц',
+    hint: 'Блиц Небесного Ограничения',
+    cd: 50,
+    icon: 'blitz',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'toji_blitz_cast' || p.state === 'toji_blitz' || (p.tojiBlitzTimer || 0) > 0
+  },
+  mahito: {
+    id: 'mahito_worm',
+    name: 'Червь',
+    hint: 'Монстр Трансфигурации (Душевный Червь)',
+    cd: 60,
+    icon: 'worm',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'mahito_worm' || (p.mahitoWormTimer || 0) > 0
+  }
+};
+
+function getJjkSuperSkillConfig(heroId) {
+  return heroId && JJK_SUPER_SKILL_REGISTRY[heroId] ? JJK_SUPER_SKILL_REGISTRY[heroId] : null;
+}
+
+function tryJjkSuperSkill(p, inp) {
+  if (!p || !p.isPlayer || p.state === 'dead') return false;
+  const aim = inp && typeof inp.aim === 'number' ? inp.aim : p.angle;
+
+  if (p.heroClass === 'gojo') {
+    if ((p.gojoBrainOverheatTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
+      return true;
+    }
+    if ((p.gojoOrbitLockTimer || 0) > 0) {
+      emitText(p.x, p.y - 34, 'ОРБИТА СИНЕГО АКТИВНА!', '#5ce1ff', 0.9);
+      return true;
+    }
+    if ((p.gojoPurple200Cd || 0) > 0) {
+      emitText(p.x, p.y - 34, `200% ФИОЛЕТОВЫЙ: ${p.gojoPurple200Cd.toFixed(1)}с`, '#c87aff', 0.9);
+      return true;
+    }
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'gojo_purple200_cast';
+    p.stateTimer = 0;
+    p.gojoChargeKind = 'purple200';
+    p.gojoChargeTimer = 0;
+    p.superCastTimer = 1.3;
+    p.superCastMax = 1.3;
+    p.superCastKind = 'gojo_purple200';
+    p.attackOriginAngle = aim;
+    p.angle = aim;
+    return true;
+  }
+
+  if (p.heroClass === 'sukuna') {
+    if ((p.sukunaExhaustTimer || 0) > 0) {
+      emitText(p.x, p.y - 30, `ИСТОЩЕНИЕ ХРАМА: ${p.sukunaExhaustTimer.toFixed(1)}с`, '#ff4d6a', 0.88);
+      return true;
+    }
+    if ((p.sukunaStormCd || 0) > 0) {
+      emitText(p.x, p.y - 34, `ШКВАЛ: ${p.sukunaStormCd.toFixed(1)}с`, '#ff425e', 0.9);
+      return true;
+    }
+    if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    p.blocking = false;
+    p.blockHoldDuration = 0;
+    p.state = 'sukuna_storm_cast';
+    p.stateTimer = 0;
+    p.sukunaStormCharge = 0;
+    p.superCastTimer = 1.3;
+    p.superCastMax = 1.3;
+    p.superCastKind = 'sukuna_storm';
+    p.attackOriginAngle = aim;
+    p.angle = aim;
+    return true;
+  }
+
+  if (typeof tryJjkPack2SuperSkill === 'function' && tryJjkPack2SuperSkill(p, inp)) return true;
+  if (typeof tryJjkPack3SuperSkill === 'function' && tryJjkPack3SuperSkill(p, inp)) return true;
+  if (typeof tryJjkPack4SuperSkill === 'function' && tryJjkPack4SuperSkill(p, inp)) return true;
+  return false;
 }
 
 function emitSukunaStormFx(phase, dur = 0.8, seed = 1) {
@@ -1498,7 +1631,7 @@ function launchSukunaShrineSkill(p, aimAngle) {
   }
 }
 
-function tryJjkPlayerSkill(p, aimAngle) {
+function tryJjkPlayerSkill(p, aimAngle, inp = null) {
   if (typeof tryJjkPack2PlayerSkill === 'function' && tryJjkPack2PlayerSkill(p, aimAngle)) {
     return true;
   }
@@ -1511,13 +1644,20 @@ function tryJjkPlayerSkill(p, aimAngle) {
   if (p.heroClass !== 'gojo' && p.heroClass !== 'sukuna' && p.heroClass !== 'mahoraga') return false;
   if ((p.jjkDomCastTimer || 0) > 0) return true;
 
-  // Годжо и Сукуна: короткий клик E — Территория, удержание E (1.3с) — 200% Фиолетовый / Шквал Мировых Разрезов
+  const sepSuper = !inp || inp.separateSuper !== false;
+
+  // Годжо и Сукуна: при separateSuper === true клик E сразу запускает Территорию (супер-приём на 4-й кнопке R);
+  // при separateSuper === false сохраняется старое удержание E (1.3с) -> 200% Фиолетовый / Шквал
   if (p.heroClass === 'gojo') {
     if ((p.gojoBrainOverheatTimer || 0) > 0) {
       emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
       return true;
     }
     if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    if (sepSuper) {
+      launchGojoVoidSkill(p, aimAngle);
+      return true;
+    }
     p.blocking = false;
     p.blockHoldDuration = 0;
     p.state = 'gojo_e_hold';
@@ -1535,6 +1675,10 @@ function tryJjkPlayerSkill(p, aimAngle) {
       return true;
     }
     if (p.state !== 'idle' && p.state !== 'recovery') return true;
+    if (sepSuper) {
+      launchSukunaShrineSkill(p, aimAngle);
+      return true;
+    }
     p.blocking = false;
     p.blockHoldDuration = 0;
     p.state = 'sukuna_e_hold';
@@ -1645,6 +1789,7 @@ function tryJjkPlayerSkill(p, aimAngle) {
 function updateJjkPlayerPreState(p, inp, dt) {
   // Таймеры JJK-героев (тикают у всех игроков, чтобы не залипали)
   p.voidSlowTimer = Math.max(0, (p.voidSlowTimer || 0) - dt);
+  p.superSkillCd = Math.max(0, (p.superSkillCd || 0) - dt);
   p.gojoPurpleCd = Math.max(0, (p.gojoPurpleCd || 0) - dt);
   p.gojoOrbitCd = Math.max(0, (p.gojoOrbitCd || 0) - dt);
   p.gojoRedChargeCd = Math.max(0, (p.gojoRedChargeCd || 0) - dt);
@@ -1666,6 +1811,7 @@ function updateJjkPlayerPreState(p, inp, dt) {
   }
 
   if (isDevInfSkillsFor(p)) {
+    p.superSkillCd = 0;
     p.gojoPurpleCd = 0;
     p.gojoOrbitCd = 0;
     p.gojoRedChargeCd = 0;
@@ -2096,7 +2242,61 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
     return true;
   }
 
+  // Годжо: запуск 200% Пустого Фиолетового по 4-й кнопке R (авто-каст 1.3с без удержания)
+  if (p.state === 'gojo_purple200_cast') {
+    p.gojoChargeKind = 'purple200';
+    p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;
+    p.superCastTimer = Math.max(0, 1.3 - p.gojoChargeTimer);
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 196) * 0.22 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+    if (Math.random() < 32 * dt) {
+      const col = Math.random() < 0.34 ? '#4cc9ff' : Math.random() < 0.67 ? '#ff2e4c' : '#c084fc';
+      emitParticles(p.x + Math.cos(p.angle) * 28, p.y + Math.sin(p.angle) * 28, col, 1, 20, 120, 0.16, 0.34, 3.6);
+    }
+    if (p.gojoChargeTimer >= 1.3) {
+      p.superCastTimer = 0;
+      p.superCastKind = '';
+      launchGojoPurple200(p);
+      p.state = 'recovery';
+      p.stateTimer = 0;
+      p.stateDuration = 0.32;
+    }
+    return true;
+  }
+
+  // Сукуна: запуск Шквала Мировых Разрезов по 4-й кнопке R (авто-каст 1.3с без удержания)
+  if (p.state === 'sukuna_storm_cast') {
+    p.sukunaStormCharge = (p.sukunaStormCharge || 0) + dt;
+    p.superCastTimer = Math.max(0, 1.3 - p.sukunaStormCharge);
+    p.angle = rotateToward(p.angle, inp.aim, 8 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 194) * 0.14 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+    if (Math.random() < 30 * dt) {
+      const col = Math.random() < 0.6 ? '#ff1e3c' : '#18060c';
+      emitParticles(p.x + (Math.random() - 0.5) * 32, p.y + (Math.random() - 0.5) * 32, col, 1, 25, 115, 0.15, 0.32, 3.4);
+    }
+    if (p.sukunaStormCharge >= 1.3) {
+      p.superCastTimer = 0;
+      p.superCastKind = '';
+      launchSukunaWorldStorm(p);
+      p.state = 'idle';
+      p.stateTimer = 0;
+    }
+    return true;
+  }
+
+  if (typeof updateJjkPack2PlayerCustomState === 'function' && updateJjkPack2PlayerCustomState(p, inp, ix, iy, dt)) {
+    return true;
+  }
   if (typeof updateJjkPack3PlayerCustomState === 'function' && updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt)) {
+    return true;
+  }
+  if (typeof updateJjkPack4PlayerCustomState === 'function' && updateJjkPack4PlayerCustomState(p, inp, ix, iy, dt)) {
     return true;
   }
 
@@ -2654,6 +2854,38 @@ function updateJjkWorldEffects(dt) {
   for (let i = jjkSlashes.length - 1; i >= 0; i--) {
     jjkSlashes[i].timer -= dt;
     if (jjkSlashes[i].timer <= 0) jjkSlashes.splice(i, 1);
+  }
+  if (typeof jjkSuperEffects !== 'undefined' && Array.isArray(jjkSuperEffects)) {
+    for (let i = jjkSuperEffects.length - 1; i >= 0; i--) {
+      const fx = jjkSuperEffects[i];
+      if (!fx) {
+        jjkSuperEffects.splice(i, 1);
+        continue;
+      }
+      if (fx.phase === 'telegraph' || fx.phase === 'charge') {
+        const owner = players.find((pl) => pl && pl.id === fx.ownerId);
+        const stillCasting =
+          owner &&
+          owner.state !== 'dead' &&
+          (owner.state === 'kashimo_dragon_cast' ||
+            owner.state === 'geto_uzumaki_cast' ||
+            owner.state === 'yuta_beam_cast');
+        if (!stillCasting) {
+          jjkSuperEffects.splice(i, 1);
+        }
+        continue;
+      }
+      // Для geto_uzumaki (fire) и yuta_love_beam (fire) таймер уже тикнул в updateJjkPack4WorldEffects
+      if (
+        !(fx.kind === 'geto_uzumaki' && fx.phase === 'fire') &&
+        !(fx.kind === 'yuta_love_beam' && fx.phase === 'fire')
+      ) {
+        fx.timer -= dt;
+      }
+      if (fx.timer <= 0) {
+        jjkSuperEffects.splice(i, 1);
+      }
+    }
   }
 }
 
