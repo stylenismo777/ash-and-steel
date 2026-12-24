@@ -2456,7 +2456,25 @@ async function copyText(text, btn) {
 (() => {
   const btnP2p = document.getElementById('btn-net-mode-p2p');
   const btnRelay = document.getElementById('btn-net-mode-relay');
+  const relayRow = document.getElementById('net-relay-url-row');
+  const relayInput = document.getElementById('input-net-relay-url');
+  const relayReset = document.getElementById('btn-net-relay-reset');
   if (!btnP2p || !btnRelay || typeof net === 'undefined') return;
+  if (relayInput && net.getRawRelayUrl) {
+    relayInput.value = net.getRawRelayUrl();
+    const saveUrl = () => {
+      if (net.setRelayUrl) net.setRelayUrl(relayInput.value);
+    };
+    relayInput.addEventListener('input', saveUrl);
+    relayInput.addEventListener('change', saveUrl);
+  }
+  if (relayReset && relayInput) {
+    relayReset.addEventListener('click', () => {
+      relayInput.value = '';
+      if (net.setRelayUrl) net.setRelayUrl('');
+      setNetStatus('Адрес сервера сброшен на стандартный Render.', 'info');
+    });
+  }
   const syncModeButtons = () => {
     const mode = net.getRoomMode ? net.getRoomMode() : 'p2p';
     const isP2p = mode === 'p2p';
@@ -2466,6 +2484,10 @@ async function copyText(text, btn) {
     btnRelay.style.borderColor = !isP2p ? '#e2984b' : '';
     btnRelay.style.color = !isP2p ? '#ffd9a6' : '';
     btnRelay.style.background = !isP2p ? 'rgba(226, 152, 75, 0.16)' : '';
+    if (relayRow) {
+      relayRow.classList.toggle('hidden', isP2p);
+      relayRow.style.display = isP2p ? 'none' : 'flex';
+    }
   };
   btnP2p.addEventListener('click', () => {
     if (net.setRoomMode) net.setRoomMode('p2p');
@@ -2475,7 +2497,7 @@ async function copyText(text, btn) {
   btnRelay.addEventListener('click', () => {
     if (net.setRoomMode) net.setRoomMode('relay');
     syncModeButtons();
-    setNetStatus('Выбран режим: Через сервер Render (работает без Radmin VPN). Все игроки должны выбрать этот же режим.', 'info');
+    setNetStatus('Выбран режим: Через сервер (без Radmin). Можно указать свой туннель (Cloudflare/Tuna/VPS) или оставить Render.', 'info');
   });
   syncModeButtons();
 })();

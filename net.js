@@ -38,6 +38,16 @@
   const ROOM_PREFIX = 'ashsteel-v2-';
   const MAX_GUESTS = 2; // Хост (p1) + до 2 гостей (p2, p3) = 3 игрока
   const RELAY_WS_URL = 'wss://ash-and-steel.onrender.com';
+  const RELAY_URL_STORAGE_KEY = 'ash_net_relay_url';
+
+  function normalizeRelayUrl(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return RELAY_WS_URL;
+    if (/^https:\/\//i.test(s)) s = 'wss://' + s.slice(8);
+    else if (/^http:\/\//i.test(s)) s = 'ws://' + s.slice(7);
+    else if (!/^wss?:\/\//i.test(s)) s = 'wss://' + s;
+    return s.replace(/\/+$/, '');
+  }
   const FIREBASE_DB_URL = 'https://ash-and-steel-b47dc-default-rtdb.europe-west1.firebasedatabase.app';
 
   async function fbGet(path) {
@@ -423,22 +433,50 @@
     // ------------------------------------------------------------------------
     // СПОСОБ 1: БЫСТРАЯ КОМНАТА ДО 3 ИГРОКОВ (WEBSOCKET-РЕЛЕЙ RENDER SINGAPORE)
     // ------------------------------------------------------------------------
+    getRelayUrl() {
+      try {
+        const saved = window.localStorage.getItem(RELAY_URL_STORAGE_KEY) || '';
+        return normalizeRelayUrl(saved);
+      } catch (_e) {
+        return RELAY_WS_URL;
+      }
+    }
+
+    getRawRelayUrl() {
+      try {
+        return (window.localStorage.getItem(RELAY_URL_STORAGE_KEY) || '').trim();
+      } catch (_e) {
+        return '';
+      }
+    }
+
+    setRelayUrl(raw) {
+      const cleaned = String(raw || '').trim();
+      try {
+        if (!cleaned) window.localStorage.removeItem(RELAY_URL_STORAGE_KEY);
+        else window.localStorage.setItem(RELAY_URL_STORAGE_KEY, cleaned);
+      } catch (_e) {}
+      return normalizeRelayUrl(cleaned);
+    }
+
     _openRelaySocket(myGen, connectStatusText) {
       return new Promise((resolve, reject) => {
         let settled = false;
-        this.onStatus(connectStatusText || 'Подключаемся к серверу комнат...', 'info');
+        const targetUrl = this.getRelayUrl();
+        const isRender = targetUrl.includes('onrender.com');
+        this.onStatus(connectStatusText || `Подключаемся к серверу (${targetUrl.replace(/^wss?:\/\//, '')})...`, 'info');
 
         let ws;
         try {
-          ws = new WebSocket(RELAY_WS_URL);
+          ws = new WebSocket(targetUrl);
         } catch (_err) {
-          reject(new Error('Не удалось открыть соединение с сервером комнат.'));
+          reject(new Error(`Некорректный адрес сервера: ${targetUrl}`));
           return;
         }
         this.ws = ws;
 
         const wakeHint = setTimeout(() => {
-          if (!settled && this._wsSessionGen === myGen) {
+          if (!settled && this._wsSessionGen === myGen && isRender) {
             this.onStatus('Пробуждаем сервер (первый запуск ~20–40 сек)...', 'info');
           }
         }, 4000);

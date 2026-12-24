@@ -713,6 +713,11 @@
               <button type="button" id="btn-net-mode-p2p" class="icon-btn" style="flex:1; min-width:170px;">Прямой P2P (Radmin / локалка)</button>
               <button type="button" id="btn-net-mode-relay" class="icon-btn" style="flex:1; min-width:150px;">Через сервер (без Radmin)</button>
             </div>
+            <div id="net-relay-url-row" class="hidden" style="display:flex; gap:8px; margin-bottom:12px; align-items:center; flex-wrap:wrap;">
+              <span style="font-size:11px; letter-spacing:0.06em; color:#b7aa98; text-transform:uppercase;">Сервер:</span>
+              <input id="input-net-relay-url" class="net-input" type="text" placeholder="По умолчанию Render (или вставьте https://...trycloudflare.com)" autocomplete="off" style="flex:1; min-width:220px; margin:0; text-transform:none; letter-spacing:0;" />
+              <button type="button" id="btn-net-relay-reset" class="icon-btn" title="Вернуть стандартный сервер Render">Сброс</button>
+            </div>
             <div class="two-col">
               <div class="sub-card">
                 <div class="sub-title">СОЗДАТЬ КОМНАТУ (ХОСТ)</div>
