@@ -303,6 +303,7 @@ const ui = {
 
   // Тренировочная арена (Полигон)
   trainingPanel: document.getElementById('training-panel'),
+  btnTrainingToggle: document.getElementById('btn-training-toggle'),
   trainingLastHit: document.getElementById('training-last-hit'),
   trainingComboDmg: document.getElementById('training-combo-dmg'),
   trainingDps: document.getElementById('training-dps'),
@@ -314,6 +315,7 @@ const ui = {
   btnTrainingJjkSpawn: document.getElementById('btn-training-jjk-spawn'),
   btnTrainingJjkDomains: document.getElementById('btn-training-jjk-domains'),
   btnTrainingJjkReset: document.getElementById('btn-training-jjk-reset'),
+  trainingHeroTabs: document.getElementById('training-hero-tabs'),
   trainingHeroSwitcher: document.getElementById('training-hero-switcher'),
 
   // Выбор героя
@@ -1440,6 +1442,11 @@ function getMyPlayer() {
 function getOtherPlayers() {
   const id = getMyPlayerId();
   return players.filter((p) => p.id !== id);
+}
+
+const PVE_MELEE_BALANCE_HEROES = new Set(['knight', 'assassin', 'spearman', 'berserker', 'samurai']);
+function isMeleeHeroForPveBalance(p) {
+  return !!(p && p.isPlayer && gameMode !== 'pvp' && PVE_MELEE_BALANCE_HEROES.has(p.heroClass));
 }
 
 function isFriendly(a, b) {

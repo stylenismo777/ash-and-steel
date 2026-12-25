@@ -39,7 +39,9 @@ const trainingState = {
   comboStartTime: 0,
   lastHitTime: -99,
   dps: 0,
-  uiSyncAccum: 0
+  uiSyncAccum: 0,
+  panelCollapsed: false,
+  heroTab: 'base' // 'base' | 'jjk' | 'friends'
 };
 
 function isTrainingMode() {
@@ -176,11 +178,13 @@ function setupTrainingArena() {
   enemies = [createTrainingDummy()];
   doorOpen = false;
 
+  trainingState.heroTab = getTrainingHeroTabForHero(p1.heroClass);
   renderTrainingHeroSwitcher();
   syncTrainingPanelUi();
   if (ui.trainingPanel) {
     ui.trainingPanel.classList.remove('hidden');
   }
+  setTrainingPanelCollapsed(false);
   addLogLocal('Полигон готов: отрабатывайте комбо, умения, парирование и увороты.', 'gold');
 }
 
@@ -557,6 +561,8 @@ function switchTrainingHero(heroId) {
   emitSfx('block');
   addLogLocal(`Полигон: выбран герой ${hero.name}.`, 'gold');
 
+  trainingState.heroTab = getTrainingHeroTabForHero(heroId);
+  renderTrainingHeroSwitcher();
   syncTrainingPanelUi();
   syncHud();
 }
@@ -836,12 +842,108 @@ function syncTrainingStatsUi() {
   if (ui.trainingDps) ui.trainingDps.textContent = String(Math.round(trainingState.dps));
 }
 
+function isTrainingFriendsUnlocked() {
+  return (
+    (typeof isFriendsUnlocked === 'function' && isFriendsUnlocked()) ||
+    (typeof isFriendsHeroesUnlocked === 'function' && isFriendsHeroesUnlocked()) ||
+    (window.HeroCatalog &&
+      typeof window.HeroCatalog.isFriendsHeroesUnlocked === 'function' &&
+      window.HeroCatalog.isFriendsHeroesUnlocked())
+  );
+}
+
+function getTrainingHeroTabForHero(heroId) {
+  if (!window.HeroCatalog) return 'base';
+  if (Array.isArray(window.HeroCatalog.FRIENDS_HERO_ORDER) && window.HeroCatalog.FRIENDS_HERO_ORDER.includes(heroId)) {
+    return 'friends';
+  }
+  if (Array.isArray(window.HeroCatalog.SECRET_HERO_ORDER) && window.HeroCatalog.SECRET_HERO_ORDER.includes(heroId)) {
+    return 'jjk';
+  }
+  return 'base';
+}
+
+function getAvailableTrainingHeroTabs() {
+  if (!window.HeroCatalog) return [];
+  const tabs = [
+    {
+      id: 'base',
+      label: 'Базовые',
+      heroes: Array.isArray(window.HeroCatalog.HERO_ORDER) ? window.HeroCatalog.HERO_ORDER : []
+    }
+  ];
+  const jjkOpen = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+  if (jjkOpen && Array.isArray(window.HeroCatalog.SECRET_HERO_ORDER) && window.HeroCatalog.SECRET_HERO_ORDER.length > 0) {
+    tabs.push({
+      id: 'jjk',
+      label: 'Маг. битва',
+      heroes: window.HeroCatalog.SECRET_HERO_ORDER
+    });
+  }
+  if (
+    isTrainingFriendsUnlocked() &&
+    Array.isArray(window.HeroCatalog.FRIENDS_HERO_ORDER) &&
+    window.HeroCatalog.FRIENDS_HERO_ORDER.length > 0
+  ) {
+    tabs.push({
+      id: 'friends',
+      label: 'Свои',
+      heroes: window.HeroCatalog.FRIENDS_HERO_ORDER
+    });
+  }
+  return tabs;
+}
+
+function setTrainingPanelCollapsed(collapsed) {
+  trainingState.panelCollapsed = !!collapsed;
+  if (ui.trainingPanel) {
+    ui.trainingPanel.classList.toggle('collapsed', trainingState.panelCollapsed);
+  }
+  const toggleBtn = ui.btnTrainingToggle || document.getElementById('btn-training-toggle');
+  if (toggleBtn) {
+    toggleBtn.textContent = trainingState.panelCollapsed ? '◀' : '▶';
+    const lbl = trainingState.panelCollapsed ? 'Развернуть панель Полигона' : 'Свернуть панель Полигона';
+    toggleBtn.title = lbl;
+    toggleBtn.setAttribute('aria-label', lbl);
+  }
+}
+
 function renderTrainingHeroSwitcher() {
   if (!ui.trainingHeroSwitcher || !window.HeroCatalog) return;
   const me = getMyPlayer();
   const activeHero = me ? me.heroClass : playerHeroChoices.p1 || 'knight';
+  const tabs = getAvailableTrainingHeroTabs();
+  if (tabs.length === 0) return;
 
-  const switcherHeroes = window.HeroCatalog.getVisibleHeroOrder ? window.HeroCatalog.getVisibleHeroOrder() : window.HeroCatalog.HERO_ORDER;
+  if (!tabs.some((t) => t.id === trainingState.heroTab)) {
+    const heroTab = getTrainingHeroTabForHero(activeHero);
+    trainingState.heroTab = tabs.some((t) => t.id === heroTab) ? heroTab : tabs[0].id;
+  }
+
+  const tabsEl = ui.trainingHeroTabs || document.getElementById('training-hero-tabs');
+  if (tabsEl) {
+    if (tabs.length <= 1) {
+      tabsEl.classList.add('hidden');
+      tabsEl.innerHTML = '';
+    } else {
+      tabsEl.classList.remove('hidden');
+      tabsEl.innerHTML = tabs
+        .map((t) => {
+          const isAct = t.id === trainingState.heroTab ? 'active' : '';
+          return `<button class="training-hero-tab ${isAct}" data-tab="${t.id}" role="tab" aria-selected="${t.id === trainingState.heroTab ? 'true' : 'false'}">${t.label}</button>`;
+        })
+        .join('');
+      for (const tabBtn of tabsEl.querySelectorAll('.training-hero-tab')) {
+        tabBtn.addEventListener('click', () => {
+          trainingState.heroTab = tabBtn.dataset.tab || 'base';
+          renderTrainingHeroSwitcher();
+        });
+      }
+    }
+  }
+
+  const currentTab = tabs.find((t) => t.id === trainingState.heroTab) || tabs[0];
+  const switcherHeroes = currentTab ? currentTab.heroes : window.HeroCatalog.HERO_ORDER;
   ui.trainingHeroSwitcher.innerHTML = switcherHeroes.map((hid) => {
     const label = TRAINING_HERO_SHORT_NAMES[hid] || window.HeroCatalog.getHero(hid).name;
     const isAct = hid === activeHero ? 'active' : '';
@@ -886,7 +988,12 @@ function syncTrainingJjkBlockVisibility() {
 
 function syncTrainingPanelUi() {
   syncTrainingJjkBlockVisibility();
-  if (ui.btnTrainingPassive) {
+  if (ui.btnTrainingToggle) {
+  ui.btnTrainingToggle.addEventListener('click', () => {
+    setTrainingPanelCollapsed(!trainingState.panelCollapsed);
+  });
+}
+if (ui.btnTrainingPassive) {
     ui.btnTrainingPassive.classList.toggle('active', trainingState.dummyMode === 'passive');
   }
   if (ui.btnTrainingSparring) {
@@ -930,6 +1037,11 @@ if (ui.btnMenuTraining) {
 if (ui.btnHeroTraining) {
   ui.btnHeroTraining.addEventListener('click', () => {
     startTrainingMode(previewHeroId);
+  });
+}
+if (ui.btnTrainingToggle) {
+  ui.btnTrainingToggle.addEventListener('click', () => {
+    setTrainingPanelCollapsed(!trainingState.panelCollapsed);
   });
 }
 if (ui.btnTrainingPassive) {

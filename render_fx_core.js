@@ -509,12 +509,15 @@
       ctx.fill();
     } else if (
       (gChK === 'purple200' && gChT >= 0.22) ||
+      (gChK === 'purple_r' && gChT >= 0.14) ||
       (state === 'gojo_purple200_cast' && (e.superCastTimer || 0) > 0)
     ) {
       const p0 =
         state === 'gojo_purple200_cast' && (e.superCastTimer || 0) > 0
           ? clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 1.3), 0, 1)
-          : clamp((gChT - 0.22) / 1.08, 0, 1);
+          : gChK === 'purple_r'
+            ? clamp((gChT - 0.14) / 1.16, 0, 1)
+            : clamp((gChT - 0.22) / 1.08, 0, 1);
       const conv = easeInOut(p0);
       const sep = lerp(30 * s, 2.0 * s, conv);
       const gx = 24 * s;

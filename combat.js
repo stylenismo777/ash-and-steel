@@ -149,6 +149,20 @@ function checkMeleeHit(attacker, defender) {
         emitText(defender.x, defender.y - 34, 'ПАРИРОВАНИЕ!', '#f5d982', 1.15);
         emitLog(`${defender.name} парирует удар! ${attacker.name} оглушён.`, 'gold');
         triggerDuelistBloodHeal(defender);
+        if (typeof isMeleeHeroForPveBalance === 'function' && isMeleeHeroForPveBalance(defender)) {
+          const pveParryHeal = Math.min(14, Math.max(0, defender.maxHp - defender.hp));
+          if (pveParryHeal > 0) defender.hp += pveParryHeal;
+          defender.stamina = Math.min(defender.maxStamina, defender.stamina + 25);
+          defender.exhaustedTimer = 0;
+          emitParticles(defender.x, defender.y, '#7fe0a0', 10, 25, 110, 0.18, 0.4, 2.8);
+          emitText(
+            defender.x,
+            defender.y - 52,
+            pveParryHeal > 0 ? `+${pveParryHeal} ОЗ  +25 ВЫН` : '+25 ВЫН',
+            '#8ef0aa',
+            0.95
+          );
+        }
         return;
       }
 

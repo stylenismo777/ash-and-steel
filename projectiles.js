@@ -11,9 +11,12 @@ function spawnProjectile(owner, kind, x, y, angle, damage, speed, radius, extra 
     ownerId: owner.id,
     ownerName: owner.name,
     ownerIsPlayer: !!owner.isPlayer,
+    ownerIsFpSkeleton: !!owner.isFpSkeleton,
+    ownerIsGetoSpirit: !!owner.isGetoSpirit,
+    ownerEntityId: owner.ownerId || '',
     ownerHeroClass: owner.heroClass || '',
     noParalyze: owner.archetype === 'skeleton_archer',
-    team: owner.team,
+    team: owner.team || '',
     kind, // 'arrow' | 'fireball' | 'bolt' | 'skull'
     x,
     y,
@@ -23,6 +26,7 @@ function spawnProjectile(owner, kind, x, y, angle, damage, speed, radius, extra 
     angle,
     damage,
     radius,
+    charged: !!(extra && extra.charged),
     predatorRollSeq: extra && extra.predatorRollSeq ? extra.predatorRollSeq : 0,
     fromClone: !!(extra && extra.fromClone),
     hitIds: extra && extra.hitIds ? extra.hitIds : null,
@@ -40,8 +44,11 @@ function detonateFireball(pr, directHitId = null) {
     id: pr.ownerId,
     name: pr.ownerName,
     isPlayer: pr.ownerIsPlayer,
+    isFpSkeleton: !!pr.ownerIsFpSkeleton,
+    isGetoSpirit: !!pr.ownerIsGetoSpirit,
+    ownerId: pr.ownerEntityId || '',
     heroClass: pr.ownerHeroClass || '',
-    team: pr.team,
+    team: pr.team || '',
     x: pr.x,
     y: pr.y
   };
@@ -104,7 +111,10 @@ function detonateFireball(pr, directHitId = null) {
     ownerId: pr.ownerId,
     ownerName: pr.ownerName,
     ownerIsPlayer: pr.ownerIsPlayer,
-    team: pr.team
+    ownerIsFpSkeleton: !!pr.ownerIsFpSkeleton,
+    ownerIsGetoSpirit: !!pr.ownerIsGetoSpirit,
+    ownerEntityId: pr.ownerEntityId || '',
+    team: pr.team || ''
   });
   if (fireZones.length > 8) fireZones.shift();
 }
@@ -426,8 +436,11 @@ function updateFireZones(dt) {
         id: fz.ownerId,
         name: fz.ownerName,
         isPlayer: fz.ownerIsPlayer,
+        isFpSkeleton: !!fz.ownerIsFpSkeleton,
+        isGetoSpirit: !!fz.ownerIsGetoSpirit,
+        ownerId: fz.ownerEntityId || '',
         heroClass: fz.ownerHeroClass || '',
-        team: fz.team,
+        team: fz.team || '',
         x: fz.x,
         y: fz.y
       };
@@ -559,7 +572,14 @@ function updateProjectiles(dt) {
     let blockedByMagma = false;
     for (const mw of magmaWalls) {
       const mwOwner = { id: mw.ownerId, isPlayer: mw.ownerIsPlayer, team: mw.team };
-      const prOwner = { id: pr.ownerId, isPlayer: pr.ownerIsPlayer, team: pr.team };
+      const prOwner = {
+        id: pr.ownerId,
+        isPlayer: pr.ownerIsPlayer,
+        isFpSkeleton: !!pr.ownerIsFpSkeleton,
+        isGetoSpirit: !!pr.ownerIsGetoSpirit,
+        ownerId: pr.ownerEntityId || '',
+        team: pr.team || ''
+      };
       if (pr.ownerId === mw.ownerId || isFriendly(mwOwner, prOwner)) continue;
       const dMw = dist(mw.x, mw.y, pr.x, pr.y);
       const aMw = Math.atan2(pr.y - mw.y, pr.x - mw.x);
@@ -594,7 +614,18 @@ function updateProjectiles(dt) {
       continue;
     }
 
-    const ownerProxy = { id: pr.ownerId, isPlayer: pr.ownerIsPlayer, team: pr.team };
+    const ownerProxy = {
+      id: pr.ownerId,
+      name: pr.ownerName,
+      isPlayer: pr.ownerIsPlayer,
+      isFpSkeleton: !!pr.ownerIsFpSkeleton,
+      isGetoSpirit: !!pr.ownerIsGetoSpirit,
+      ownerId: pr.ownerEntityId || '',
+      heroClass: pr.ownerHeroClass || '',
+      team: pr.team || '',
+      x: pr.x,
+      y: pr.y
+    };
 
     // Проверка попадания по враждебным теневым клонам (клон может принять снаряд на себя!)
     let hitClone = null;
@@ -634,7 +665,17 @@ function updateProjectiles(dt) {
       const inFrontShieldArc = facingDiff <= 1.25;
       const isFire = pr.kind === 'fireball';
       const isSkull = pr.kind === 'skull';
-      const killerProxy = { x: pr.x, y: pr.y, isPlayer: pr.ownerIsPlayer, id: pr.ownerId, team: pr.team, name: pr.ownerName };
+      const killerProxy = {
+        x: pr.x,
+        y: pr.y,
+        isPlayer: pr.ownerIsPlayer,
+        isFpSkeleton: !!pr.ownerIsFpSkeleton,
+        isGetoSpirit: !!pr.ownerIsGetoSpirit,
+        ownerId: pr.ownerEntityId || '',
+        id: pr.ownerId,
+        team: pr.team || '',
+        name: pr.ownerName
+      };
 
       // Особая обработка Проклятого черепа Некроманта:
       // Обычный блок — 0 урона и БЕЗ проклятия; парирование/контратака — 0 урона, но накладывает проклятие!
@@ -644,8 +685,10 @@ function updateProjectiles(dt) {
         const isParryAttempt = !!defHero.canParry && blockAge <= 0.21;
         const isCounterBlock = !!defHero.hasBlockCounter;
         const blockMult = defHero.blockMult || 1.0;
+        const pveMeleeSkullMult =
+          typeof isMeleeHeroForPveBalance === 'function' && isMeleeHeroForPveBalance(hitTarget) ? 0.6 : 1.0;
         if (!isDevInfStaminaFor(hitTarget)) {
-          hitTarget.stamina = Math.max(0, hitTarget.stamina - Math.round(16 * blockMult));
+          hitTarget.stamina = Math.max(0, hitTarget.stamina - Math.round(16 * blockMult * pveMeleeSkullMult));
           hitTarget.staminaDelay = 0.65;
         }
         emitSfx('block');
@@ -675,7 +718,10 @@ function updateProjectiles(dt) {
         pr.ownerId = defender.id;
         pr.ownerName = `${defender.name} (рикошет)`;
         pr.ownerIsPlayer = defender.isPlayer;
-        pr.team = defender.team;
+        pr.ownerIsFpSkeleton = !!defender.isFpSkeleton;
+        pr.ownerIsGetoSpirit = !!defender.isGetoSpirit;
+        pr.ownerEntityId = defender.ownerId || '';
+        pr.team = defender.team || '';
         pr.ricochet = true;
         pr.bounces = bounces;
         return true;
@@ -702,7 +748,9 @@ function updateProjectiles(dt) {
           stats.blocks++;
           recordPlayerStat(hitTarget, 'blocks', 1);
           const blockMult = defHero.blockMult || 1.0;
-          const stamCost = Math.round((isFire ? 26 : 18) * blockMult);
+          const pveMeleeProjBlockMult =
+            typeof isMeleeHeroForPveBalance === 'function' && isMeleeHeroForPveBalance(hitTarget) ? 0.6 : 1.0;
+          const stamCost = Math.round((isFire ? 26 : 18) * blockMult * pveMeleeProjBlockMult);
           if (!isDevInfStaminaFor(hitTarget)) {
             hitTarget.stamina -= stamCost;
             hitTarget.staminaDelay = 0.7;

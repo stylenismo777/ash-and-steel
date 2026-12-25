@@ -47,12 +47,16 @@ function clearJjkWorldState() {
 const JJK_SUPER_SKILL_REGISTRY = {
   gojo: {
     id: 'gojo_purple200',
-    name: '200% Фиол.',
-    hint: '200% Пустой Фиолетовый',
+    name: 'Фиолет.',
+    hint: 'Клик: Пустой Фиолетовый (КД 12с) • Удерж. 0.65с: 200% Фиолетовый (КД 60с)',
     cd: 60,
     icon: 'purple200',
     getCd: (p) => p.gojoPurple200Cd || 0,
-    getActive: (p) => p.state === 'gojo_purple200_cast' || (p.state === 'gojo_e_hold' && p.gojoChargeKind === 'purple200')
+    getActive: (p) =>
+      p.state === 'gojo_r_hold' ||
+      p.state === 'gojo_purple_charge' ||
+      p.state === 'gojo_purple200_cast' ||
+      (p.state === 'gojo_e_hold' && p.gojoChargeKind === 'purple200')
   },
   sukuna: {
     id: 'sukuna_storm',
@@ -164,20 +168,13 @@ function tryJjkSuperSkill(p, inp) {
       emitText(p.x, p.y - 34, 'ОРБИТА СИНЕГО АКТИВНА!', '#5ce1ff', 0.9);
       return true;
     }
-    if ((p.gojoPurple200Cd || 0) > 0) {
-      emitText(p.x, p.y - 34, `200% ФИОЛЕТОВЫЙ: ${p.gojoPurple200Cd.toFixed(1)}с`, '#c87aff', 0.9);
-      return true;
-    }
     if (p.state !== 'idle' && p.state !== 'recovery') return true;
     p.blocking = false;
     p.blockHoldDuration = 0;
-    p.state = 'gojo_purple200_cast';
+    p.state = 'gojo_r_hold';
     p.stateTimer = 0;
-    p.gojoChargeKind = 'purple200';
+    p.gojoChargeKind = 'purple_r';
     p.gojoChargeTimer = 0;
-    p.superCastTimer = 1.3;
-    p.superCastMax = 1.3;
-    p.superCastKind = 'gojo_purple200';
     p.attackOriginAngle = aim;
     p.angle = aim;
     return true;
@@ -878,11 +875,19 @@ function tryGojoRed(p, aimAngle) {
   emitSfx('fireball');
 }
 
-function tryStartGojoPurple(p, aimAngle) {
+function tryStartGojoPurple(p, aimAngle, opts = null) {
+  const fromR = !!(opts && opts.fromR);
   const hero = window.HeroCatalog.getHero('gojo');
-  if ((p.rmbCooldown || 0) > 0 || (p.gojoPurpleCd || 0) > 0) return false;
+  if ((p.gojoPurpleCd || 0) > 0) {
+    if (fromR) emitText(p.x, p.y - 34, `ФИОЛЕТОВЫЙ: ${p.gojoPurpleCd.toFixed(1)}с`, '#c87aff', 0.9);
+    return false;
+  }
+  if (!fromR && (p.rmbCooldown || 0) > 0) return false;
   const cost = hero.purpleStamina || 35;
-  if (p.exhaustedTimer > 0 || p.stamina < cost) return false;
+  if (p.exhaustedTimer > 0 || p.stamina < cost) {
+    if (fromR) emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
+    return false;
+  }
   const canStart =
     p.state === 'idle' ||
     p.state === 'recovery' ||
@@ -901,7 +906,9 @@ function tryStartGojoPurple(p, aimAngle) {
   spendStamina(p, cost);
   const cdMult = getAltarCooldownMult(p);
   p.gojoPurpleCd = (hero.purpleCooldown || 12.0) * cdMult;
-  p.rmbCooldown = (hero.rmbCooldown || 4.5) * cdMult;
+  if (!fromR) {
+    p.rmbCooldown = (hero.rmbCooldown || 4.5) * cdMult;
+  }
   emitSfx('bossRoar');
   emitParticles(p.x, p.y, '#4cc9ff', 14, 30, 120, 0.25, 0.45, 3.4);
   emitParticles(p.x, p.y, '#ff3b5c', 14, 30, 120, 0.25, 0.45, 3.4);
@@ -1162,7 +1169,7 @@ function launchGojoPurple200(p) {
   const sx = p.x + Math.cos(p.angle) * (p.radius + 26);
   const sy = p.y + Math.sin(p.angle) * (p.radius + 26);
   const dmg200 = gameMode === 'pvp' ? 74 : 98;
-  spawnProjectile(p, 'jjk_purple', sx, sy, p.angle, dmg200, 460, 138, {
+  spawnProjectile(p, 'jjk_purple', sx, sy, p.angle, dmg200, 460, 98, {
     life: 1.9,
     hitIds: new Set(),
     charged: true
@@ -1734,7 +1741,8 @@ function tryJjkPlayerAttack(p, inp, isVolley) {
       emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
       return true;
     }
-    if (inp.atkHold && inp.block && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+    const sepSuper = !inp || inp.separateSuper !== false;
+    if (!sepSuper && inp.atkHold && inp.block && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
       return true;
     }
     if ((p.gojoOrbitLockTimer || 0) > 0) {
@@ -1801,7 +1809,8 @@ function tryJjkPlayerAlt(p, inp) {
       emitText(p.x, p.y - 30, `ПЕРЕГРЕВ МОЗГА: ${p.gojoBrainOverheatTimer.toFixed(1)}с`, '#ff5e78', 0.88);
       return true;
     }
-    if (inp.atkHold && inp.block && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+    const sepSuper = !inp || inp.separateSuper !== false;
+    if (!sepSuper && inp.atkHold && inp.block && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
       return true;
     }
     // Во время кручения Орбитального Синего (+0.35с) разрешён только обычный быстрый Красный
@@ -2288,8 +2297,9 @@ function updateJjkPlayerPreState(p, inp, dt) {
       }
     }
 
-    // Проверка комбо ЛКМ + ПКМ -> Пустотный Фиолетовый
-    if (!inp.atkHold || !inp.block) {
+    // Проверка комбо ЛКМ + ПКМ -> Пустотный Фиолетовый (только если отдельная кнопка R отключена)
+    const sepSuper = !inp || inp.separateSuper !== false;
+    if (sepSuper || !inp.atkHold || !inp.block) {
       p.gojoComboLock = false;
     } else if (!p.gojoComboLock && (p.gojoBrainOverheatTimer || 0) <= 0 && (p.gojoOrbitLockTimer || 0) <= 0) {
       tryStartGojoPurple(p, inp.aim);
@@ -2461,7 +2471,8 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
     p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
     p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
 
-    if (inp.block && p.gojoChargeTimer < 0.24 && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+    const sepSuperBlue = !inp || inp.separateSuper !== false;
+    if (!sepSuperBlue && inp.block && p.gojoChargeTimer < 0.24 && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
       p.gojoChargeKind = '';
       p.gojoChargeTimer = 0;
       return true;
@@ -2496,7 +2507,8 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
     p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
     p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
 
-    if (inp.atkHold && p.gojoChargeTimer < 0.24 && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
+    const sepSuperRed = !inp || inp.separateSuper !== false;
+    if (!sepSuperRed && inp.atkHold && p.gojoChargeTimer < 0.24 && (p.gojoOrbitLockTimer || 0) <= 0 && tryStartGojoPurple(p, inp.aim)) {
       p.gojoChargeKind = '';
       p.gojoChargeTimer = 0;
       return true;
@@ -2609,7 +2621,57 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
     return true;
   }
 
-  // Годжо: запуск 200% Пустого Фиолетового по 4-й кнопке R (авто-каст 1.3с без удержания)
+  // Годжо: кнопка R — короткое нажатие (< 0.65с) запускает обычный Пустой Фиолетовый, удержание (>= 0.65с) — 200% Пустой Фиолетовый
+  if (p.state === 'gojo_r_hold') {
+    p.gojoChargeKind = 'purple_r';
+    p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;
+    p.angle = rotateToward(p.angle, inp.aim, 10 * dt);
+    p.attackOriginAngle = p.angle;
+    const slowSpd = (p.moveSpeed || 196) * 0.36 * moveSpeedMult;
+    p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
+    p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
+
+    if (!inp.superHold) {
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+      p.state = 'idle';
+      tryStartGojoPurple(p, p.angle, { fromR: true });
+      return true;
+    }
+    if (p.gojoChargeTimer >= 0.18) {
+      if ((p.gojoOrbitLockTimer || 0) > 0) {
+        emitText(p.x, p.y - 34, 'ОРБИТА СИНЕГО АКТИВНА!', '#5ce1ff', 0.9);
+        p.gojoChargeKind = '';
+        p.gojoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if ((p.gojoPurple200Cd || 0) > 0) {
+        emitText(p.x, p.y - 34, `200% ФИОЛЕТОВЫЙ: ${p.gojoPurple200Cd.toFixed(1)}с`, '#c87aff', 0.9);
+        p.gojoChargeKind = '';
+        p.gojoChargeTimer = 0;
+        p.state = 'idle';
+        return true;
+      }
+      if (Math.random() < 32 * dt) {
+        const col = Math.random() < 0.34 ? '#4cc9ff' : Math.random() < 0.67 ? '#ff2e4c' : '#c084fc';
+        emitParticles(p.x + Math.cos(p.angle) * 28, p.y + Math.sin(p.angle) * 28, col, 1, 20, 120, 0.16, 0.34, 3.6);
+      }
+    }
+    if (p.gojoChargeTimer >= 0.65) {
+      p.state = 'gojo_purple200_cast';
+      p.stateTimer = 0;
+      p.gojoChargeKind = 'purple200';
+      p.gojoChargeTimer = 0.65;
+      p.superCastTimer = 0.65;
+      p.superCastMax = 1.3;
+      p.superCastKind = 'gojo_purple200';
+      return true;
+    }
+    return true;
+  }
+
+  // Годжо: финальная фаза каста 200% Пустого Фиолетового (дотягивает заряд до 1.3с и выпускает сферу)
   if (p.state === 'gojo_purple200_cast') {
     p.gojoChargeKind = 'purple200';
     p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;

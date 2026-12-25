@@ -852,6 +852,21 @@ function updatePlayer(p, inp, dt) {
     hero.offhandKind !== 'hakari_stance' &&
     hero.offhandKind !== 'yuta_rika' &&
     hero.offhandKind !== 'geto_summon';
+  // Ближники в PvE могут отменять последние 38% фазы recovery постановкой блока (ПКМ)
+  if (
+    canBlockClass &&
+    inp.block &&
+    p.state === 'recovery' &&
+    p.exhaustedTimer <= 0 &&
+    p.stamina > 2 &&
+    typeof isMeleeHeroForPveBalance === 'function' &&
+    isMeleeHeroForPveBalance(p) &&
+    p.stateTimer >= p.stateDuration * 0.62
+  ) {
+    p.state = 'idle';
+    p.stateTimer = 0;
+    p.whiffed = false;
+  }
   const wantsBlock = canBlockClass && inp.block && p.state === 'idle' && p.exhaustedTimer <= 0 && p.stamina > 2;
   if (wantsBlock && !p.blocking) {
     p.blocking = true;

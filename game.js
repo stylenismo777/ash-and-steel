@@ -482,6 +482,24 @@ function handleEntityDeath(victim, killer) {
       }
     }
     emitLog(`${victim.name} повержен!`, 'gold');
+    // «Кровь битвы»: убийство обычного моба ближником в PvE восстанавливает +6 ОЗ
+    const isRegularMob =
+      !victim.isBoss &&
+      !victim.isTrainingDummy &&
+      victim.archetype !== 'miniboss_necro' &&
+      victim.archetype !== 'miniboss_paladin' &&
+      victim.archetype !== 'boss_knight';
+    if (isRegularMob && killer && typeof isMeleeHeroForPveBalance === 'function' && isMeleeHeroForPveBalance(killer)) {
+      const killerEnt = players.find((pl) => pl.id === killer.id) || killer;
+      if (killerEnt && killerEnt.state !== 'dead' && killerEnt.hp > 0) {
+        const bloodHeal = Math.min(6, Math.max(0, killerEnt.maxHp - killerEnt.hp));
+        if (bloodHeal > 0) {
+          killerEnt.hp += bloodHeal;
+          emitParticles(killerEnt.x, killerEnt.y, '#7fe0a0', 8, 20, 95, 0.16, 0.36, 2.6);
+          emitText(killerEnt.x, killerEnt.y - 38, `+${bloodHeal} ОЗ`, '#7fe0a0', 0.9);
+        }
+      }
+    }
   } else {
     recordPlayerStat(victim, 'deaths', 1);
     if (gameMode === 'pvp' && killer && killer.isPlayer && killer.id !== victim.id) {

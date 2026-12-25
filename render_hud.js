@@ -1097,6 +1097,10 @@ function drawFighter(e) {
         chProg = clamp((e.gojoChargeTimer - 0.2) / 0.6, 0, 1);
         chCol = '#ff4d6a';
         chTitle = 'ЗАРЯЖЕННЫЙ КРАСНЫЙ';
+      } else if (e.state === 'gojo_r_hold' && (e.gojoChargeTimer || 0) >= 0.14) {
+        chProg = clamp((e.gojoChargeTimer - 0.14) / 1.16, 0, 1);
+        chCol = '#e879f9';
+        chTitle = '200% ФИОЛЕТОВЫЙ';
       } else if (e.state === 'gojo_purple200_cast' && (e.superCastTimer || 0) > 0) {
         chProg = clamp(1 - (e.superCastTimer || 0) / Math.max(0.01, e.superCastMax || 1.3), 0, 1);
         chCol = '#e879f9';
@@ -1748,9 +1752,19 @@ function syncHud() {
         : 'Кинжал'
       : meHero.weaponName;
   if (meHero.id === 'gojo') {
+    const sepSuperGojo = window.GameSettings.get().separateSuperBtn !== false;
     const pCd = me.gojoPurpleCd || 0;
     const rCd = me.rmbCooldown || 0;
-    ui.slotWeaponMeta.textContent = pCd > 0 ? `Ф: ${pCd.toFixed(1)}с` : rCd <= 0 ? 'Л+П: ФИОЛ.' : meHero.weaponMeta;
+    const oCd = me.gojoOrbitCd || 0;
+    ui.slotWeaponMeta.textContent = sepSuperGojo
+      ? oCd > 0
+        ? `ОРБ: ${oCd.toFixed(1)}с`
+        : meHero.weaponMeta
+      : pCd > 0
+        ? `Ф: ${pCd.toFixed(1)}с`
+        : rCd <= 0
+          ? 'Л+П: ФИОЛ.'
+          : meHero.weaponMeta;
   } else if (meHero.id === 'mahoraga' && (me.jjkAdaptStacks || 0) > 0) {
     ui.slotWeaponMeta.textContent = me.jjkPierceReady
       ? `ПРОБОЙ ${me.jjkAdaptStacks}/8`
@@ -1946,7 +1960,9 @@ function syncHud() {
       ui.slotSuper.title =
         meHero.id === 'fallen_paladin'
           ? `${supCfg.hint} [${keyLabel} / Q]`
-          : `${supCfg.hint} [${keyLabel}] (КД ${supCfg.cd}с)`;
+          : meHero.id === 'gojo'
+            ? `Клик [${keyLabel}]: Пустой Фиолетовый (КД 12с) • Удержание [${keyLabel}] (0.65с): 200% Фиолетовый (КД 60с)`
+            : `${supCfg.hint} [${keyLabel}] (КД ${supCfg.cd}с)`;
       if (ui.slotSuperIcon && ui.slotSuperIcon.dataset.superIcon !== supCfg.icon) {
         ui.slotSuperIcon.dataset.superIcon = supCfg.icon;
         ui.slotSuperIcon.innerHTML = getJjkSuperIconPath(supCfg.icon);
@@ -1977,6 +1993,26 @@ function syncHud() {
           ui.slotSuper.classList.add('skill-ready');
         } else {
           ui.slotSuperMeta.textContent = `${shards}/6 ОСК.`;
+          ui.slotSuper.classList.add('on-cd');
+          ui.slotSuper.classList.remove('skill-ready', 'skill-swap');
+        }
+      } else if (meHero.id === 'gojo' && !isActive && !isBlocked) {
+        const pCd = me.gojoPurpleCd || 0;
+        const p2Cd = me.gojoPurple200Cd || 0;
+        if (pCd <= 0.05 && p2Cd <= 0.05) {
+          ui.slotSuperMeta.textContent = 'Фиол. / 200%';
+          ui.slotSuper.classList.remove('on-cd', 'skill-swap');
+          ui.slotSuper.classList.add('skill-ready');
+        } else if (pCd <= 0.05) {
+          ui.slotSuperMeta.textContent = `Готов | ${Math.ceil(p2Cd)}с`;
+          ui.slotSuper.classList.remove('on-cd', 'skill-swap');
+          ui.slotSuper.classList.add('skill-ready');
+        } else if (p2Cd <= 0.05) {
+          ui.slotSuperMeta.textContent = `${pCd.toFixed(1)}с | 200%`;
+          ui.slotSuper.classList.remove('on-cd', 'skill-swap');
+          ui.slotSuper.classList.add('skill-ready');
+        } else {
+          ui.slotSuperMeta.textContent = `${pCd.toFixed(1)}с | ${Math.ceil(p2Cd)}с`;
           ui.slotSuper.classList.add('on-cd');
           ui.slotSuper.classList.remove('skill-ready', 'skill-swap');
         }
