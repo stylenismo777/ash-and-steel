@@ -373,11 +373,11 @@ function serializeEntity(e) {
     wxJz: Math.round((Number.isFinite(e.waxiddJumpZ) ? e.waxiddJumpZ : 0) * 10) / 10,
     wxSc: Math.round((Number.isFinite(e.waxiddStickyCd) ? e.waxiddStickyCd : 0) * 10) / 10,
     wxSl: (e.waxiddStickySlowTimer || 0) > 0 ? 1 : 0,
-    stPs: Math.round((e.gravPressSlowTimer || 0) * 100) / 100,
-    stOv: Math.round((e.gravOverloadTimer || 0) * 100) / 100,
-    stSt: e.gravStacks || 0,
-    stOc: e.gravOrbCount || 0,
-    stDr: Math.round((e.gravDrawTimer || 0) * 100) / 100,
+    stPs: Math.round((Number.isFinite(e.gravPressSlowTimer) ? e.gravPressSlowTimer : 0) * 100) / 100,
+    stOv: Math.round((Number.isFinite(e.gravOverloadTimer) ? e.gravOverloadTimer : 0) * 100) / 100,
+    stSt: Number.isFinite(e.gravStacks) ? e.gravStacks : 0,
+    stOc: Number.isFinite(e.gravOrbCount) ? e.gravOrbCount : 0,
+    stDr: Math.round((Number.isFinite(e.gravDrawTimer) ? e.gravDrawTimer : 0) * 100) / 100,
     stPa: e.gravPressActive ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
@@ -649,10 +649,15 @@ function sendSnapshot() {
       r: sal.radius || 130
     })),
     stA: (typeof stylenismoArcs !== 'undefined' ? stylenismoArcs : []).map((a) => ({
-      id: a.id,
-      o: a.ownerId,
+      id: a.id || '',
+      o: a.ownerId || '',
       tm: a.team || '',
-      pts: Array.isArray(a.points) ? a.points.map((pt) => [Math.round(pt.x || 0), Math.round(pt.y || 0)]) : [],
+      pts: Array.isArray(a.points)
+        ? a.points.map((pt) => [
+            Math.round(Number.isFinite(pt && pt.x) ? pt.x : 0),
+            Math.round(Number.isFinite(pt && pt.y) ? pt.y : 0)
+          ])
+        : [],
       l: Math.round((Number.isFinite(a.life) ? a.life : 0) * 100) / 100,
       ml: Number.isFinite(a.maxLife) ? a.maxLife : 4.5,
       dr: a.drawing ? 1 : 0
@@ -992,7 +997,12 @@ function applySnapshot(msg) {
       id: a.id || '',
       ownerId: a.o || '',
       team: a.tm || '',
-      points: Array.isArray(a.pts) ? a.pts.map((pt) => ({ x: pt[0] || 0, y: pt[1] || 0 })) : [],
+      points: Array.isArray(a.pts)
+        ? a.pts.map((pt) => ({
+            x: Array.isArray(pt) && Number.isFinite(pt[0]) ? pt[0] : 0,
+            y: Array.isArray(pt) && Number.isFinite(pt[1]) ? pt[1] : 0
+          }))
+        : [],
       life: Number.isFinite(a.l) ? a.l : 0,
       maxLife: Number.isFinite(a.ml) ? a.ml : 4.5,
       drawing: !!a.dr

@@ -1610,7 +1610,7 @@
       attackReach: 440,
       attackArc: 0.5,
       windup: 0.12,
-      recovery: 0.34,
+      recovery: 0.4,
       staminaCost: 14,
       blockMult: 1.0,
       armor: 0.1,

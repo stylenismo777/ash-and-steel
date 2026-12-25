@@ -544,6 +544,17 @@ function resetTrainingCooldownsAndVitals() {
   if (dummy) {
     dummy.hp = dummy.maxHp;
     dummy.stamina = dummy.maxStamina;
+    dummy.gravOrbCount = 0;
+    dummy.gravDrawTimer = 0;
+    dummy.gravRmbHolding = false;
+    dummy.gravRmbHold = 0;
+    dummy.gravPressActive = false;
+    dummy.gravPressTimer = 0;
+    dummy.gravDrawArcId = '';
+    if (dummy.state === 'grav_draw' || dummy.state === 'grav_ult_cast') {
+      dummy.state = 'idle';
+      dummy.stateTimer = 0;
+    }
     clearEntityDebuffsForTraining(dummy);
   }
 

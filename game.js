@@ -475,6 +475,9 @@ function handleEntityDeath(victim, killer) {
   victim.waxiddRmbHold = 0;
   victim.gravRmbHolding = false;
   victim.gravRmbHold = 0;
+  if (typeof abortOrFinalizeStylenismoDraw === 'function') {
+    abortOrFinalizeStylenismoDraw(victim, true);
+  }
   victim.gravDrawTimer = 0;
   victim.gravDrawArcId = '';
   if (victim.gravPressActive && typeof stopStylenismoPress === 'function') {
