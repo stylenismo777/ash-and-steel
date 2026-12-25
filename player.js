@@ -1405,7 +1405,10 @@ function updatePlayer(p, inp, dt) {
     for (const target of [...players, ...enemies]) {
       checkMeleeHit(p, target);
     }
-    // Удары ближнего боя по тотемам Демонического Колосса
+    // Удары ближнего боя по тотемам Демонического Колосса и катящимся бочкам
+    if (typeof tryHitRollingBarrelMelee === 'function') {
+      tryHitRollingBarrelMelee(p);
+    }
     if (!p.totemHitIds) p.totemHitIds = new Set();
     for (let ti = colossusTotems.length - 1; ti >= 0; ti--) {
       const tot = colossusTotems[ti];

@@ -625,6 +625,13 @@ function updateProjectiles(dt) {
       continue;
     }
 
+    // Проверка попадания по катящимся взрывным бочкам (Глава II)
+    if (typeof tryHitRollingBarrelProjectile === 'function' && tryHitRollingBarrelProjectile(pr)) {
+      if (pr.kind === 'fireball') detonateFireball(pr, null);
+      projectiles.splice(i, 1);
+      continue;
+    }
+
     // Проверка попадания по тотемам Демонического Колосса (3 удара по каждому!)
     let hitTotem = null;
     if (pr.ownerIsPlayer) {
