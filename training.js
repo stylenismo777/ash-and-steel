@@ -25,7 +25,7 @@ const TRAINING_HERO_SHORT_NAMES = {
   hakari: 'Хакари',
   yuta: 'Юта',
   geto: 'Гето',
-  fallen_paladin: 'Падший'
+  fallen_paladin: 'НикитаМекс'
 };
 
 const trainingState = {

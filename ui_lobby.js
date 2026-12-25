@@ -1494,7 +1494,7 @@ function handleUnlockFriendsHeroes() {
     setFriendsHeroesUnlocked();
     sfx.ensureContext();
     sfx.playByName('parry');
-    addLogLocal('Открыта секретная вкладка «Свои герои» (код 777): Падший Паладин доступен в выборе героев и на Полигоне!', 'gold');
+    addLogLocal('Открыта секретная вкладка «Свои герои» (код 777): НикитаМекс доступен в выборе героев и на Полигоне!', 'gold');
   }
   syncSecretFriendsUi();
   if (window.GameSettings) {
