@@ -206,8 +206,8 @@
     shieldDuration: 11.0,
 
     // Скелеты: 2 в соло (1+1), 4 вдвоём (2+2), 6 втроём (3+3); КД идёт строго после смерти пачки
-    summonCooldownSolo: 10.0,
-    summonCooldownCoop: 11.0,
+    summonCooldownSolo: 7.5,
+    summonCooldownCoop: 8.5,
     skeletonGuardCooldown: 4.6,
 
     // Самонаводящийся череп проклятия

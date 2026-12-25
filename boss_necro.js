@@ -210,6 +210,7 @@ function damageNecromancer(necro, rawDmg, attacker) {
       // Костяной Голем и мелкие скелеты погибают автоматически при смерти Некроманта!
       for (const en of enemies) {
         if (
+          !en.isFpSkeleton &&
           (en.archetype === 'bone_golem' || en.archetype === 'skeleton_melee' || en.archetype === 'skeleton_archer') &&
           en.state !== 'dead'
         ) {
@@ -456,7 +457,7 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
     const packPairs = pCount; // 1+1, 2+2, 3+3
     const maxAliveSkel = packPairs * 2;
     const aliveSkelList = enemies.filter(
-      (en) => en.state !== 'dead' && (en.archetype === 'skeleton_melee' || en.archetype === 'skeleton_archer')
+      (en) => en.state !== 'dead' && !en.isFpSkeleton && (en.archetype === 'skeleton_melee' || en.archetype === 'skeleton_archer')
     );
     const aliveSkel = aliveSkelList.length;
 
@@ -475,9 +476,10 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
         const sx1 = clamp(e.x + Math.cos(a1) * 78, TILE * 2, WORLD_W - TILE * 2);
         const sy1 = clamp(e.y + Math.sin(a1) * 78, TILE * 2, WORLD_H - TILE * 2);
         const mSk = createEnemy(`sk_m_${Date.now()}_${k}`, sx1, sy1, 'skeleton_melee', 1.0);
-        mSk.state = 'recover';
-        mSk.stateTimer = 0.85;
-        mSk.attackCd = 1.1;
+        mSk.state = 'recovery';
+        mSk.stateTimer = 0;
+        mSk.stateDuration = 0.85;
+        mSk.decisionCooldown = 0.95;
         resolveCircleRects(mSk);
         enemies.push(mSk);
       }
@@ -486,9 +488,10 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
         const sx2 = clamp(e.x + Math.cos(a2) * 86, TILE * 2, WORLD_W - TILE * 2);
         const sy2 = clamp(e.y + Math.sin(a2) * 86, TILE * 2, WORLD_H - TILE * 2);
         const aSk = createEnemy(`sk_a_${Date.now()}_${k}`, sx2, sy2, 'skeleton_archer', 1.0);
-        aSk.state = 'recover';
-        aSk.stateTimer = 0.85;
-        aSk.attackCd = 1.1;
+        aSk.state = 'recovery';
+        aSk.stateTimer = 0;
+        aSk.stateDuration = 0.85;
+        aSk.decisionCooldown = 0.95;
         resolveCircleRects(aSk);
         enemies.push(aSk);
       }
@@ -502,7 +505,7 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
 
   // 2б. Финал III фазы (если Голем убит раньше спада щита): призывает 1 случайного скелета строго после паузы 8.5с
   if (e.necroPhase === 3 && e.necroDesperateFinal) {
-    const aliveSkel = enemies.filter((en) => en.state !== 'dead' && (en.archetype === 'skeleton_melee' || en.archetype === 'skeleton_archer')).length;
+    const aliveSkel = enemies.filter((en) => en.state !== 'dead' && !en.isFpSkeleton && (en.archetype === 'skeleton_melee' || en.archetype === 'skeleton_archer')).length;
     const maxFinSkel = Math.max(1, Math.min(3, players.length));
     if (aliveSkel >= maxFinSkel) {
       e.necroSummonCd = Math.max(e.necroSummonCd || 0, 8.5);
@@ -512,9 +515,10 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
       const sy = clamp(e.y + Math.sin(a1) * 78, TILE * 2, WORLD_H - TILE * 2);
       const arch = Math.random() < 0.5 ? 'skeleton_melee' : 'skeleton_archer';
       const sk = createEnemy(`sk_fin_${Date.now()}`, sx, sy, arch, 1.0);
-      sk.state = 'recover';
-      sk.stateTimer = 0.85;
-      sk.attackCd = 1.1;
+      sk.state = 'recovery';
+      sk.stateTimer = 0;
+      sk.stateDuration = 0.85;
+      sk.decisionCooldown = 0.95;
       resolveCircleRects(sk);
       enemies.push(sk);
       e.necroSummonCd = 8.5;

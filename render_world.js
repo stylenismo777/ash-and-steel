@@ -302,11 +302,15 @@ function drawArcherClones() {
     ctx.restore();
 
     if (cl.ownerId === getMyPlayerId()) {
+      const skKey =
+        window.GameSettings && typeof window.GameSettings.formatKeyCode === 'function'
+          ? window.GameSettings.formatKeyCode(window.GameSettings.getBind('skill'))
+          : 'E';
       ctx.save();
       ctx.font = 'bold 10px Consolas, "Courier New", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#aef2b8';
-      ctx.fillText('КЛОН [E — ОБМЕН]', cl.x, cl.y - cl.radius - 13);
+      ctx.fillText(`КЛОН [${skKey} — ОБМЕН]`, cl.x, cl.y - cl.radius - 13);
       ctx.restore();
     }
   }

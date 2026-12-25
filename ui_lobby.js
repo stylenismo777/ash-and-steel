@@ -1923,7 +1923,12 @@ window.addEventListener('mouseup', (e) => {
   }
 });
 
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Блокируем контекстное меню браузера по всей игре (включая иконки HUD), но оставляем в полях ввода (коды/адреса)
+document.addEventListener('contextmenu', (e) => {
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  e.preventDefault();
+});
 
 window.addEventListener('blur', () => {
   keys.clear();
