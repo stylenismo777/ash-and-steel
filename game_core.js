@@ -189,7 +189,8 @@ const devState = {
   godMode: false,
   infStamina: false,
   noDebuffs: false,
-  infSkills: false
+  infSkills: false,
+  guaranteedBarrel: false
 };
 
 function isDevGodModeFor(entity) {
@@ -417,6 +418,7 @@ const ui = {
   btnDevGotoMiniboss: document.getElementById('btn-dev-goto-miniboss'),
   devRoomSelect: document.getElementById('dev-room-select'),
   btnDevGotoRoom: document.getElementById('btn-dev-goto-room'),
+  btnDevSpawnBarrel: document.getElementById('btn-dev-spawn-barrel'),
   devJjkMapSelect: document.getElementById('dev-jjk-map-select'),
   btnDevGotoJjkMap: document.getElementById('btn-dev-goto-jjk-map'),
   btnDevGotoBoss: document.getElementById('btn-dev-goto-boss'),

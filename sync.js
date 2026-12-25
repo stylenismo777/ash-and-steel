@@ -371,6 +371,7 @@ function serializeEntity(e) {
     fpSc: Math.round((e.fpSlamCharge || 0) * 100) / 100,
     fpCd: Math.round((e.fpSlamCd || 0) * 10) / 10,
     wxJz: Math.round((Number.isFinite(e.waxiddJumpZ) ? e.waxiddJumpZ : 0) * 10) / 10,
+    spJz: Math.round((Number.isFinite(e.springJumpZ) ? e.springJumpZ : 0) * 10) / 10,
     wxSc: Math.round((Number.isFinite(e.waxiddStickyCd) ? e.waxiddStickyCd : 0) * 10) / 10,
     wxSl: (e.waxiddStickySlowTimer || 0) > 0 ? 1 : 0,
     stPs: Math.round((Number.isFinite(e.gravPressSlowTimer) ? e.gravPressSlowTimer : 0) * 100) / 100,
@@ -1249,6 +1250,7 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.fpSlamCharge = s.fpSc || 0;
     e.fpSlamCd = s.fpCd || 0;
     e.waxiddJumpZ = s.wxJz || 0;
+    e.springJumpZ = s.spJz || 0;
     e.waxiddStickyCd = s.wxSc || 0;
     e.waxiddStickySlowTimer = s.wxSl ? 0.5 : 0;
     e.gravPressSlowTimer = s.stPs || 0;

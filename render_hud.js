@@ -865,10 +865,12 @@ function drawFighter(e) {
     ctx.restore();
   }
 
-  // Тень под бойцом
+  // Тень под бойцом (при подбросе пружиной слегка сжимается)
+  const springZ = e.springJumpZ || 0;
+  const shadowShrink = springZ > 0.2 ? clamp(1 - springZ / 75, 0.62, 1) : 1;
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.beginPath();
-  ctx.ellipse(2, 6, e.radius + 3, e.radius * 0.78, 0, 0, TAU);
+  ctx.ellipse(2, 6, (e.radius + 3) * shadowShrink, e.radius * 0.78 * shadowShrink, 0, 0, TAU);
   ctx.fill();
 
   // Подсветка-кольцо под ногами игроков в мультиплеере (чтобы легко отличать союзников от соперников)
@@ -922,6 +924,11 @@ function drawFighter(e) {
     ctx.restore();
   }
 
+  if (springZ > 0.2) {
+    ctx.translate(0, -springZ);
+    const airScale = 1 + springZ * 0.005;
+    ctx.scale(airScale, airScale);
+  }
   ctx.rotate(e.angle);
   const bob = Math.sin(e.stepPhase) * 1.4;
   const isGolem = !isP && e.archetype === 'bone_golem';

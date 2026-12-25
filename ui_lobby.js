@@ -1322,6 +1322,32 @@ function syncDevWaveBtn() {
   if (ui.btnDevGotoJjkMap) {
     ui.btnDevGotoJjkMap.disabled = net.isGuest();
   }
+  if (ui.btnDevSpawnBarrel) {
+    ui.btnDevSpawnBarrel.disabled = net.isGuest();
+    const inActiveBattle = hasStartedGame && !gameOver && players.length > 0;
+    if (!inActiveBattle && devState.guaranteedBarrel) {
+      ui.btnDevSpawnBarrel.textContent = '✓ Бочка гарантирована (через 2с в Гл. II)';
+    } else {
+      ui.btnDevSpawnBarrel.textContent = 'Запустить бочку (Гл. II)';
+    }
+  }
+}
+
+function devSpawnBarrel() {
+  if (net.isGuest()) return;
+  const inActiveBattle = hasStartedGame && !gameOver && players.length > 0;
+  if (inActiveBattle) {
+    markRunDevTainted();
+    if (typeof spawnRollingBarrel === 'function') {
+      spawnRollingBarrel(currentMap);
+      emitText(WORLD_W * 0.5, WORLD_H * 0.25, 'БОЧКА ЗАПУЩЕНА!', '#ff9648', 1.15);
+    }
+    closeDevModal();
+  } else {
+    devState.guaranteedBarrel = true;
+    syncDevWaveBtn();
+    addLogLocal('[DEV] Гарантированная бочка активирована: вылетит через 2.0с после старта арены Главы II.', 'gold');
+  }
 }
 
 function devSkipWave() {
@@ -2791,6 +2817,7 @@ if (ui.devMinibossSelect) {
 }
 if (ui.btnDevGotoMiniboss) ui.btnDevGotoMiniboss.addEventListener('click', devGotoMiniBoss);
 if (ui.btnDevGotoRoom) ui.btnDevGotoRoom.addEventListener('click', devGotoRoom);
+if (ui.btnDevSpawnBarrel) ui.btnDevSpawnBarrel.addEventListener('click', devSpawnBarrel);
 if (ui.btnDevGotoJjkMap) ui.btnDevGotoJjkMap.addEventListener('click', devGotoJjkMap);
 if (ui.btnDevGotoBoss) ui.btnDevGotoBoss.addEventListener('click', devGotoBoss);
 if (ui.btnDevColossusS4) ui.btnDevColossusS4.addEventListener('click', () => devSetBossPhase(4));

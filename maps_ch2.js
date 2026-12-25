@@ -70,7 +70,7 @@
   // ОПИСАНИЕ ВСЕХ 11 КАРТ ГЛАВЫ II
   // ============================================================================
   const CH2_ROOMS = {
-    // 1. Сумеречная Опушка (20×14, средняя, forest)
+    // 1. Сумеречная Опушка (30×20, средняя, forest)
     forest_glade: {
       id: 'forest_glade',
       chapterId: CH2_CHAPTER_ID,
@@ -78,8 +78,8 @@
       surfaceKind: 'forest',
       name: 'Сумеречная Опушка',
       shortDesc: 'Средняя лесная поляна со старыми дубами и мшистыми пнями',
-      cols: 20,
-      rows: 14,
+      cols: 30,
+      rows: 20,
       tile: TILE,
       decorPreset: 'forest_glade',
       theme: {
@@ -105,16 +105,21 @@
         sparkB: '#ffe294'
       },
       pillars: [
-        makePillar(4, 3, 1, 1, 'tree'),
-        makePillar(15, 3, 1, 1, 'tree'),
-        makePillar(5, 9, 1, 1, 'stump'),
-        makePillar(14, 9, 1, 1, 'stump'),
-        makePillar(9, 5, 2, 1, 'boulder')
+        makePillar(6, 4, 1, 1, 'tree'),
+        makePillar(23, 4, 1, 1, 'tree'),
+        makePillar(5, 13, 1, 1, 'stump'),
+        makePillar(24, 13, 1, 1, 'stump'),
+        makePillar(14, 6, 2, 1, 'boulder'),
+        makePillar(10, 14, 1, 1, 'tree'),
+        makePillar(19, 14, 1, 1, 'tree')
       ],
-      braziers: makeCornerLights(20, 14, 'campfire')
+      braziers: [
+        ...makeCornerLights(30, 20, 'campfire'),
+        { x: 15 * TILE, y: TILE * 2.2, kind: 'campfire' }
+      ]
     },
 
-    // 2. Гоблинская Застава (18×12, компактная, dirt)
+    // 2. Гоблинская Застава (26×18, компактная, dirt)
     forest_goblin_camp: {
       id: 'forest_goblin_camp',
       chapterId: CH2_CHAPTER_ID,
@@ -122,8 +127,8 @@
       surfaceKind: 'dirt',
       name: 'Гоблинская Застава',
       shortDesc: 'Компактный лагерь среди частоколов, тотемов и костров',
-      cols: 18,
-      rows: 12,
+      cols: 26,
+      rows: 18,
       tile: TILE,
       decorPreset: 'forest_goblin_camp',
       theme: {
@@ -149,18 +154,20 @@
         sparkB: '#ffd97a'
       },
       pillars: [
-        makePillar(4, 3, 1, 1, 'totem'),
-        makePillar(13, 3, 1, 1, 'totem'),
-        makePillar(4, 8, 1, 1, 'stump'),
-        makePillar(13, 8, 1, 1, 'stump')
+        makePillar(5, 4, 1, 1, 'totem'),
+        makePillar(20, 4, 1, 1, 'totem'),
+        makePillar(6, 12, 1, 1, 'stump'),
+        makePillar(19, 12, 1, 1, 'stump'),
+        makePillar(10, 7, 1, 1, 'totem'),
+        makePillar(15, 7, 1, 1, 'totem')
       ],
       braziers: [
-        ...makeCornerLights(18, 12, 'campfire'),
-        { x: 9 * TILE, y: 5.5 * TILE, kind: 'campfire' }
+        ...makeCornerLights(26, 18, 'campfire'),
+        { x: 13 * TILE, y: 9 * TILE, kind: 'campfire' }
       ]
     },
 
-    // 3. Руины Друидов (22×15, просторная, stone)
+    // 3. Руины Друидов (33×22, просторная, stone)
     forest_druid_ruins: {
       id: 'forest_druid_ruins',
       chapterId: CH2_CHAPTER_ID,
@@ -168,8 +175,8 @@
       surfaceKind: 'stone',
       name: 'Руины Друидов',
       shortDesc: 'Просторное древнее капище с рунными менгирами и каменными плитами',
-      cols: 22,
-      rows: 15,
+      cols: 33,
+      rows: 22,
       tile: TILE,
       decorPreset: 'forest_druid_ruins',
       theme: {
@@ -195,19 +202,21 @@
         sparkB: '#d6fff0'
       },
       pillars: [
-        makePillar(5, 4, 1, 1, 'menhir'),
-        makePillar(16, 4, 1, 1, 'menhir'),
-        makePillar(5, 10, 1, 1, 'menhir'),
-        makePillar(16, 10, 1, 1, 'menhir'),
-        makePillar(10, 4, 2, 1, 'obelisk')
+        makePillar(6, 5, 1, 1, 'menhir'),
+        makePillar(26, 5, 1, 1, 'menhir'),
+        makePillar(6, 16, 1, 1, 'menhir'),
+        makePillar(26, 16, 1, 1, 'menhir'),
+        makePillar(15, 5, 2, 1, 'obelisk'),
+        makePillar(11, 11, 1, 1, 'menhir'),
+        makePillar(21, 11, 1, 1, 'menhir')
       ],
       braziers: [
-        ...makeCornerLights(22, 15, 'crystal'),
-        { x: 11 * TILE, y: 7.5 * TILE, kind: 'altar' }
+        ...makeCornerLights(33, 22, 'crystal'),
+        { x: 16.5 * TILE, y: 11 * TILE, kind: 'altar' }
       ]
     },
 
-    // 4. Туманная Топь (21×14, средняя, swamp)
+    // 4. Туманная Топь (31×21, средняя, swamp)
     forest_swamp: {
       id: 'forest_swamp',
       chapterId: CH2_CHAPTER_ID,
@@ -215,8 +224,8 @@
       surfaceKind: 'swamp',
       name: 'Туманная Топь',
       shortDesc: 'Вязкое болото с корягами, замшелыми деревьями и гнилостными огоньками',
-      cols: 21,
-      rows: 14,
+      cols: 31,
+      rows: 21,
       tile: TILE,
       decorPreset: 'forest_swamp',
       theme: {
@@ -243,16 +252,21 @@
         puddles: true
       },
       pillars: [
-        makePillar(4, 4, 1, 1, 'tree'),
-        makePillar(16, 4, 1, 1, 'tree'),
-        makePillar(7, 8, 1, 1, 'stump'),
-        makePillar(13, 8, 1, 1, 'stump'),
-        makePillar(10, 4, 1, 1, 'boulder')
+        makePillar(5, 5, 1, 1, 'tree'),
+        makePillar(25, 5, 1, 1, 'tree'),
+        makePillar(6, 15, 1, 1, 'tree'),
+        makePillar(24, 15, 1, 1, 'tree'),
+        makePillar(10, 12, 1, 1, 'stump'),
+        makePillar(20, 12, 1, 1, 'stump'),
+        makePillar(15, 5, 1, 1, 'boulder')
       ],
-      braziers: makeCornerLights(21, 14, 'crystal')
+      braziers: [
+        ...makeCornerLights(31, 21, 'crystal'),
+        { x: 15.5 * TILE, y: TILE * 2.2, kind: 'crystal' }
+      ]
     },
 
-    // 5. Волчье Ущелье (23×13, вытянутая, stone)
+    // 5. Волчье Ущелье (34×19, вытянутая, stone)
     forest_wolf_gorge: {
       id: 'forest_wolf_gorge',
       chapterId: CH2_CHAPTER_ID,
@@ -260,8 +274,8 @@
       surfaceKind: 'stone',
       name: 'Волчье Ущелье',
       shortDesc: 'Вытянутое скалистое ущелье с валунами и узкими флангами',
-      cols: 23,
-      rows: 13,
+      cols: 34,
+      rows: 19,
       tile: TILE,
       decorPreset: 'forest_wolf_gorge',
       theme: {
@@ -287,19 +301,22 @@
         sparkB: '#ffe2a6'
       },
       pillars: [
-        makePillar(5, 3, 2, 1, 'boulder'),
-        makePillar(16, 3, 2, 1, 'boulder'),
-        makePillar(6, 9, 1, 1, 'boulder'),
-        makePillar(16, 9, 1, 1, 'boulder'),
-        makePillar(11, 5, 1, 2, 'tree')
+        makePillar(6, 4, 2, 1, 'boulder'),
+        makePillar(26, 4, 2, 1, 'boulder'),
+        makePillar(7, 13, 2, 1, 'boulder'),
+        makePillar(25, 13, 2, 1, 'boulder'),
+        makePillar(16, 6, 1, 2, 'tree'),
+        makePillar(12, 12, 1, 1, 'boulder'),
+        makePillar(21, 12, 1, 1, 'boulder')
       ],
       braziers: [
-        ...makeCornerLights(23, 13, 'campfire'),
-        { x: 11.5 * TILE, y: TILE * 2.1, kind: 'campfire' }
+        ...makeCornerLights(34, 19, 'campfire'),
+        { x: 17 * TILE, y: TILE * 2.1, kind: 'campfire' },
+        { x: 17 * TILE, y: 19 * TILE - TILE * 2.1, kind: 'campfire' }
       ]
     },
 
-    // 6. Священная Поляна (24×16, большая, forest)
+    // 6. Священная Поляна (36×24, большая, forest)
     forest_sacred_meadow: {
       id: 'forest_sacred_meadow',
       chapterId: CH2_CHAPTER_ID,
@@ -307,8 +324,8 @@
       surfaceKind: 'forest',
       name: 'Священная Поляна',
       shortDesc: 'Просторная солнечная поляна с вековыми деревьями и древними менгирами',
-      cols: 24,
-      rows: 16,
+      cols: 36,
+      rows: 24,
       tile: TILE,
       decorPreset: 'forest_sacred_meadow',
       theme: {
@@ -334,17 +351,19 @@
         sparkB: '#fff9d6'
       },
       pillars: [
-        makePillar(5, 4, 1, 1, 'tree'),
-        makePillar(18, 4, 1, 1, 'tree'),
-        makePillar(5, 11, 1, 1, 'tree'),
-        makePillar(18, 11, 1, 1, 'tree'),
-        makePillar(9, 7, 1, 1, 'menhir'),
-        makePillar(14, 7, 1, 1, 'menhir')
+        makePillar(6, 5, 1, 1, 'tree'),
+        makePillar(29, 5, 1, 1, 'tree'),
+        makePillar(6, 18, 1, 1, 'tree'),
+        makePillar(29, 18, 1, 1, 'tree'),
+        makePillar(13, 8, 1, 1, 'menhir'),
+        makePillar(22, 8, 1, 1, 'menhir'),
+        makePillar(13, 15, 1, 1, 'menhir'),
+        makePillar(22, 15, 1, 1, 'menhir')
       ],
       braziers: [
-        ...makeCornerLights(24, 16, 'altar'),
-        { x: 12 * TILE, y: TILE * 2.3, kind: 'crystal' },
-        { x: 12 * TILE, y: 16 * TILE - TILE * 2.3, kind: 'crystal' }
+        ...makeCornerLights(36, 24, 'altar'),
+        { x: 18 * TILE, y: TILE * 2.3, kind: 'crystal' },
+        { x: 18 * TILE, y: 24 * TILE - TILE * 2.3, kind: 'crystal' }
       ]
     },
 
@@ -352,7 +371,7 @@
     // 4 АРЕНЫ МИНИ-БОССОВ — ДУХОВ СТИХИЙ (5-Я КОМНАТА ГЛАВЫ II)
     // ========================================================================
 
-    // 7. Горнило Лесного Огня (21×14, fire, ash)
+    // 7. Горнило Лесного Огня (32×21, fire, ash)
     forest_spirit_fire: {
       id: 'forest_spirit_fire',
       chapterId: CH2_CHAPTER_ID,
@@ -363,8 +382,8 @@
       surfaceKind: 'ash',
       name: 'Горнило Лесного Огня',
       shortDesc: 'Выжженная просека Духа Огня с обсидиановыми обелисками и тлеющими трещинами',
-      cols: 21,
-      rows: 14,
+      cols: 32,
+      rows: 21,
       tile: TILE,
       decorPreset: 'forest_spirit_fire',
       theme: {
@@ -390,19 +409,21 @@
         sparkB: '#ffe28a'
       },
       pillars: [
-        makePillar(5, 4, 1, 1, 'obelisk'),
-        makePillar(15, 4, 1, 1, 'obelisk'),
-        makePillar(5, 9, 1, 1, 'obelisk'),
-        makePillar(15, 9, 1, 1, 'obelisk')
+        makePillar(6, 5, 1, 1, 'obelisk'),
+        makePillar(25, 5, 1, 1, 'obelisk'),
+        makePillar(6, 15, 1, 1, 'obelisk'),
+        makePillar(25, 15, 1, 1, 'obelisk'),
+        makePillar(11, 10, 1, 1, 'obelisk'),
+        makePillar(20, 10, 1, 1, 'obelisk')
       ],
       braziers: [
-        ...makeCornerLights(21, 14, 'campfire'),
-        { x: 10.5 * TILE, y: TILE * 2.1, kind: 'altar' },
-        { x: 10.5 * TILE, y: 14 * TILE - TILE * 2.1, kind: 'altar' }
+        ...makeCornerLights(32, 21, 'campfire'),
+        { x: 16 * TILE, y: TILE * 2.1, kind: 'altar' },
+        { x: 16 * TILE, y: 21 * TILE - TILE * 2.1, kind: 'altar' }
       ]
     },
 
-    // 8. Озеро Тихих Вод (21×14, water, marble)
+    // 8. Озеро Тихих Вод (32×21, water, marble)
     forest_spirit_water: {
       id: 'forest_spirit_water',
       chapterId: CH2_CHAPTER_ID,
@@ -413,8 +434,8 @@
       surfaceKind: 'marble',
       name: 'Озеро Тихих Вод',
       shortDesc: 'Светлое святилище Духа Воды среди зеркальной глади и хрустальных колонн',
-      cols: 21,
-      rows: 14,
+      cols: 32,
+      rows: 21,
       tile: TILE,
       decorPreset: 'forest_spirit_water',
       theme: {
@@ -441,19 +462,21 @@
         puddles: true
       },
       pillars: [
-        makePillar(5, 4, 1, 1, 'menhir'),
-        makePillar(15, 4, 1, 1, 'menhir'),
-        makePillar(5, 9, 1, 1, 'menhir'),
-        makePillar(15, 9, 1, 1, 'menhir')
+        makePillar(6, 5, 1, 1, 'menhir'),
+        makePillar(25, 5, 1, 1, 'menhir'),
+        makePillar(6, 15, 1, 1, 'menhir'),
+        makePillar(25, 15, 1, 1, 'menhir'),
+        makePillar(11, 10, 1, 1, 'menhir'),
+        makePillar(20, 10, 1, 1, 'menhir')
       ],
       braziers: [
-        ...makeCornerLights(21, 14, 'crystal'),
-        { x: 10.5 * TILE, y: TILE * 2.1, kind: 'crystal' },
-        { x: 10.5 * TILE, y: 14 * TILE - TILE * 2.1, kind: 'crystal' }
+        ...makeCornerLights(32, 21, 'crystal'),
+        { x: 16 * TILE, y: TILE * 2.1, kind: 'crystal' },
+        { x: 16 * TILE, y: 21 * TILE - TILE * 2.1, kind: 'crystal' }
       ]
     },
 
-    // 9. Каменный Кряж (20×14, earth, stone)
+    // 9. Каменный Кряж (30×21, earth, stone)
     forest_spirit_earth: {
       id: 'forest_spirit_earth',
       chapterId: CH2_CHAPTER_ID,
@@ -464,8 +487,8 @@
       surfaceKind: 'stone',
       name: 'Каменный Кряж',
       shortDesc: 'Монументальное плато Духа Земли с массивными глыбами и рунами',
-      cols: 20,
-      rows: 14,
+      cols: 30,
+      rows: 21,
       tile: TILE,
       decorPreset: 'forest_spirit_earth',
       theme: {
@@ -491,15 +514,20 @@
         sparkB: '#fff0be'
       },
       pillars: [
-        makePillar(4, 4, 2, 1, 'boulder'),
+        makePillar(5, 5, 2, 1, 'boulder'),
+        makePillar(23, 5, 2, 1, 'boulder'),
+        makePillar(5, 15, 2, 1, 'boulder'),
+        makePillar(23, 15, 2, 1, 'boulder'),
         makePillar(14, 4, 2, 1, 'boulder'),
-        makePillar(4, 9, 2, 1, 'boulder'),
-        makePillar(14, 9, 2, 1, 'boulder')
+        makePillar(14, 16, 2, 1, 'boulder')
       ],
-      braziers: makeCornerLights(20, 14, 'altar')
+      braziers: [
+        ...makeCornerLights(30, 21, 'altar'),
+        { x: 15 * TILE, y: TILE * 2.1, kind: 'altar' }
+      ]
     },
 
-    // 10. Вершина Ветров (22×15, wind, stone)
+    // 10. Вершина Ветров (34×22, wind, stone)
     forest_spirit_wind: {
       id: 'forest_spirit_wind',
       chapterId: CH2_CHAPTER_ID,
@@ -510,8 +538,8 @@
       surfaceKind: 'stone',
       name: 'Вершина Ветров',
       shortDesc: 'Высокогорное плато Духа Ветра, овеваемое бирюзовыми потоками',
-      cols: 22,
-      rows: 15,
+      cols: 34,
+      rows: 22,
       tile: TILE,
       decorPreset: 'forest_spirit_wind',
       theme: {
@@ -537,15 +565,17 @@
         sparkB: '#ecfffa'
       },
       pillars: [
-        makePillar(5, 4, 1, 1, 'obelisk'),
-        makePillar(16, 4, 1, 1, 'obelisk'),
-        makePillar(5, 10, 1, 1, 'obelisk'),
-        makePillar(16, 10, 1, 1, 'obelisk')
+        makePillar(6, 5, 1, 1, 'obelisk'),
+        makePillar(27, 5, 1, 1, 'obelisk'),
+        makePillar(6, 16, 1, 1, 'obelisk'),
+        makePillar(27, 16, 1, 1, 'obelisk'),
+        makePillar(12, 10, 1, 1, 'obelisk'),
+        makePillar(21, 10, 1, 1, 'obelisk')
       ],
       braziers: [
-        ...makeCornerLights(22, 15, 'crystal'),
-        { x: TILE * 2.2, y: 7.5 * TILE, kind: 'crystal' },
-        { x: 22 * TILE - TILE * 2.2, y: 7.5 * TILE, kind: 'crystal' }
+        ...makeCornerLights(34, 22, 'crystal'),
+        { x: TILE * 2.2, y: 11 * TILE, kind: 'crystal' },
+        { x: 34 * TILE - TILE * 2.2, y: 11 * TILE, kind: 'crystal' }
       ]
     },
 
@@ -553,7 +583,7 @@
     // ФИНАЛЬНАЯ 10-Я АРЕНА ГЛАВЫ II
     // ========================================================================
 
-    // 11. Сердце Мирового Древа (24×16, boss, forest)
+    // 11. Сердце Мирового Древа (36×24, boss, forest)
     forest_world_tree: {
       id: 'forest_world_tree',
       chapterId: CH2_CHAPTER_ID,
@@ -563,8 +593,8 @@
       surfaceKind: 'forest',
       name: 'Сердце Мирового Древа',
       shortDesc: 'Величественное святилище у корней Мирового Древа с золотыми рунами жизни',
-      cols: 24,
-      rows: 16,
+      cols: 36,
+      rows: 24,
       tile: TILE,
       decorPreset: 'forest_world_tree',
       theme: {
@@ -590,18 +620,18 @@
         sparkB: '#fff9d4'
       },
       pillars: [
-        makePillar(5, 4, 2, 1, 'tree'),
-        makePillar(17, 4, 2, 1, 'tree'),
-        makePillar(5, 11, 2, 1, 'tree'),
-        makePillar(17, 11, 2, 1, 'tree'),
-        makePillar(11, 3, 2, 1, 'obelisk')
+        makePillar(7, 5, 2, 1, 'tree'),
+        makePillar(27, 5, 2, 1, 'tree'),
+        makePillar(7, 18, 2, 1, 'tree'),
+        makePillar(27, 18, 2, 1, 'tree'),
+        makePillar(17, 4, 2, 1, 'obelisk')
       ],
       braziers: [
-        ...makeCornerLights(24, 16, 'altar'),
-        { x: 8 * TILE, y: TILE * 2.2, kind: 'crystal' },
-        { x: 16 * TILE, y: TILE * 2.2, kind: 'crystal' },
-        { x: 8 * TILE, y: 16 * TILE - TILE * 2.2, kind: 'crystal' },
-        { x: 16 * TILE, y: 16 * TILE - TILE * 2.2, kind: 'crystal' }
+        ...makeCornerLights(36, 24, 'altar'),
+        { x: 12 * TILE, y: TILE * 2.2, kind: 'crystal' },
+        { x: 24 * TILE, y: TILE * 2.2, kind: 'crystal' },
+        { x: 12 * TILE, y: 24 * TILE - TILE * 2.2, kind: 'crystal' },
+        { x: 24 * TILE, y: 24 * TILE - TILE * 2.2, kind: 'crystal' }
       ]
     }
   };

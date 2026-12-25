@@ -162,6 +162,10 @@ function advanceToNextRoom() {
     p.superCastKind = '';
     p.waxiddStickyCd = 0;
     p.waxiddJumpZ = 0;
+    p.springJumpZ = 0;
+    p.springKnockTimer = 0;
+    p.springKnockVx = 0;
+    p.springKnockVy = 0;
     p.waxiddRmbHolding = false;
     p.waxiddRmbHold = 0;
     p.gravOrbCount = 0;
@@ -508,6 +512,8 @@ function handleEntityDeath(victim, killer) {
   victim.blocking = false;
   victim.mahoragaLeapZ = 0;
   victim.waxiddJumpZ = 0;
+  victim.springJumpZ = 0;
+  victim.springKnockTimer = 0;
   victim.waxiddRmbHolding = false;
   victim.waxiddRmbHold = 0;
   victim.gravRmbHolding = false;

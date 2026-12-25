@@ -4,13 +4,14 @@
 let arenaSpringTraps = [];
 let arenaRollingBarrels = [];
 let ch2BarrelTimer = 0;
+let ch2BarrelGuaranteed = false;
 let arenaHazardNextId = 1;
 
 const SPRING_TRAP_RADIUS = 22;
 const SPRING_MIN_CLEARANCE = 95;
 const BARREL_WARN_DURATION = 1.2;
 const BARREL_RADIUS = 18;
-const BARREL_SPEED = 255;
+const BARREL_SPEED = 305;
 const BARREL_EXPLODE_RADIUS = 108;
 
 function isCh2NormalForestMap(map) {
@@ -21,6 +22,7 @@ function clearArenaHazards() {
   arenaSpringTraps.length = 0;
   arenaRollingBarrels.length = 0;
   ch2BarrelTimer = 0;
+  ch2BarrelGuaranteed = false;
 }
 
 function nextBarrelDelay() {
@@ -60,11 +62,20 @@ function isSpringPointValid(x, y, map, existing) {
 
 function spawnCh2ArenaHazards(map) {
   clearArenaHazards();
+  const isCh2Any = !!(map && map.chapterId === 'ch2_forest');
+  const wantsGuaranteed =
+    isCh2Any && typeof devState !== 'undefined' && devState && devState.guaranteedBarrel;
+  if (wantsGuaranteed) {
+    devState.guaranteedBarrel = false;
+    ch2BarrelGuaranteed = true;
+    ch2BarrelTimer = 2.0;
+  }
+
   if (!isCh2NormalForestMap(map)) return;
 
   const w = map.worldW || WORLD_W;
   const h = map.worldH || WORLD_H;
-  const targetCount = 2 + Math.floor(Math.random() * 3); // 2–4 пружины
+  const targetCount = 3 + Math.floor(Math.random() * 3); // 3–5 пружин
 
   for (let i = 0; i < targetCount; i++) {
     let placed = false;
@@ -89,15 +100,17 @@ function spawnCh2ArenaHazards(map) {
     if (!placed) break;
   }
 
-  // Таймер редкого появления катящейся бочки
-  ch2BarrelTimer = nextBarrelDelay();
+  // Таймер редкого появления катящейся бочки (или 2.0с если гарантирована из Dev-панели)
+  if (!ch2BarrelGuaranteed) {
+    ch2BarrelTimer = nextBarrelDelay();
+  }
 }
 
 function isEntityAirborneOrUntouchable(ent) {
   if (!ent || ent.state === 'dead') return true;
   if ((ent.invulnTimer || 0) > 0) return true;
   if (ent.golemAirborne || ent.colossusIntangible) return true;
-  if ((ent.waxiddJumpZ || 0) > 10 || (ent.mahoragaLeapZ || 0) > 10) return true;
+  if ((ent.waxiddJumpZ || 0) > 10 || (ent.mahoragaLeapZ || 0) > 10 || (ent.springJumpZ || 0) > 10) return true;
   if (typeof isBossTransitionInvuln === 'function' && isBossTransitionInvuln(ent)) return true;
   return false;
 }
@@ -141,24 +154,32 @@ function applyHazardDamageToEntity(ent, dmg, knockX, knockY, isBarrel = false) {
 }
 
 function triggerSpringTrap(trap, victim) {
-  if (!trap || trap.triggered) return;
+  if (!trap || trap.triggered || !victim || !victim.isPlayer) return;
   trap.triggered = true;
   trap.triggerAnim = 1.0;
 
   const dx = victim.x - trap.x;
   const dy = victim.y - trap.y;
   const ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : trap.angle || 0;
-  const knock = 320;
-  const dmg = victim.isPlayer ? 16 : 24;
+  const knockDur = 0.28;
+  const knockSpeed = 520; // ~120 px отлёта за 0.28с с плавным замедлением
+  const dmg = 16;
 
-  // Микро-подброс игроку или оглушение мобу + отброс
-  if (victim.isPlayer && !(typeof isDevGodModeFor === 'function' && isDevGodModeFor(victim))) {
-    victim.state = 'hurt';
-    victim.stateTimer = 0;
-    victim.stateDuration = Math.max(victim.stateDuration || 0, 0.16);
-  }
+  // Реальный отброс и подброс игрока (срабатывает даже в Dev GodMode — просто без снятия ОЗ)
+  victim.blocking = false;
+  victim.blockHoldDuration = 0;
+  victim.state = 'spring_knock';
+  victim.stateTimer = 0;
+  victim.stateDuration = knockDur;
+  victim.springKnockTimer = knockDur;
+  victim.springKnockDuration = knockDur;
+  victim.springKnockVx = Math.cos(ang) * knockSpeed;
+  victim.springKnockVy = Math.sin(ang) * knockSpeed;
+  victim.springJumpZ = 0;
+  victim.vx = victim.springKnockVx;
+  victim.vy = victim.springKnockVy;
 
-  applyHazardDamageToEntity(victim, dmg, Math.cos(ang) * knock, Math.sin(ang) * knock, false);
+  applyHazardDamageToEntity(victim, dmg, 0, 0, false);
 
   emitSfx(Math.random() < 0.5 ? 'block' : 'dodge');
   emitParticles(trap.x, trap.y, '#d8b66c', 12, 70, 220, 0.22, 0.48, 3.2);
@@ -270,8 +291,7 @@ function tryHitRollingBarrelProjectile(pr) {
 }
 
 function updateArenaHazards(dt) {
-  // 1. Обновление пружин (анимация срабатывания и проверка наступления)
-  const entities = [...players, ...enemies];
+  // 1. Обновление пружин (срабатывают ТОЛЬКО на игроках; враги пружины игнорируют)
   for (const trap of arenaSpringTraps) {
     if (trap.triggered) {
       if (trap.triggerAnim > 0) {
@@ -279,22 +299,27 @@ function updateArenaHazards(dt) {
       }
       continue;
     }
-    for (const ent of entities) {
-      if (isEntityAirborneOrUntouchable(ent)) continue;
-      const trigDist = (trap.radius || SPRING_TRAP_RADIUS) + (ent.radius || 16) * 0.55;
-      if (dist(trap.x, trap.y, ent.x, ent.y) <= trigDist) {
-        triggerSpringTrap(trap, ent);
+    for (const pl of players) {
+      if (isEntityAirborneOrUntouchable(pl)) continue;
+      const trigDist = (trap.radius || SPRING_TRAP_RADIUS) + (pl.radius || 16) * 0.55;
+      if (dist(trap.x, trap.y, pl.x, pl.y) <= trigDist) {
+        triggerSpringTrap(trap, pl);
         break;
       }
     }
   }
 
-  // 2. Спавн редких катящихся бочек (ТОЛЬКО на обычных картах Главы II, не в gameOver)
-  if (isCh2NormalForestMap(currentMap) && !gameOver && (gameMode === 'solo' || gameMode === 'coop')) {
+  // 2. Спавн редких катящихся бочек (обычные карты Главы II или гарантированная из Dev-панели)
+  const allowBarrelTimer =
+    !gameOver &&
+    (gameMode === 'solo' || gameMode === 'coop') &&
+    (isCh2NormalForestMap(currentMap) || (ch2BarrelGuaranteed && currentMap && currentMap.chapterId === 'ch2_forest'));
+  if (allowBarrelTimer) {
     if (arenaRollingBarrels.length === 0) {
       ch2BarrelTimer -= dt;
       if (ch2BarrelTimer <= 0) {
-        if (Math.random() < 0.55) {
+        if (ch2BarrelGuaranteed || Math.random() < 0.55) {
+          ch2BarrelGuaranteed = false;
           spawnRollingBarrel(currentMap);
         }
         ch2BarrelTimer = nextBarrelDelay();
@@ -302,7 +327,8 @@ function updateArenaHazards(dt) {
     }
   }
 
-  // 3. Обновление активных бочек
+  // 3. Обновление активных бочек (работает на любой карте, в т.ч. при запуске из Dev-панели)
+  const entities = [...players, ...enemies];
   const w = WORLD_W;
   for (let i = arenaRollingBarrels.length - 1; i >= 0; i--) {
     const b = arenaRollingBarrels[i];

@@ -1498,6 +1498,24 @@ function updatePlayer(p, inp, dt) {
       p.state = 'idle';
       p.stateTimer = 0;
     }
+  } else if (p.state === 'spring_knock') {
+    const dur = Math.max(0.05, p.springKnockDuration || p.stateDuration || 0.28);
+    const prog = clamp(p.stateTimer / dur, 0, 1);
+    const damp = 1 - 0.35 * prog;
+    p.vx = (p.springKnockVx || 0) * damp;
+    p.vy = (p.springKnockVy || 0) * damp;
+    p.springJumpZ = Math.sin(prog * PI) * 28;
+    p.springKnockTimer = Math.max(0, dur - p.stateTimer);
+    if (p.stateTimer >= dur) {
+      p.state = 'idle';
+      p.stateTimer = 0;
+      p.springKnockTimer = 0;
+      p.springKnockVx = 0;
+      p.springKnockVy = 0;
+      p.springJumpZ = 0;
+      p.vx *= 0.25;
+      p.vy *= 0.25;
+    }
   } else if (p.state === 'stagger') {
     p.vx *= Math.pow(0.02, dt);
     p.vy *= Math.pow(0.02, dt);
@@ -1509,6 +1527,11 @@ function updatePlayer(p, inp, dt) {
       p.state = 'idle';
       p.stateTimer = 0;
     }
+  }
+
+  if (p.state !== 'spring_knock' && (p.springJumpZ || 0) !== 0) {
+    p.springJumpZ = 0;
+    p.springKnockTimer = 0;
   }
 
   p.x += p.vx * dt;

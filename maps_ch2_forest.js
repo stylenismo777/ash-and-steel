@@ -378,8 +378,9 @@
     ctx.fillStyle = `rgb(${fr}, ${fg}, ${fb})`;
     ctx.fillRect(0, 0, w, h);
 
-    // Крупные природные цветовые переливы почвы
-    for (let i = 0; i < 36; i++) {
+    // Крупные природные цветовые переливы почвы (масштабируются под размер арены)
+    const patchCount = clamp(Math.round((w * h) / 22000), 32, 76);
+    for (let i = 0; i < patchCount; i++) {
       const px = seededRand(seed + i * 13.1) * w;
       const py = seededRand(seed + i * 29.7) * h;
       const rad = 60 + seededRand(seed + i * 41.3) * 110;
@@ -407,7 +408,8 @@
   // Карта 1: Сумеречная Опушка
   function renderGladeLandscape(ctx, map, w, h, tile, seed) {
     // Бархатные мшистые пятна
-    for (let i = 0; i < 26; i++) {
+    const mossCount = clamp(Math.round((w * h) / 28000), 26, 56);
+    for (let i = 0; i < mossCount; i++) {
       const mx = tile + seededRand(seed + i * 17) * (w - tile * 2);
       const my = tile + seededRand(seed + i * 23) * (h - tile * 2);
       const rx = 24 + seededRand(seed + i * 31) * 42;
@@ -451,11 +453,12 @@
     drawSoftGlow(ctx, w * 0.5, h * 0.52, Math.min(w, h) * 0.24, 'rgba(130, 178, 92, 0.14)', 'rgba(84, 126, 60, 0.06)', 'rgba(0,0,0,0)');
 
     // Тёплые солнечные просветы сквозь кроны
+    const sunScale = clamp(Math.min(w, h) / 672, 1, 1.6);
     const sunSpots = [
-      { x: w * 0.34, y: h * 0.36, r: 95 },
-      { x: w * 0.64, y: h * 0.44, r: 110 },
-      { x: w * 0.48, y: h * 0.68, r: 85 },
-      { x: w * 0.74, y: h * 0.72, r: 72 }
+      { x: w * 0.34, y: h * 0.36, r: 95 * sunScale },
+      { x: w * 0.64, y: h * 0.44, r: 110 * sunScale },
+      { x: w * 0.48, y: h * 0.68, r: 85 * sunScale },
+      { x: w * 0.74, y: h * 0.72, r: 72 * sunScale }
     ];
     for (const sp of sunSpots) {
       drawSoftGlow(ctx, sp.x, sp.y, sp.r, 'rgba(248, 224, 138, 0.12)', 'rgba(202, 194, 108, 0.05)', 'rgba(0,0,0,0)');
@@ -467,14 +470,16 @@
     drawFallenLog(ctx, w * 0.28, tile * 1.9, -0.18, 48, 6.5, seed + 103, true);
 
     // Папоротники, пучки травы, лесные цветочки и опавшие листья
-    for (let i = 0; i < 18; i++) {
+    const fernCount = clamp(Math.round((w * h) / 42000), 18, 36);
+    for (let i = 0; i < fernCount; i++) {
       const fx = tile * 1.3 + seededRand(seed + i * 41) * (w - tile * 2.6);
       const fy = tile * 1.3 + seededRand(seed + i * 47) * (h - tile * 2.6);
       if (Math.hypot(fx - w * 0.5, fy - h * 0.5) < 95) continue;
       drawFern(ctx, fx, fy, seed + i * 5, 0.75 + seededRand(seed + i * 9) * 0.45);
     }
 
-    for (let i = 0; i < 42; i++) {
+    const grassCount = clamp(Math.round((w * h) / 18000), 42, 82);
+    for (let i = 0; i < grassCount; i++) {
       const gx = tile * 1.15 + seededRand(seed + i * 61) * (w - tile * 2.3);
       const gy = tile * 1.15 + seededRand(seed + i * 67) * (h - tile * 2.3);
       drawGrassTuft(ctx, gx, gy, seed + i * 3, '#1e3a1f', '#3c6b36', 0.85);
@@ -539,12 +544,13 @@
     ctx.restore();
 
     // Центральный вытоптанный круг и следы сажи вокруг центрального костра
-    drawSoftGlow(ctx, w * 0.5, h * 0.46, 128, 'rgba(24, 16, 10, 0.45)', 'rgba(54, 38, 22, 0.2)', 'rgba(0,0,0,0)');
+    const campRingR = Math.round(Math.min(w, h) * 0.16);
+    drawSoftGlow(ctx, w * 0.5, h * 0.5, campRingR * 1.3, 'rgba(24, 16, 10, 0.45)', 'rgba(54, 38, 22, 0.2)', 'rgba(0,0,0,0)');
     ctx.strokeStyle = 'rgba(182, 110, 52, 0.24)';
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.46, 98, 0, TAU);
+    ctx.arc(w * 0.5, h * 0.5, campRingR, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -743,13 +749,13 @@
 
   // Карта 4: Туманная Топь
   function renderSwampLandscape(ctx, map, w, h, tile, seed) {
-    // Крупные тёмные болотные водоёмы с отражением и тиной
+    // Крупные тёмные болотные водоёмы с отражением и тиной (масштабируются под размер карты)
     const pools = [
-      { x: w * 0.25, y: h * 0.34, rx: 145, ry: 95 },
-      { x: w * 0.74, y: h * 0.32, rx: 150, ry: 92 },
-      { x: w * 0.28, y: h * 0.72, rx: 140, ry: 88 },
-      { x: w * 0.72, y: h * 0.74, rx: 155, ry: 96 },
-      { x: w * 0.5, y: h * 0.5, rx: 175, ry: 115 }
+      { x: w * 0.25, y: h * 0.34, rx: w * 0.145, ry: h * 0.14 },
+      { x: w * 0.74, y: h * 0.32, rx: w * 0.15, ry: h * 0.135 },
+      { x: w * 0.28, y: h * 0.72, rx: w * 0.14, ry: h * 0.132 },
+      { x: w * 0.72, y: h * 0.74, rx: w * 0.155, ry: h * 0.142 },
+      { x: w * 0.5, y: h * 0.5, rx: w * 0.175, ry: h * 0.165 }
     ];
 
     for (let i = 0; i < pools.length; i++) {
@@ -825,11 +831,12 @@
   // Карта 5: Волчье Ущелье
   function renderWolfGorgeLandscape(ctx, map, w, h, tile, seed) {
     // Скальные слои у верхнего и нижнего края ущелья
+    const rockCount = Math.max(14, Math.round((w - tile * 2) / 76));
     for (const side of [0, 1]) {
       const baseY = side === 0 ? tile : h - tile;
       const dir = side === 0 ? 1 : -1;
-      for (let i = 0; i < 14; i++) {
-        const sx = tile + (i / 13) * (w - tile * 2);
+      for (let i = 0; i < rockCount; i++) {
+        const sx = tile + (i / Math.max(1, rockCount - 1)) * (w - tile * 2);
         const sy = baseY + dir * (10 + seededRand(seed + i * 17 + side * 99) * 34);
         ctx.fillStyle = side === 0 ? 'rgba(30, 33, 38, 0.62)' : 'rgba(26, 29, 34, 0.62)';
         traceOrganicBlob(ctx, sx, sy, 48 + seededRand(seed + i * 23) * 28, 22 + seededRand(seed + i * 31) * 18, seed + i * 7 + side * 50, 7, 0.28);
@@ -932,13 +939,13 @@
         ctx.stroke();
       }
     };
-    drawStonePath(cx, h - tile * 1.1, cx, cy + 125, seed + 301);
-    drawStonePath(cx, tile * 1.1, cx, cy - 125, seed + 302);
-    drawStonePath(tile * 1.2, cy, cx - 125, cy, seed + 303);
-    drawStonePath(w - tile * 1.2, cy, cx + 125, cy, seed + 304);
+    const calR = Math.round(Math.min(w, h) * 0.175);
+    drawStonePath(cx, h - tile * 1.1, cx, cy + calR - 6, seed + 301);
+    drawStonePath(cx, tile * 1.1, cx, cy - calR + 6, seed + 302);
+    drawStonePath(tile * 1.2, cy, cx - calR + 6, cy, seed + 303);
+    drawStonePath(w - tile * 1.2, cy, cx + calR - 6, cy, seed + 304);
 
     // Древний каменный круг-календарь в центре
-    const calR = 132;
     drawSoftGlow(ctx, cx, cy, calR * 1.45, 'rgba(248, 224, 128, 0.16)', 'rgba(182, 206, 114, 0.06)', 'rgba(0,0,0,0)');
 
     // Внешнее каменное кольцо
@@ -1774,18 +1781,18 @@
 
     // 1. Медленно плывущие облака болотного тумана (Туманная Топь) или горная дымка (Ущелье)
     if (id === 'forest_swamp') {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 9; i++) {
         const speed = 10 + (i % 3) * 5;
         const fx = ((seededRand(seed + i * 17) * (w + 320) + t * speed) % (w + 320)) - 160;
         const fy = tile + seededRand(seed + i * 29) * (h - tile * 2) + Math.sin(t * 0.4 + i) * 16;
-        const rad = 110 + (i % 3) * 35;
+        const rad = 115 + (i % 3) * 38;
         drawSoftGlow(ctx, fx, fy, rad, 'rgba(130, 198, 162, 0.085)', 'rgba(84, 148, 118, 0.04)', 'rgba(0,0,0,0)');
       }
     } else if (id === 'forest_wolf_gorge') {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         const fx = ((seededRand(seed + i * 23) * (w + 280) + t * (16 + i * 3)) % (w + 280)) - 140;
         const fy = (i % 2 === 0 ? tile * 1.6 : h - tile * 1.6) + Math.sin(t * 0.6 + i) * 10;
-        drawSoftGlow(ctx, fx, fy, 95, 'rgba(166, 186, 204, 0.065)', null, 'rgba(0,0,0,0)');
+        drawSoftGlow(ctx, fx, fy, 105, 'rgba(166, 186, 204, 0.065)', null, 'rgba(0,0,0,0)');
       }
     }
 
@@ -1793,7 +1800,7 @@
     if (id !== 'forest_goblin_camp' && id !== 'forest_wolf_gorge') {
       const branchCol = id === 'forest_swamp' ? '#1c3b2b' : id === 'forest_sacred_meadow' ? '#366f39' : '#26502b';
       const leafCol = id === 'forest_swamp' ? '#2c583e' : id === 'forest_sacred_meadow' ? '#5ea052' : '#3d7640';
-      const branchCount = 12;
+      const branchCount = Math.max(12, Math.round((w + h) / 140));
       for (let i = 0; i < branchCount; i++) {
         const side = i % 4;
         const frac = 0.14 + seededRand(seed + i * 31) * 0.72;
@@ -1871,7 +1878,7 @@
               ? ['#7a684a', '#586258', '#987c52']
               : ['#568c48', '#b88234', '#7ca854', '#c99842'];
 
-    const leafCount = 15;
+    const leafCount = 22;
     for (let i = 0; i < leafCount; i++) {
       const spdX = 22 + (i % 4) * 8;
       const spdY = 12 + (i % 3) * 6;
@@ -1909,7 +1916,7 @@
         }
       }
     } else {
-      const fireflyCount = id === 'forest_swamp' ? 16 : 12;
+      const fireflyCount = id === 'forest_swamp' ? 22 : 17;
       const glowRgba =
         id === 'forest_swamp'
           ? 'rgba(84, 244, 186, 0.26)'

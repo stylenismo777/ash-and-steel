@@ -517,16 +517,16 @@
       }
     }
 
-    // Обугленные пни и корни по периметру
+    // Обугленные пни и корни по периметру (масштабируются под размер арены)
     const stumpSpots = [
-      { x: tile * 0.72, y: tile * 2.8, r: 17 },
-      { x: tile * 0.75, y: h - tile * 3.1, r: 16 },
-      { x: w - tile * 0.72, y: tile * 3.2, r: 17 },
-      { x: w - tile * 0.75, y: h - tile * 2.9, r: 18 },
-      { x: tile * 4.5, y: tile * 0.75, r: 16 },
-      { x: w - tile * 4.5, y: tile * 0.75, r: 16 },
-      { x: tile * 5.2, y: h - tile * 0.75, r: 16 },
-      { x: w - tile * 5.2, y: h - tile * 0.75, r: 16 }
+      { x: tile * 0.72, y: h * 0.24, r: 17 },
+      { x: tile * 0.75, y: h * 0.76, r: 16 },
+      { x: w - tile * 0.72, y: h * 0.26, r: 17 },
+      { x: w - tile * 0.75, y: h * 0.74, r: 18 },
+      { x: w * 0.24, y: tile * 0.75, r: 16 },
+      { x: w * 0.76, y: tile * 0.75, r: 16 },
+      { x: w * 0.26, y: h - tile * 0.75, r: 16 },
+      { x: w * 0.74, y: h - tile * 0.75, r: 16 }
     ];
     for (let i = 0; i < stumpSpots.length; i++) {
       const s = stumpSpots[i];
@@ -839,19 +839,19 @@
     // 6. Береговые камни, кувшинки и белые лотосы в озере по периметру
     const lilies = [
       { x: 26, y: 28, r: 15, lotus: true },
-      { x: 96, y: 24, r: 13, lotus: false },
-      { x: 210, y: 26, r: 14, lotus: true },
+      { x: w * 0.14, y: 24, r: 13, lotus: false },
+      { x: w * 0.3, y: 26, r: 14, lotus: true },
       { x: w - 34, y: 28, r: 15, lotus: true },
-      { x: w - 130, y: 24, r: 13, lotus: false },
-      { x: w - 240, y: 25, r: 14, lotus: true },
-      { x: 24, y: 170, r: 14, lotus: false },
-      { x: 26, y: h - 170, r: 15, lotus: true },
+      { x: w * 0.85, y: 24, r: 13, lotus: false },
+      { x: w * 0.7, y: 25, r: 14, lotus: true },
+      { x: 24, y: h * 0.28, r: 14, lotus: false },
+      { x: 26, y: h * 0.72, r: 15, lotus: true },
       { x: 30, y: h - 26, r: 15, lotus: true },
-      { x: 185, y: h - 24, r: 13, lotus: false },
-      { x: w - 24, y: 180, r: 14, lotus: true },
-      { x: w - 26, y: h - 180, r: 13, lotus: false },
+      { x: w * 0.25, y: h - 24, r: 13, lotus: false },
+      { x: w - 24, y: h * 0.28, r: 14, lotus: true },
+      { x: w - 26, y: h * 0.72, r: 13, lotus: false },
       { x: w - 32, y: h - 26, r: 16, lotus: true },
-      { x: w - 195, y: h - 24, r: 14, lotus: true }
+      { x: w * 0.76, y: h - 24, r: 14, lotus: true }
     ];
     for (let i = 0; i < lilies.length; i++) {
       const l = lilies[i];
@@ -1158,8 +1158,10 @@
       { x: w - 26, y: 26, rx: 24, ry: 22 },
       { x: 26, y: h - 26, rx: 24, ry: 22 },
       { x: w - 26, y: h - 26, rx: 24, ry: 22 },
-      { x: cx - 140, y: 24, rx: 22, ry: 16 },
-      { x: cx + 140, y: 24, rx: 22, ry: 16 },
+      { x: w * 0.32, y: 24, rx: 22, ry: 16 },
+      { x: w * 0.68, y: 24, rx: 22, ry: 16 },
+      { x: w * 0.32, y: h - 24, rx: 22, ry: 16 },
+      { x: w * 0.68, y: h - 24, rx: 22, ry: 16 },
       { x: 24, y: cy, rx: 18, ry: 24 },
       { x: w - 24, y: cy, rx: 18, ry: 24 }
     ];
@@ -1271,11 +1273,12 @@
     ctx.fillRect(0, 0, w, h);
 
     // Слоистые облака в бездне по периметру
-    for (let i = 0; i < 28; i++) {
+    const cloudCount = 40;
+    for (let i = 0; i < cloudCount; i++) {
       const side = i % 4;
       let ox, oy;
       if (side === 0) {
-        ox = (i / 28) * w * 1.1;
+        ox = (i / cloudCount) * w * 1.1;
         oy = 18 + seededRand(i * 17) * 26;
       } else if (side === 1) {
         ox = seededRand(i * 23) * w;
@@ -1549,7 +1552,7 @@
   }
 
   // ============================================================================
-  // 5. ФИНАЛЬНАЯ 10-Я АРЕНА — СЕРДЦЕ МИРОВОГО ДРЕВА (forest_world_tree, 24×16)
+  // 5. ФИНАЛЬНАЯ 10-Я АРЕНА — СЕРДЦЕ МИРОВОГО ДРЕВА (forest_world_tree, 36×24)
   // ============================================================================
   const WT_SECTORS = [
     {
@@ -1557,7 +1560,8 @@
       name: 'Огонь',
       a0: Math.PI,
       a1: Math.PI * 1.5,
-      corner: { x: 2.15, y: 2.15 },
+      cxSign: -1,
+      cySign: -1,
       glow: 'rgba(255, 118, 42, 0.26)',
       fill: 'rgba(182, 46, 18, 0.24)',
       vein: 'rgba(255, 146, 56, 0.85)',
@@ -1569,7 +1573,8 @@
       name: 'Вода',
       a0: Math.PI * 1.5,
       a1: TAU,
-      corner: { x: 24 - 2.15, y: 2.15 },
+      cxSign: 1,
+      cySign: -1,
       glow: 'rgba(92, 212, 255, 0.24)',
       fill: 'rgba(24, 108, 152, 0.24)',
       vein: 'rgba(116, 224, 255, 0.85)',
@@ -1581,7 +1586,8 @@
       name: 'Земля',
       a0: Math.PI * 0.5,
       a1: Math.PI,
-      corner: { x: 2.15, y: 16 - 2.15 },
+      cxSign: -1,
+      cySign: 1,
       glow: 'rgba(92, 218, 144, 0.24)',
       fill: 'rgba(46, 112, 68, 0.24)',
       vein: 'rgba(224, 184, 86, 0.85)',
@@ -1593,7 +1599,8 @@
       name: 'Ветер',
       a0: 0,
       a1: Math.PI * 0.5,
-      corner: { x: 24 - 2.15, y: 16 - 2.15 },
+      cxSign: 1,
+      cySign: 1,
       glow: 'rgba(176, 248, 228, 0.24)',
       fill: 'rgba(54, 138, 128, 0.22)',
       vein: 'rgba(182, 248, 232, 0.85)',
@@ -1601,6 +1608,24 @@
       dark: '#1f3c3a'
     }
   ];
+
+  function getWorldTreeCorner(sec, w, h, tile) {
+    const pad = tile * 2.15;
+    return {
+      x: sec.cxSign < 0 ? pad : w - pad,
+      y: sec.cySign < 0 ? pad : h - pad
+    };
+  }
+
+  function getWorldTreeAltarMetrics(w, h) {
+    const scale = clamp(Math.min(w, h) / 768, 1.0, 1.38);
+    return {
+      scale,
+      outerR: Math.round(212 * scale),
+      midR: Math.round(166 * scale),
+      innerR: Math.round(72 * scale)
+    };
+  }
 
   // Могучий рельефный корень Мирового Древа с золотисто-изумрудной жилой
   function drawWorldTreeRoot(ctx, x0, y0, cpx, cpy, x1, y1, width, veinColor) {
@@ -1677,7 +1702,8 @@
         const shade = Math.floor(v * 12) - 5;
 
         // Внутри каменного круга — благородный древний камень, ближе к краям — больше лесного мха
-        const stoneMix = clamp(1 - (dist - 220) / 340, 0.25, 1);
+        const minDim = Math.min(w, h);
+        const stoneMix = clamp(1 - (dist - minDim * 0.28) / (minDim * 0.44), 0.25, 1);
         const cr = Math.floor(lerp(30, 52, stoneMix) + shade);
         const cg = Math.floor(lerp(48, 56, stoneMix) + shade);
         const cb = Math.floor(lerp(32, 46, stoneMix) + shade);
@@ -1699,9 +1725,11 @@
     }
 
     // Ступени каменного амфитеатра (концентрические кольца кладки)
+    const minDim = Math.min(w, h);
+    const altarM = getWorldTreeAltarMetrics(w, h);
     ctx.save();
     ctx.translate(cx, cy);
-    for (const ringR of [252, 315, 380]) {
+    for (const ringR of [minDim * 0.31, minDim * 0.39, minDim * 0.47]) {
       ctx.strokeStyle = 'rgba(14, 22, 15, 0.42)';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -1719,11 +1747,12 @@
     // 3. 4 Инкрустированных энергетических канала-жилы от центрального алтаря к 4 углам
     for (let i = 0; i < WT_SECTORS.length; i++) {
       const sec = WT_SECTORS[i];
-      const tx = sec.corner.x * tile;
-      const ty = sec.corner.y * tile;
+      const corner = getWorldTreeCorner(sec, w, h, tile);
+      const tx = corner.x;
+      const ty = corner.y;
       const ang = Math.atan2(ty - cy, tx - cx);
-      const sx = cx + Math.cos(ang) * 204;
-      const sy = cy + Math.sin(ang) * 204;
+      const sx = cx + Math.cos(ang) * (altarM.outerR - 8);
+      const sy = cy + Math.sin(ang) * (altarM.outerR - 8);
 
       // Каменное русло канала
       ctx.save();
@@ -1794,11 +1823,11 @@
     }
 
     // 4. ГРАНДИОЗНЫЙ ЦЕНТРАЛЬНЫЙ АЛТАРЬ ЧЕТЫРЁХ СТИХИЙ
-    const outerR = 212;
-    const midR = 166;
-    const innerR = 72;
+    const outerR = altarM.outerR;
+    const midR = altarM.midR;
+    const innerR = altarM.innerR;
 
-    drawSoftGlow(ctx, cx, cy, 24, 260, 'rgba(248, 218, 118, 0.24)', 'rgba(98, 206, 132, 0.08)', 'rgba(0,0,0,0)');
+    drawSoftGlow(ctx, cx, cy, 24, Math.round(outerR * 1.22), 'rgba(248, 218, 118, 0.24)', 'rgba(98, 206, 132, 0.08)', 'rgba(0,0,0,0)');
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -1885,10 +1914,11 @@
       ctx.stroke();
 
       // Крупная руна стихии в центре сектора
-      const rx = Math.cos(aMid) * 120;
-      const ry = Math.sin(aMid) * 120;
-      drawSoftGlow(ctx, rx, ry, 2, 28, sec.glow, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)');
-      drawElementRune(ctx, rx, ry, 18, sec.id, sec.bright, 2.2);
+      const runeDist = Math.round((innerR + midR) * 0.5);
+      const rx = Math.cos(aMid) * runeDist;
+      const ry = Math.sin(aMid) * runeDist;
+      drawSoftGlow(ctx, rx, ry, 2, 32, sec.glow, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)');
+      drawElementRune(ctx, rx, ry, Math.round(18 * altarM.scale), sec.id, sec.bright, 2.2);
     }
 
     // Внешнее золотое руническое кольцо алтаря
@@ -1977,7 +2007,7 @@
     ctx.restore();
 
     // 5. Россыпь золотых опавших листьев на полу амфитеатра
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 72; i++) {
       const lx = tile * 1.4 + seededRand(i * 37 + 11) * (w - tile * 2.8);
       const ly = tile * 1.4 + seededRand(i * 53 + 17) * (h - tile * 2.8);
       // Не засыпаем центр самого ядра
@@ -2077,7 +2107,7 @@
     ctx.fill();
 
     // Пышные золотисто-изумрудные пучки листвы по углам периметра
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 54; i++) {
       const side = i % 4;
       let lx, ly;
       if (side === 0) {
@@ -2266,8 +2296,8 @@
       drawSoftGlow(ctx, side, my, 2, 46, `rgba(255, 108, 32, ${a})`, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)');
     }
 
-    // 3. 22 поднимающихся раскалённых искры и уголька
-    for (let i = 0; i < 22; i++) {
+    // 3. 32 поднимающихся раскалённых искры и уголька
+    for (let i = 0; i < 32; i++) {
       const rx = seededRand(i * 31 + 7);
       const speed = 22 + seededRand(i * 19 + 3) * 28;
       const phase = seededRand(i * 43 + 11) * (h - 96);
@@ -2362,10 +2392,10 @@
     );
 
     const crystalGlows = [
-      { x: 210, y: 195 },
-      { x: w - 210, y: 195 },
-      { x: 210, y: h - 195 },
-      { x: w - 210, y: h - 195 }
+      { x: w * 0.22, y: h * 0.28 },
+      { x: w * 0.78, y: h * 0.28 },
+      { x: w * 0.22, y: h * 0.72 },
+      { x: w * 0.78, y: h * 0.72 }
     ];
     for (let i = 0; i < crystalGlows.length; i++) {
       const p = 0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.5);
@@ -2427,7 +2457,7 @@
 
     // 2. Быстрые спиральные потоки ветра (многослойные полупрозрачные дуги-вихри)
     ctx.lineCap = 'round';
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 10; i++) {
       const prog = (t * (0.48 + (i % 3) * 0.12) + i * 0.17) % 1;
       const startX = -80 + prog * (w + 180);
       const baseY = 96 + seededRand(i * 47 + 11) * (h - 192);
@@ -2468,7 +2498,7 @@
     }
 
     // 3. Пролетающие по дуге мятно-зелёные листья
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 18; i++) {
       const speed = 95 + (i % 4) * 26;
       const lx = ((t * speed + i * 112) % (w - 64)) + 32;
       const ly = 64 + seededRand(i * 31 + 5) * (h - 128) + Math.sin(t * 3.2 + i * 1.5) * 26;
@@ -2498,6 +2528,7 @@
     );
 
     // 2. Живая пульсация 4 стихийных секторов и энергетических каналов (по очереди + в унисон)
+    const altarM = getWorldTreeAltarMetrics(w, h);
     for (let i = 0; i < WT_SECTORS.length; i++) {
       const sec = WT_SECTORS[i];
       const wave = 0.5 + 0.5 * Math.sin(t * 2.2 - i * (Math.PI * 0.5));
@@ -2510,17 +2541,18 @@
       ctx.fillStyle = sec.vein;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 164, sec.a0 + 0.05, sec.a1 - 0.05);
+      ctx.arc(0, 0, altarM.midR - 2, sec.a0 + 0.05, sec.a1 - 0.05);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
       // Бегущий импульс энергии по каналу от угла к центру
-      const tx = sec.corner.x * tile;
-      const ty = sec.corner.y * tile;
+      const corner = getWorldTreeCorner(sec, w, h, tile);
+      const tx = corner.x;
+      const ty = corner.y;
       const ang = Math.atan2(ty - cy, tx - cx);
-      const sx = cx + Math.cos(ang) * 204;
-      const sy = cy + Math.sin(ang) * 204;
+      const sx = cx + Math.cos(ang) * (altarM.outerR - 8);
+      const sy = cy + Math.sin(ang) * (altarM.outerR - 8);
       const prog = (t * 0.45 + i * 0.25) % 1;
       const px = lerp(tx, sx, prog);
       const py = lerp(ty, sy, prog);
@@ -2540,8 +2572,8 @@
       'rgba(0,0,0,0)'
     );
 
-    // 3. 28 парящих золотых листьев и светлячков Мирового Древа
-    for (let i = 0; i < 28; i++) {
+    // 3. 42 парящих золотых листьев и светлячков Мирового Древа
+    for (let i = 0; i < 42; i++) {
       const rx = seededRand(i * 29 + 13);
       const ry = seededRand(i * 43 + 7);
       const px = 56 + rx * (w - 112) + Math.sin(t * (0.8 + (i % 3) * 0.25) + i * 1.4) * 26;
