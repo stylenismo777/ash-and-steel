@@ -5,6 +5,10 @@
   const fpFaceImg = new Image();
   fpFaceImg.src = 'assets/fallen_paladin_face.jpg';
 
+  // Предзагрузка фото лица для 360°-модели Waxidd (секретный герой «Свои герои»)
+  const waxiddFaceImg = new Image();
+  waxiddFaceImg.src = 'assets/waxidd_face.jpg';
+
   // ============================================================================
   // ДЕТАЛИЗИРОВАННЫЙ 2.5D-РЕНДЕР СТОЯЧЕЙ МОДЕЛЬКИ ГЕРОЯ (ЧЕСТНАЯ 3D-ПРОЕКЦИЯ 360°)
   // ============================================================================
@@ -90,7 +94,9 @@
                   ? 1.04
                   : hero.id === 'fallen_paladin'
                     ? 1.08
-                    : isBerserkerHero
+                    : hero.id === 'waxidd'
+                      ? 1.03
+                      : isBerserkerHero
                   ? 1.09
                   : isAssassinHero
                     ? 0.94
@@ -256,6 +262,12 @@
     // 360°-модель Падшего Паладина (секретная группа «Свои герои») с реальным фото лица
     if (hero.id === 'fallen_paladin') {
       drawFallenPaladinFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj);
+      return;
+    }
+
+    // 360°-модель Waxidd (секретная группа «Свои герои») с реальным фото лица и пороховой бочкой
+    if (hero.id === 'waxidd') {
+      drawWaxiddFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj);
       return;
     }
 
@@ -9210,6 +9222,1008 @@
       ctx.fillStyle = i % 2 === 0 ? `rgba(240, 171, 252, ${a.toFixed(3)})` : `rgba(168, 85, 247, ${a.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(sx, sy, (1.7 + (i % 2) * 1.0) * scale, 0, _TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // 360°-МОДЕЛЬ «WAXIDD» (СЕКРЕТНАЯ ГРУППА «СВОИ ГЕРОИ», 0 ctx.shadowBlur)
+  // Реальное фото лица (assets/waxidd_face.jpg), поднятые медные гогглы,
+  // пороховая бочка с живым фитилём за спиной, патронташ с 4 гранатами,
+  // ручная чугунная мортира и красная шипастая бомба в руках.
+  // ============================================================================
+  function drawWaxiddFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj) {
+    const _PI = Math.PI;
+    const _TAU = _PI * 2;
+    const INK = '#120a08';
+    const breath = Math.sin(time * 2.6) * 2.4;
+    const sway = Math.sin(time * 1.6) * 2.2;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+    const pulse2 = 0.5 + 0.5 * Math.sin(time * 7.4 + 1.3);
+    const hipY = -66 + breath * 0.25;
+    const chestY = -124 + breath;
+    const headY = -164 + breath * 1.1;
+    const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+    const drawGlow = (x, y, r, c0, c1, c2) => {
+      if (r <= 0.5) return;
+      const g = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
+      g.addColorStop(0, c0);
+      g.addColorStop(0.55, c1);
+      g.addColorStop(1, c2 || 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, _TAU);
+      ctx.fill();
+    };
+
+    const drawSegment = (p1, p2, w1, w2, fill, stroke, lw = 1.6) => {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke || INK;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p1.x + nx * w1, p1.y + ny * w1);
+      ctx.lineTo(p2.x + nx * w2, p2.y + ny * w2);
+      ctx.lineTo(p2.x - nx * w2, p2.y - ny * w2);
+      ctx.lineTo(p1.x - nx * w1, p1.y - ny * w1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+
+    // 0. Тлеющая багрово-оранжевая аура углей у ног и тёплый жар за силуэтом
+    ctx.save();
+    drawGlow(
+      cx,
+      baseY - 104 * scale,
+      98 * scale + pulse * 10,
+      `rgba(255, 92, 34, ${(0.20 + pulse * 0.09).toFixed(3)})`,
+      `rgba(154, 24, 16, ${(0.14 + pulse2 * 0.06).toFixed(3)})`,
+      'rgba(0, 0, 0, 0)'
+    );
+    drawGlow(
+      cx,
+      baseY + 3,
+      70 * scale + pulse * 7,
+      `rgba(255, 118, 42, ${(0.28 + pulse * 0.12).toFixed(3)})`,
+      `rgba(185, 28, 28, ${(0.16 + pulse2 * 0.07).toFixed(3)})`,
+      'rgba(0, 0, 0, 0)'
+    );
+    // Внутреннее раскалённое кольцо углей на пьедестале
+    ctx.strokeStyle = `rgba(255, 110, 40, ${(0.58 + pulse * 0.30).toFixed(3)})`;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY + 4, (45 + pulse * 4) * scale, (11.2 + pulse * 1.1) * scale, 0, 0, _TAU);
+    ctx.stroke();
+
+    // Внешнее прерывистое кольцо жара
+    ctx.strokeStyle = `rgba(255, 190, 82, ${(0.36 + pulse2 * 0.28).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY + 4, (60 + pulse2 * 3.5) * scale, (14.6 + pulse2 * 1.0) * scale, 0, 0, _TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Тлеющие угольки на пьедестале
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * _TAU + time * 0.25;
+      const ux = cx + Math.cos(a) * (40 + (i % 3) * 8) * scale;
+      const uy = baseY + 4 + Math.sin(a) * (9 + (i % 3) * 2) * scale;
+      const uGlow = 0.45 + 0.55 * Math.sin(time * 5.2 + i * 1.7);
+      ctx.fillStyle = `rgba(255, ${Math.round(90 + uGlow * 110)}, 36, ${(0.55 + uGlow * 0.4).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(ux, uy, 2.4 * scale, 1.3 * scale, 0, 0, _TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 1. Огромная пороховая бочка за спиной с железными обручами, черепом и живым шипящим фитилём
+    const drawBarrel = () => {
+      const bTop = proj(sway * 0.22 + 3, chestY - 26, -24);
+      const bBot = proj(sway * 0.16 - 3, hipY + 4, -24);
+      const bMid = { x: (bTop.x + bBot.x) * 0.5, y: (bTop.y + bBot.y) * 0.5 };
+      const bRadX = halfW(21, 18.5);
+      const bTilt = Math.atan2(bBot.y - bTop.y, bBot.x - bTop.x) - _PI * 0.5;
+      const bLen = Math.hypot(bBot.x - bTop.x, bBot.y - bTop.y);
+
+      ctx.save();
+      ctx.translate(bMid.x, bMid.y);
+      ctx.rotate(bTilt);
+
+      const halfH = bLen * 0.5;
+      const bulge = bRadX * 1.16;
+
+      // Корпус деревянной прокопчённой бочки
+      const woodG = ctx.createLinearGradient(-bulge, 0, bulge, 0);
+      woodG.addColorStop(0, '#22100a');
+      woodG.addColorStop(0.22, '#5c301c');
+      woodG.addColorStop(0.5, '#7c4327');
+      woodG.addColorStop(0.78, '#4d2616');
+      woodG.addColorStop(1, '#1a0c08');
+      ctx.fillStyle = woodG;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-bRadX * 0.88, -halfH);
+      ctx.quadraticCurveTo(-bulge, 0, -bRadX * 0.88, halfH);
+      ctx.ellipse(0, halfH, bRadX * 0.88, 5.2 * scale, 0, _PI, 0, true);
+      ctx.quadraticCurveTo(bulge, 0, bRadX * 0.88, -halfH);
+      ctx.ellipse(0, -halfH, bRadX * 0.88, 5.2 * scale, 0, 0, _PI, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Вертикальные стыки деревянных клёпок
+      ctx.strokeStyle = 'rgba(18, 8, 5, 0.55)';
+      ctx.lineWidth = 1.1;
+      for (const f of [-0.55, -0.18, 0.18, 0.55]) {
+        ctx.beginPath();
+        ctx.moveTo(bRadX * f * 0.85, -halfH + 2 * scale);
+        ctx.quadraticCurveTo(bulge * f, 0, bRadX * f * 0.85, halfH - 2 * scale);
+        ctx.stroke();
+      }
+
+      // Верхняя крышка бочки
+      ctx.fillStyle = '#472415';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, -halfH, bRadX * 0.88, 5.2 * scale, 0, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // 3 массивных железных обруча с заклёпками
+      for (const ry of [-halfH * 0.68, 0, halfH * 0.68]) {
+        const wAt = ry === 0 ? bulge * 0.99 : bRadX * 0.96;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6.0 * scale;
+        ctx.beginPath();
+        ctx.ellipse(0, ry, wAt, 4.2 * scale, 0, 0, _PI);
+        ctx.stroke();
+
+        const hoopG = ctx.createLinearGradient(-wAt, ry, wAt, ry);
+        hoopG.addColorStop(0, '#2a2422');
+        hoopG.addColorStop(0.35, '#8a7e76');
+        hoopG.addColorStop(0.65, '#a89c92');
+        hoopG.addColorStop(1, '#241f1e');
+        ctx.strokeStyle = hoopG;
+        ctx.lineWidth = 3.4 * scale;
+        ctx.beginPath();
+        ctx.ellipse(0, ry, wAt, 4.2 * scale, 0, 0, _PI);
+        ctx.stroke();
+
+        // Металлические заклёпки на обруче
+        ctx.fillStyle = '#d6cbc2';
+        for (const rx of [-wAt * 0.55, 0, wAt * 0.55]) {
+          ctx.beginPath();
+          ctx.arc(rx, ry + 3.2 * scale, 1.2 * scale, 0, _TAU);
+          ctx.fill();
+        }
+      }
+
+      // Знак опасности / череп-бомба на задней стенке бочки (виден со спины и в профиль)
+      if (cosY < 0.42) {
+        const signAlpha = Math.min(1, (0.42 - cosY) * 2.2);
+        ctx.save();
+        ctx.globalAlpha = signAlpha;
+        // Красный треугольник/ромб опасности
+        ctx.fillStyle = '#b91c1c';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(0, -12 * scale);
+        ctx.lineTo(11 * scale, 6 * scale);
+        ctx.lineTo(-11 * scale, 6 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Стилизованный черепок внутри знака
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.arc(0, -2.5 * scale, 4.2 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.fillRect(-2.4 * scale, 0.5 * scale, 4.8 * scale, 3.0 * scale);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath();
+        ctx.arc(-1.6 * scale, -3.0 * scale, 1.1 * scale, 0, _TAU);
+        ctx.arc(1.6 * scale, -3.0 * scale, 1.1 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Живой шипящий фитиль сверху бочки (в мировых экранных координатах, чтобы пламя и дым всегда шли вверх!)
+      const fuseBase = proj(sway * 0.22 + 5, chestY - 28, -24);
+      const fuseWave = Math.sin(time * 7.5) * 3.2 * scale;
+      const fuseMid = { x: fuseBase.x + 6 * scale + fuseWave * 0.4, y: fuseBase.y - 11 * scale };
+      const fuseTip = { x: fuseBase.x + 12 * scale + fuseWave, y: fuseBase.y - 19 * scale };
+
+      ctx.save();
+      // Плетёный шнур фитиля
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4.6 * scale;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fuseBase.x, fuseBase.y);
+      ctx.quadraticCurveTo(fuseMid.x, fuseMid.y, fuseTip.x, fuseTip.y);
+      ctx.stroke();
+      ctx.strokeStyle = '#c2a684';
+      ctx.lineWidth = 2.4 * scale;
+      ctx.beginPath();
+      ctx.moveTo(fuseBase.x, fuseBase.y);
+      ctx.quadraticCurveTo(fuseMid.x, fuseMid.y, fuseTip.x, fuseTip.y);
+      ctx.stroke();
+
+      // Клубы дыма, поднимающиеся от фитиля
+      for (let i = 0; i < 5; i++) {
+        const ph = (time * 0.85 + i * 0.2) % 1;
+        const smX = fuseTip.x + Math.sin(time * 2.4 + i * 1.9) * (6 + ph * 10) * scale;
+        const smY = fuseTip.y - ph * 34 * scale;
+        const smR = (3.2 + ph * 6.5) * scale;
+        ctx.fillStyle = `rgba(92, 82, 78, ${((1 - ph) * 0.34).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(smX, smY, smR, 0, _TAU);
+        ctx.fill();
+      }
+
+      // Огненный ореол и ядро пламени на кончике фитиля
+      drawGlow(
+        fuseTip.x,
+        fuseTip.y,
+        (16 + pulse2 * 6) * scale,
+        'rgba(255, 248, 196, 0.92)',
+        'rgba(255, 108, 32, 0.45)',
+        'rgba(220, 38, 38, 0)'
+      );
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.arc(fuseTip.x, fuseTip.y, (3.2 + pulse2 * 1.2) * scale, 0, _TAU);
+      ctx.fill();
+
+      // Разлетающиеся оранжевые искры от фитиля
+      for (let i = 0; i < 7; i++) {
+        const sp = (time * 2.6 + i * 0.143) % 1;
+        const ang = -_PI * 0.5 + Math.sin(i * 2.7 + Math.floor(time * 2.6 + i * 0.143)) * 1.45;
+        const distSp = sp * (16 + (i % 3) * 7) * scale;
+        const sx = fuseTip.x + Math.cos(ang) * distSp;
+        const sy = fuseTip.y + Math.sin(ang) * distSp + sp * sp * 10 * scale;
+        const alpha = (1 - sp) * 0.95;
+        ctx.fillStyle = i % 2 === 0 ? `rgba(255, 224, 110, ${alpha.toFixed(3)})` : `rgba(255, 92, 34, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, (1.8 - sp * 1.1) * scale, 0, _TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    // 2. Прокопчённый тяжёлый кожаный плащ подрывника с багровой подкладкой
+    const drawCoat = () => {
+      const wave = Math.sin(time * 2.3) * 3.4;
+      const shL = proj(-22 + sway * 0.3, chestY - 2, -11);
+      const shR = proj(22 + sway * 0.3, chestY - 2, -11);
+      const midL = proj(-25 + wave * 0.28, hipY + 10, -17);
+      const midR = proj(25 + wave * 0.28, hipY + 10, -17);
+      const hemL = proj(-30 + wave * 0.55, -14, -22);
+      const hemML = proj(-12 + wave * 0.72, -8, -24);
+      const hemM = proj(0 + wave * 0.85, -17, -25);
+      const hemMR = proj(13 + wave * 0.7, -9, -24);
+      const hemR = proj(29 + wave * 0.5, -15, -21);
+
+      ctx.save();
+      // Тёмно-багровая подкладка плаща
+      ctx.fillStyle = '#471313';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(shL.x - 1.5 * scale, shL.y + 2 * scale);
+      ctx.lineTo(shR.x + 1.5 * scale, shR.y + 2 * scale);
+      ctx.quadraticCurveTo(midR.x + 2 * scale, midR.y + 3 * scale, hemR.x + 2 * scale, hemR.y + 3 * scale);
+      ctx.lineTo(hemMR.x, hemMR.y + 3 * scale);
+      ctx.lineTo(hemM.x, hemM.y + 3 * scale);
+      ctx.lineTo(hemML.x, hemML.y + 3 * scale);
+      ctx.lineTo(hemL.x - 2 * scale, hemL.y + 3 * scale);
+      ctx.quadraticCurveTo(midL.x - 2 * scale, midL.y + 3 * scale, shL.x - 1.5 * scale, shL.y + 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Основной прокопчённый кожаный плащ
+      const cg = ctx.createLinearGradient(cx, shL.y, cx, hemML.y);
+      cg.addColorStop(0, '#3a221c');
+      cg.addColorStop(0.52, '#241410');
+      cg.addColorStop(1, '#120a08');
+      ctx.fillStyle = cg;
+      ctx.strokeStyle = '#7c3a22';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(shL.x, shL.y);
+      ctx.lineTo(shR.x, shR.y);
+      ctx.quadraticCurveTo(midR.x, midR.y, hemR.x, hemR.y);
+      ctx.lineTo(hemMR.x, hemMR.y);
+      ctx.lineTo(hemM.x, hemM.y);
+      ctx.lineTo(hemML.x, hemML.y);
+      ctx.lineTo(hemL.x, hemL.y);
+      ctx.quadraticCurveTo(midL.x, midL.y, shL.x, shL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Складки кожи и отблеск огня по подолу
+      for (const f of [0.24, 0.5, 0.76]) {
+        const sx = shL.x + (shR.x - shL.x) * f;
+        const sy = shL.y + (shR.y - shL.y) * f + 6 * scale;
+        const ex = hemL.x + (hemR.x - hemL.x) * f;
+        const ey = hemL.y + (hemR.y - hemL.y) * f - 7 * scale;
+        ctx.strokeStyle = 'rgba(10, 5, 4, 0.65)';
+        ctx.lineWidth = 1.8 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // 3. Ноги и тяжёлые сапоги сапёра с металлическими носками
+    const drawLeg = (side) => {
+      const hip = proj(side * 11.5, hipY, 0);
+      const knee = proj(side * 13, hipY + 32, 3);
+      const foot = proj(side * 13.5, -4, 4);
+      const toe = proj(side * 14.5, -2, 16);
+
+      ctx.save();
+      drawSegment(hip, knee, 9.4 * scale, 8.0 * scale, '#2b1c17', INK, 1.8);
+      drawSegment(knee, foot, 8.2 * scale, 7.4 * scale, '#1e1310', INK, 1.8);
+
+      // Кожаный наколенник с медной заклёпкой
+      ctx.fillStyle = '#4a2b1e';
+      ctx.strokeStyle = '#b46938';
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.ellipse(knee.x, knee.y, 6.2 * scale, 6.8 * scale, 0, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e2a359';
+      ctx.beginPath();
+      ctx.arc(knee.x, knee.y, 1.7 * scale, 0, _TAU);
+      ctx.fill();
+
+      // Сапог с кованым металлическим носком
+      drawSegment(foot, toe, 7.6 * scale, 5.4 * scale, '#211612', INK, 1.6);
+      const capG = ctx.createRadialGradient(toe.x - 1 * scale, toe.y - 2 * scale, 1, toe.x, toe.y, 6.2 * scale);
+      capG.addColorStop(0, '#a89f96');
+      capG.addColorStop(0.6, '#574e48');
+      capG.addColorStop(1, '#1e1917');
+      ctx.fillStyle = capG;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.ellipse(toe.x, toe.y, 5.6 * scale, 4.2 * scale, 0, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 4. Торс: прокопчённый жилет подрывника, перевязь-патронташ с 4 красными гранатами и медные наплечники
+    const drawTorso = () => {
+      const shL = proj(-24 + sway * 0.3, chestY - 2, 0);
+      const shR = proj(24 + sway * 0.3, chestY - 2, 0);
+      const wL = proj(-16.5 + sway * 0.15, hipY + 4, 0);
+      const wR = proj(16.5 + sway * 0.15, hipY + 4, 0);
+
+      ctx.save();
+      const tg = ctx.createLinearGradient(shL.x, shL.y, shR.x, wR.y);
+      tg.addColorStop(0, '#1c100d');
+      tg.addColorStop(0.35, '#42261d');
+      tg.addColorStop(0.65, '#543225');
+      tg.addColorStop(1, '#180e0b');
+      ctx.fillStyle = tg;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(shL.x, shL.y);
+      ctx.lineTo(shR.x, shR.y);
+      ctx.lineTo(wR.x, wR.y);
+      ctx.lineTo(wL.x, wL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Плечевые ремни-лямки, держащие пороховую бочку
+      for (const side of [-1, 1]) {
+        const sTop = proj(side * 14 + sway * 0.28, chestY - 2, 7 * (cosY >= 0 ? 1 : -1));
+        const sBot = proj(side * 12 + sway * 0.18, hipY - 2, 8 * (cosY >= 0 ? 1 : -1));
+        ctx.strokeStyle = '#1c110d';
+        ctx.lineWidth = 4.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sTop.x, sTop.y);
+        ctx.lineTo(sBot.x, sBot.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#6e4028';
+        ctx.lineWidth = 2.2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sTop.x, sTop.y);
+        ctx.lineTo(sBot.x, sBot.y);
+        ctx.stroke();
+      }
+
+      // Спереди: прокопчённый лацкан, перевязь-патронташ через грудь с 4 красными гранатами и пояс с латунной пряжкой
+      if (cosY > -0.25) {
+        const vis = Math.max(0.28, cosY);
+
+        // Диагональная кожаная перевязь-патронташ (от левого плеча к правому бедру)
+        const bStart = proj(-18 + sway * 0.28, chestY + 2, 10);
+        const bEnd = proj(16 + sway * 0.16, hipY - 4, 10.5);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 8.2 * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bStart.x, bStart.y);
+        ctx.lineTo(bEnd.x, bEnd.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#5c341f';
+        ctx.lineWidth = 5.0 * scale;
+        ctx.beginPath();
+        ctx.moveTo(bStart.x, bStart.y);
+        ctx.lineTo(bEnd.x, bEnd.y);
+        ctx.stroke();
+
+        // 4 красные гранаты/бомбы на перевязи!
+        for (let g = 0; g < 4; g++) {
+          const f = 0.14 + g * 0.24;
+          const gx = bStart.x + (bEnd.x - bStart.x) * f;
+          const gy = bStart.y + (bEnd.y - bStart.y) * f;
+          const gr = 4.6 * scale;
+          const gg = ctx.createRadialGradient(gx - 1.4 * scale, gy - 1.6 * scale, 0.8, gx, gy, gr);
+          gg.addColorStop(0, '#ff6b57');
+          gg.addColorStop(0.55, '#dc2626');
+          gg.addColorStop(1, '#5c0b0b');
+          ctx.fillStyle = gg;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(gx, gy, gr, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+
+          // Латунный колпачок и чека гранаты
+          ctx.fillStyle = '#d99b43';
+          ctx.fillRect(gx - 1.6 * scale, gy - gr - 2.0 * scale, 3.2 * scale, 2.4 * scale);
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath();
+          ctx.arc(gx - 1.3 * scale, gy - 1.3 * scale, 1.1 * scale, 0, _TAU);
+          ctx.fill();
+        }
+
+        // Массивный пояс подрывника с латунной пряжкой
+        const beltL = proj(-17, hipY + 2, 8);
+        const beltR = proj(17, hipY + 2, 8);
+        const beltC = proj(0, hipY + 2, 11.5);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 8.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(beltL.x, beltL.y);
+        ctx.lineTo(beltR.x, beltR.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#3b2116';
+        ctx.lineWidth = 5.2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(beltL.x, beltL.y);
+        ctx.lineTo(beltR.x, beltR.y);
+        ctx.stroke();
+
+        // Латунная пряжка
+        ctx.fillStyle = '#c88738';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.rect(beltC.x - 5.2 * scale * vis, beltC.y - 4.4 * scale, 10.4 * scale * vis, 8.8 * scale);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#4a1b12';
+        ctx.fillRect(beltC.x - 2.4 * scale * vis, beltC.y - 2.0 * scale, 4.8 * scale * vis, 4.0 * scale);
+      }
+
+      // Медные наплечники сапёра с заклёпками и следами копоти
+      for (const side of [-1, 1]) {
+        const p = proj(side * 25.5 + sway * 0.3, chestY + 2, 0);
+        const pg = ctx.createRadialGradient(p.x - side * 2 * scale, p.y - 4 * scale, 1.5, p.x, p.y, 15 * scale);
+        pg.addColorStop(0, '#e39d52');
+        pg.addColorStop(0.5, '#8c4b24');
+        pg.addColorStop(1, '#26130b');
+        ctx.fillStyle = pg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 1 * scale, 11.5 * scale, 9.2 * scale, side * 0.25, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Обод и медные заклёпки
+        ctx.strokeStyle = '#f0b66c';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 1 * scale, 8.5 * scale, 6.4 * scale, side * 0.25, 0, _PI);
+        ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(p.x - side * 4 * scale, p.y + 2 * scale, 1.3 * scale, 0, _TAU);
+        ctx.arc(p.x + side * 4 * scale, p.y + 2 * scale, 1.3 * scale, 0, _TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    // 5. Руки в толстых перчатках сапёра: справа — ручная чугунная мортира, слева — красная шипастая бомба!
+    const drawArm = (isRight) => {
+      const side = isRight ? 1 : -1;
+      const sh = proj(side * 24.5 + sway * 0.3, chestY + 4, 0);
+      const elb = proj(side * 30.5 + sway * 0.24, chestY + 32, isRight ? 9 : 6);
+      const hand = proj(side * 27.5 + sway * 0.2, chestY + 52, isRight ? 18 : 14);
+
+      ctx.save();
+      drawSegment(sh, elb, 7.2 * scale, 6.2 * scale, '#361f18', INK, 1.7);
+      drawSegment(elb, hand, 6.6 * scale, 5.8 * scale, '#2b1913', '#8c4b24', 1.5);
+
+      // Толстая кожаная крага-перчатка сапёра с медной манжетой
+      ctx.fillStyle = '#8c4b24';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(elb.x + (hand.x - elb.x) * 0.65, elb.y + (hand.y - elb.y) * 0.65, 5.5 * scale, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1f120e';
+      ctx.strokeStyle = '#c88738';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 6.6 * scale, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      if (isRight) {
+        // РУЧНАЯ ЧУГУННАЯ МОРТИРА / БОМБОМЁТ в правой руке
+        const butt = proj(side * 20 + sway * 0.18, chestY + 66, 2);
+        const muzzle = proj(side * 37 + sway * 0.24, chestY + 36, 40);
+        const ang = Math.atan2(muzzle.y - butt.y, muzzle.x - butt.x);
+        const len = Math.hypot(muzzle.x - butt.x, muzzle.y - butt.y);
+
+        ctx.save();
+        ctx.translate(butt.x, butt.y);
+        ctx.rotate(ang);
+
+        // Деревянная рукоять-приклад
+        ctx.fillStyle = '#5c311b';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.rect(-6 * scale, -4.5 * scale, 16 * scale, 9 * scale);
+        ctx.fill();
+        ctx.stroke();
+
+        // Массивный чугунный ствол мортиры с расширением к дулу
+        const gunG = ctx.createLinearGradient(0, -11 * scale, 0, 11 * scale);
+        gunG.addColorStop(0, '#1c1918');
+        gunG.addColorStop(0.35, '#4b4441');
+        gunG.addColorStop(0.65, '#332d2b');
+        gunG.addColorStop(1, '#120f0e');
+        ctx.fillStyle = gunG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.85;
+        ctx.beginPath();
+        ctx.moveTo(6 * scale, -7.2 * scale);
+        ctx.lineTo(len - 5 * scale, -9.8 * scale);
+        ctx.lineTo(len + 3 * scale, -12.0 * scale);
+        ctx.lineTo(len + 3 * scale, 12.0 * scale);
+        ctx.lineTo(len - 5 * scale, 9.8 * scale);
+        ctx.lineTo(6 * scale, 7.2 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Медные стяжные кольца на стволе
+        for (const f of [0.32, 0.66, 0.94]) {
+          const rx = 6 * scale + (len - 6 * scale) * f;
+          const rh = (7.6 + f * 3.0) * scale;
+          ctx.fillStyle = '#b46938';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.1;
+          ctx.fillRect(rx - 2.2 * scale, -rh, 4.4 * scale, rh * 2);
+          ctx.strokeRect(rx - 2.2 * scale, -rh, 4.4 * scale, rh * 2);
+        }
+
+        // Светящиеся огненные руны на стволе
+        ctx.strokeStyle = `rgba(255, 132, 46, ${(0.62 + pulse * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(len * 0.42, -3.5 * scale);
+        ctx.lineTo(len * 0.52, 0);
+        ctx.lineTo(len * 0.42, 3.5 * scale);
+        ctx.moveTo(len * 0.56, -2.5 * scale);
+        ctx.lineTo(len * 0.62, 2.5 * scale);
+        ctx.stroke();
+
+        // Тлеющее раскалённое дуло мортиры
+        ctx.fillStyle = '#140908';
+        ctx.beginPath();
+        ctx.ellipse(len + 2.5 * scale, 0, 3.6 * scale, 9.2 * scale, 0, 0, _TAU);
+        ctx.fill();
+        drawGlow(
+          len + 3.5 * scale,
+          0,
+          (13 + pulse * 4) * scale,
+          `rgba(255, 196, 86, ${(0.72 + pulse * 0.22).toFixed(3)})`,
+          'rgba(255, 76, 28, 0.34)',
+          'rgba(0, 0, 0, 0)'
+        );
+        ctx.restore();
+      } else {
+        // КРАСНАЯ ШИПАСТАЯ БОМБА с горящим фитилём в левой руке!
+        const bombPt = proj(side * 29 + sway * 0.2, chestY + 46, 20);
+        const br = 9.5 * scale;
+
+        // Острые стальные шипы вокруг красной бомбы
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#3b0a0a';
+        ctx.lineWidth = 1.0;
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * _TAU + time * 0.8;
+          const x0 = bombPt.x + Math.cos(a - 0.16) * (br * 0.82);
+          const y0 = bombPt.y + Math.sin(a - 0.16) * (br * 0.82);
+          const x1 = bombPt.x + Math.cos(a) * (br + 5.0 * scale);
+          const y1 = bombPt.y + Math.sin(a) * (br + 5.0 * scale);
+          const x2 = bombPt.x + Math.cos(a + 0.16) * (br * 0.82);
+          const y2 = bombPt.y + Math.sin(a + 0.16) * (br * 0.82);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Багрово-красный металлический корпус бомбы
+        const bg = ctx.createRadialGradient(bombPt.x - 3 * scale, bombPt.y - 3 * scale, 1.5, bombPt.x, bombPt.y, br);
+        bg.addColorStop(0, '#ff6b6b');
+        bg.addColorStop(0.5, '#dc2626');
+        bg.addColorStop(1, '#450a0a');
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(bombPt.x, bombPt.y, br, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Металлический блик
+        ctx.fillStyle = 'rgba(255, 224, 224, 0.72)';
+        ctx.beginPath();
+        ctx.arc(bombPt.x - 3.2 * scale, bombPt.y - 3.2 * scale, 2.4 * scale, 0, _TAU);
+        ctx.fill();
+
+        // Горящий фитиль бомбы в руке
+        const bfTipX = bombPt.x - 4 * scale + Math.sin(time * 9) * 1.6 * scale;
+        const bfTipY = bombPt.y - br - 8 * scale;
+        ctx.strokeStyle = '#d6b88e';
+        ctx.lineWidth = 2.0 * scale;
+        ctx.beginPath();
+        ctx.moveTo(bombPt.x, bombPt.y - br + 1 * scale);
+        ctx.quadraticCurveTo(bombPt.x - 5 * scale, bombPt.y - br - 4 * scale, bfTipX, bfTipY);
+        ctx.stroke();
+
+        drawGlow(
+          bfTipX,
+          bfTipY,
+          (11 + pulse2 * 4) * scale,
+          'rgba(255, 250, 190, 0.92)',
+          'rgba(255, 92, 32, 0.42)',
+          'rgba(0, 0, 0, 0)'
+        );
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.arc(bfTipX, bfTipY, 2.5 * scale, 0, _TAU);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    };
+
+    // 6. Голова Waxidd: реальное фото лица (assets/waxidd_face.jpg), тёмный капюшон/шлем сапёра,
+    // растрёпанные пряди волос и поднятые медные гогглы поверх лба!
+    const drawHead = () => {
+      const hc = proj(sway * 0.34, headY, 2);
+      const hr = 18.8 * scale;
+      const helmW = halfW(18.6, 17.8);
+
+      ctx.save();
+
+      // Прокопчённый высокий воротник и шея
+      const neckBot = proj(sway * 0.32, chestY - 2, 1);
+      drawSegment(neckBot, hc, 11.4 * scale, 9.2 * scale, '#241410', INK, 1.6);
+
+      // Задний/внешний контур тёмного кожаного капюшона-шлема сапёра
+      const helmG = ctx.createRadialGradient(hc.x - 4 * scale, hc.y - 6 * scale, 2, hc.x, hc.y, hr * 1.2);
+      helmG.addColorStop(0, '#4f3327');
+      helmG.addColorStop(0.55, '#2a1914');
+      helmG.addColorStop(1, '#100907');
+      ctx.fillStyle = helmG;
+      ctx.strokeStyle = '#7c4327';
+      ctx.lineWidth = 1.85;
+      ctx.beginPath();
+      ctx.ellipse(hc.x, hc.y, helmW * 1.05, hr * 1.12, 0, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // Честная 360°-перспектива лица: faceCos > 0.12 -> вписано внутри шлема; <= 0.12 -> скрыто за затылком
+      const faceCos = cosY;
+      if (faceCos > 0.12) {
+        const faceScaleX = faceCos;
+        const facePt = proj(sway * 0.34, headY + 2.0, 8.8);
+        const fw = 15.2 * scale * faceScaleX;
+        const fh = 18.0 * scale;
+
+        // Анатомический овал лица
+        const traceFaceMask = () => {
+          ctx.beginPath();
+          ctx.moveTo(facePt.x, facePt.y - fh * 0.90);
+          ctx.bezierCurveTo(
+            facePt.x + fw * 0.94, facePt.y - fh * 0.86,
+            facePt.x + fw * 1.04, facePt.y - fh * 0.16,
+            facePt.x + fw * 0.84, facePt.y + fh * 0.35
+          );
+          ctx.bezierCurveTo(
+            facePt.x + fw * 0.64, facePt.y + fh * 0.78,
+            facePt.x + fw * 0.28, facePt.y + fh * 0.98,
+            facePt.x, facePt.y + fh * 1.00
+          );
+          ctx.bezierCurveTo(
+            facePt.x - fw * 0.28, facePt.y + fh * 0.98,
+            facePt.x - fw * 0.64, facePt.y + fh * 0.78,
+            facePt.x - fw * 0.84, facePt.y + fh * 0.35
+          );
+          ctx.bezierCurveTo(
+            facePt.x - fw * 1.04, facePt.y - fh * 0.16,
+            facePt.x - fw * 0.94, facePt.y - fh * 0.86,
+            facePt.x, facePt.y - fh * 0.90
+          );
+          ctx.closePath();
+        };
+
+        ctx.save();
+        traceFaceMask();
+        ctx.fillStyle = '#120a08';
+        ctx.fill();
+        ctx.clip();
+
+        if (waxiddFaceImg.complete && waxiddFaceImg.naturalWidth > 0) {
+          const imgShiftX = -sinY * fw * 0.14;
+          ctx.drawImage(
+            waxiddFaceImg,
+            facePt.x - fw * 1.14 + imgShiftX,
+            facePt.y - fh * 1.04,
+            fw * 2.28,
+            fh * 2.08
+          );
+        } else {
+          ctx.fillStyle = '#3d2a22';
+          ctx.fillRect(facePt.x - fw, facePt.y - fh, fw * 2, fh * 2);
+        }
+
+        // 1) Мягкая краевая тень от капюшона по периметру клипа (центр лица остаётся чистым!)
+        const edgeShadow = ctx.createRadialGradient(
+          facePt.x,
+          facePt.y + fh * 0.04,
+          Math.min(fw, fh) * 0.56,
+          facePt.x,
+          facePt.y,
+          Math.max(fw, fh) * 1.05
+        );
+        edgeShadow.addColorStop(0, 'rgba(20, 9, 6, 0)');
+        edgeShadow.addColorStop(0.68, 'rgba(22, 10, 6, 0.14)');
+        edgeShadow.addColorStop(0.88, 'rgba(18, 8, 5, 0.46)');
+        edgeShadow.addColorStop(1, 'rgba(12, 5, 3, 0.80)');
+        ctx.fillStyle = edgeShadow;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
+
+        // 2) Тёплый огненно-янтарный контровой рефлекс от фитиля и копоти по краю лица
+        const fireTint = ctx.createLinearGradient(facePt.x - fw, facePt.y - fh, facePt.x + fw, facePt.y + fh);
+        fireTint.addColorStop(0, 'rgba(36, 14, 8, 0.44)');
+        fireTint.addColorStop(0.28, 'rgba(36, 14, 8, 0.08)');
+        fireTint.addColorStop(0.62, 'rgba(255, 118, 36, 0.0)');
+        fireTint.addColorStop(0.86, 'rgba(255, 128, 42, 0.16)');
+        fireTint.addColorStop(1, 'rgba(255, 168, 64, 0.34)');
+        ctx.fillStyle = fireTint;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
+        ctx.restore();
+
+        // Растрёпанные тёмные пряди волос по бокам и кожаные боковины шлема/капюшона
+        for (const side of [-1, 1]) {
+          const sideEdgeX = facePt.x + side * fw * 0.90;
+          const outX = hc.x + side * (helmW * 1.06);
+
+          // Боковые кожаные нащёчники-клапаны шлема
+          ctx.fillStyle = '#291812';
+          ctx.strokeStyle = '#6e3d24';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(outX, facePt.y - fh * 0.56);
+          ctx.lineTo(sideEdgeX - side * fw * 0.04, facePt.y - fh * 0.46);
+          ctx.quadraticCurveTo(
+            sideEdgeX - side * fw * 0.10,
+            facePt.y + fh * 0.25,
+            facePt.x + side * fw * 0.52,
+            facePt.y + fh * 0.94
+          );
+          ctx.lineTo(facePt.x + side * fw * 0.78, facePt.y + fh * 0.98);
+          ctx.quadraticCurveTo(outX + side * 2 * scale, facePt.y + fh * 0.35, outX, facePt.y - fh * 0.56);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Растрёпанные пряди волос, выбивающиеся у висков
+          ctx.fillStyle = '#1b1210';
+          ctx.strokeStyle = '#0c0706';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(sideEdgeX, facePt.y - fh * 0.55);
+          ctx.lineTo(sideEdgeX - side * 4.5 * scale * faceScaleX, facePt.y - fh * 0.18);
+          ctx.lineTo(sideEdgeX + side * 1.2 * scale, facePt.y - fh * 0.05);
+          ctx.lineTo(sideEdgeX - side * 3.0 * scale * faceScaleX, facePt.y + fh * 0.18);
+          ctx.lineTo(sideEdgeX + side * 2.2 * scale, facePt.y + fh * 0.08);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // ПОДНЯТЫЕ МЕДНЫЕ ГОГГЛЫ (очки сапёра) ПОВЕРХ ЛБА (не закрывают лицо и глаза!)
+        const gogY = facePt.y - fh * 0.78;
+        const gogSpan = Math.max(fw * 0.56, 6.5 * scale * faceScaleX);
+        const lensRx = Math.max(3.6 * scale, 6.2 * scale * faceScaleX);
+        const lensRy = 5.4 * scale;
+
+        // Кожаный ремешок гогглов по ободу шлема
+        ctx.strokeStyle = '#3b2114';
+        ctx.lineWidth = 4.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hc.x - helmW * 1.02, gogY + 1.5 * scale);
+        ctx.quadraticCurveTo(facePt.x, gogY - 2.5 * scale, hc.x + helmW * 1.02, gogY + 1.5 * scale);
+        ctx.stroke();
+
+        // Медная переносица
+        ctx.strokeStyle = '#c88738';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(facePt.x - gogSpan * 0.36, gogY);
+        ctx.lineTo(facePt.x + gogSpan * 0.36, gogY);
+        ctx.stroke();
+
+        // Две медные оправы с оранжево-красными линзами и заклёпками
+        for (const side of [-1, 1]) {
+          const lx = facePt.x + side * gogSpan * 0.82;
+          // Медный обод
+          const rimG = ctx.createRadialGradient(lx - 1.5 * scale, gogY - 2 * scale, 1, lx, gogY, lensRy * 1.3);
+          rimG.addColorStop(0, '#f3b768');
+          rimG.addColorStop(0.55, '#a85d28');
+          rimG.addColorStop(1, '#3b1c0e');
+          ctx.fillStyle = rimG;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(lx, gogY, lensRx + 2.0 * scale, lensRy + 1.8 * scale, 0, 0, _TAU);
+          ctx.fill();
+          ctx.stroke();
+
+          // Оранжево-красная линза с огненным градиентом
+          const lensG = ctx.createRadialGradient(lx - 1.2 * scale, gogY - 1.5 * scale, 0.8, lx, gogY, lensRy);
+          lensG.addColorStop(0, '#fde047');
+          lensG.addColorStop(0.42, '#ff6b2b');
+          lensG.addColorStop(0.85, '#b91c1c');
+          lensG.addColorStop(1, '#450a0a');
+          ctx.fillStyle = lensG;
+          ctx.beginPath();
+          ctx.ellipse(lx, gogY, lensRx, lensRy, 0, 0, _TAU);
+          ctx.fill();
+
+          // Стеклянный блик на линзе
+          ctx.fillStyle = 'rgba(255, 251, 235, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(lx - lensRx * 0.32, gogY - lensRy * 0.34, lensRx * 0.28, lensRy * 0.22, -0.35, 0, _TAU);
+          ctx.fill();
+
+          // Медная заклёпка на оправе
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath();
+          ctx.arc(lx + side * (lensRx + 0.9 * scale), gogY, 1.1 * scale, 0, _TAU);
+          ctx.fill();
+        }
+      } else {
+        // Повёрнут боком/спиной (faceCos <= 0.12): лицо полностью скрыто за кожаным шлемом/капюшоном сапёра
+        // Прошитый центральный шов кожаного шлема
+        ctx.strokeStyle = '#5c3420';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hc.x, hc.y - hr * 1.08);
+        ctx.lineTo(hc.x, hc.y + hr * 0.98);
+        ctx.stroke();
+
+        // Ремешок от гогглов на затылке с латунной пряжкой
+        ctx.strokeStyle = '#1c100c';
+        ctx.lineWidth = 5.2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hc.x - helmW * 1.0, hc.y - hr * 0.38);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.24, hc.x + helmW * 1.0, hc.y - hr * 0.38);
+        ctx.stroke();
+        ctx.strokeStyle = '#633822';
+        ctx.lineWidth = 2.8 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hc.x - helmW * 1.0, hc.y - hr * 0.38);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.24, hc.x + helmW * 1.0, hc.y - hr * 0.38);
+        ctx.stroke();
+
+        // Латунная застёжка ремешка на затылке
+        ctx.fillStyle = '#c88738';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(hc.x - 4.2 * scale, hc.y - hr * 0.38 - 2.6 * scale, 8.4 * scale, 5.2 * scale);
+        ctx.strokeRect(hc.x - 4.2 * scale, hc.y - hr * 0.38 - 2.6 * scale, 8.4 * scale, 5.2 * scale);
+
+        // Выбивающиеся тёмные пряди волос сзади под краем шлема
+        ctx.fillStyle = '#1a110e';
+        for (const ox of [-8, -2, 4, 9]) {
+          ctx.beginPath();
+          ctx.moveTo(hc.x + ox * scale, hc.y + hr * 0.78);
+          ctx.lineTo(hc.x + (ox + 1.8) * scale, hc.y + hr * 1.24);
+          ctx.lineTo(hc.x + (ox - 2.2) * scale, hc.y + hr * 1.14);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    };
+
+    // Z-сортировка всех 3D-элементов модели Waxidd
+    const items = [
+      { z: proj(0, chestY - 2, -24).z, fn: drawBarrel },
+      { z: proj(0, chestY + 26, -18).z, fn: drawCoat },
+      { z: proj(-12, hipY, 0).z, fn: () => drawLeg(-1) },
+      { z: proj(12, hipY, 0).z, fn: () => drawLeg(1) },
+      { z: proj(-28, chestY + 28, 12).z, fn: () => drawArm(false) },
+      { z: proj(30, chestY + 24, 18).z, fn: () => drawArm(true) },
+      { z: proj(0, chestY, 0).z, fn: drawTorso },
+      { z: proj(0, headY, 4).z + 1.0, fn: drawHead }
+    ];
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.fn();
+
+    // Финальный передний слой: живые взлетающие багрово-оранжевые искры вокруг Waxidd
+    ctx.save();
+    for (let i = 0; i < 12; i++) {
+      const ph = (time * (0.58 + (i % 3) * 0.16) + i * 0.23) % 1;
+      const sx = cx + Math.sin(time * 2.0 + i * 2.2) * (42 + (i % 3) * 14) * scale;
+      const sy = baseY - ph * 220 * scale;
+      const a = Math.sin(ph * _PI) * 0.82;
+      ctx.fillStyle =
+        i % 3 === 0
+          ? `rgba(255, 224, 110, ${a.toFixed(3)})`
+          : i % 3 === 1
+            ? `rgba(255, 108, 36, ${a.toFixed(3)})`
+            : `rgba(220, 38, 38, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (1.6 + (i % 2) * 1.1) * scale, 0, _TAU);
       ctx.fill();
     }
     ctx.restore();
