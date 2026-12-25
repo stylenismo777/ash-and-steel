@@ -48,7 +48,8 @@ const PVP_BALANCE = {
     kashimo: 1270,
     hakari: 1280,
     yuta: 1300,
-    geto: 1260
+    geto: 1260,
+    fallen_paladin: 1320
   },
   jjkPotionHealRatio: 0.25,
   gojoBlueDamageMult: 1.0, // 20
@@ -90,6 +91,16 @@ function usesCursedEnergy(clsOrEntity) {
   if (!clsOrEntity) return false;
   const cls = typeof clsOrEntity === 'string' ? clsOrEntity : clsOrEntity.heroClass;
   return !!(cls && JJK_HERO_IDS.includes(cls) && cls !== 'toji');
+}
+
+const FRIENDS_HERO_IDS = ['fallen_paladin'];
+
+function isFriendsHero(clsOrEntity) {
+  if (!clsOrEntity) return false;
+  if (typeof clsOrEntity === 'string') {
+    return FRIENDS_HERO_IDS.includes(clsOrEntity);
+  }
+  return !!(clsOrEntity.isPlayer && FRIENDS_HERO_IDS.includes(clsOrEntity.heroClass));
 }
 
 const MAP_STORAGE_KEY = 'ashsteel_map_v1';
@@ -141,6 +152,23 @@ function setJjkUnlocked() {
   jjkHeroesUnlocked = true;
   try {
     window.localStorage.setItem(JJK_UNLOCK_STORAGE_KEY, '1');
+  } catch (_err) {}
+}
+
+const FRIENDS_UNLOCK_STORAGE_KEY = 'ash_steel_friends_unlocked';
+let friendsHeroesUnlocked = false;
+try {
+  friendsHeroesUnlocked = window.localStorage.getItem(FRIENDS_UNLOCK_STORAGE_KEY) === '1';
+} catch (_err) {}
+
+function isFriendsHeroesUnlocked() {
+  return !!friendsHeroesUnlocked;
+}
+
+function setFriendsHeroesUnlocked() {
+  friendsHeroesUnlocked = true;
+  try {
+    window.localStorage.setItem(FRIENDS_UNLOCK_STORAGE_KEY, '1');
   } catch (_err) {}
 }
 
@@ -200,6 +228,7 @@ const ui = {
   blessingsBar: document.getElementById('blessings-bar'),
   jjkSlotBar: document.getElementById('jjk-slot-bar'),
   mahoAdaptHud: document.getElementById('maho-adapt-hud'),
+  fpShardsHud: document.getElementById('fp-shards-hud'),
 
   altarModal: document.getElementById('altar-modal'),
   altarCardsGrid: document.getElementById('altar-cards-grid'),
@@ -351,7 +380,13 @@ const ui = {
   secretJjkStatus: document.getElementById('secret-jjk-status'),
   btnDevSecretRelogin: document.getElementById('btn-dev-secret-relogin'),
   btnDevSecretClose: document.getElementById('btn-dev-secret-close'),
+  devFriendsView: document.getElementById('dev-friends-view'),
+  btnSecretUnlockFriends: document.getElementById('btn-secret-unlock-friends'),
+  secretFriendsStatus: document.getElementById('secret-friends-status'),
+  btnDevFriendsRelogin: document.getElementById('btn-dev-friends-relogin'),
+  btnDevFriendsClose: document.getElementById('btn-dev-friends-close'),
   btnDevUnlockJjk: document.getElementById('btn-dev-unlock-jjk'),
+  btnDevUnlockFriends: document.getElementById('btn-dev-unlock-friends'),
   devControlsView: document.getElementById('dev-controls-view'),
   devGodMode: document.getElementById('dev-god-mode'),
   devInfStamina: document.getElementById('dev-inf-stamina'),
@@ -530,8 +565,13 @@ if (window.ProgressStore) {
   }
 }
 
-if (window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[savedLocalHero] && window.HeroCatalog.HERO_CLASSES[savedLocalHero].secret && !isJjkUnlocked()) {
-  savedLocalHero = 'knight';
+if (window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[savedLocalHero]) {
+  const savedHeroObj = window.HeroCatalog.HERO_CLASSES[savedLocalHero];
+  if (savedHeroObj.friendsSecret && !isFriendsHeroesUnlocked()) {
+    savedLocalHero = 'knight';
+  } else if (savedHeroObj.secret && !savedHeroObj.friendsSecret && !isJjkUnlocked()) {
+    savedLocalHero = 'knight';
+  }
 }
 
 const playerHeroChoices = {
@@ -566,7 +606,7 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     targetY: y,
     vx: 0,
     vy: 0,
-    radius: hero.id === 'berserker' || hero.id === 'mahoraga' ? 19 : hero.id === 'assassin' ? 15 : 17,
+    radius: hero.id === 'berserker' || hero.id === 'mahoraga' || hero.id === 'fallen_paladin' ? 19 : hero.id === 'assassin' ? 15 : 17,
     angle,
     targetAngle: angle,
 
@@ -730,6 +770,15 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     spiritSpawnTime: 0,
     spiritAttackCd: 0,
     hakariUnluckyTimer: 0,
+    fpShards: 0,
+    fpHitCount: 0,
+    fpAscendTimer: 0,
+    fpShieldHp: 0,
+    fpSlamCharge: 0,
+    fpSlamCd: 0,
+    fpBlockRetaliateCd: 0,
+    isFpSkeleton: false,
+    fpSkeletonKind: '',
     comboHitTargetId: '',
     comboHitExpire: 0,
 
@@ -979,6 +1028,15 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     spiritSpawnTime: 0,
     spiritAttackCd: 0,
     hakariUnluckyTimer: 0,
+    fpShards: 0,
+    fpHitCount: 0,
+    fpAscendTimer: 0,
+    fpShieldHp: 0,
+    fpSlamCharge: 0,
+    fpSlamCd: 0,
+    fpBlockRetaliateCd: 0,
+    isFpSkeleton: false,
+    fpSkeletonKind: '',
     comboHitTargetId: '',
     comboHitExpire: 0,
     burstLeft: 0,
@@ -1177,6 +1235,15 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     spiritSpawnTime: 0,
     spiritAttackCd: 0,
     hakariUnluckyTimer: 0,
+    fpShards: 0,
+    fpHitCount: 0,
+    fpAscendTimer: 0,
+    fpShieldHp: 0,
+    fpSlamCharge: 0,
+    fpSlamCd: 0,
+    fpBlockRetaliateCd: 0,
+    isFpSkeleton: false,
+    fpSkeletonKind: '',
 
     potions: !cfg.isBoss && !cfg.isSummon && !cfg.isGolem ? 0 : cfg.potions || 0,
     potionApplied: false,
@@ -1379,8 +1446,8 @@ function isFriendly(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   if (a.id && b.id && a.id === b.id) return true;
-  const aSpirit = !!a.isGetoSpirit;
-  const bSpirit = !!b.isGetoSpirit;
+  const aSpirit = !!(a.isGetoSpirit || a.isFpSkeleton);
+  const bSpirit = !!(b.isGetoSpirit || b.isFpSkeleton);
   if (aSpirit || bSpirit) {
     const aOwnerId = aSpirit ? a.ownerId : a.isPlayer || a.isHeroDummy ? a.id : '';
     const bOwnerId = bSpirit ? b.ownerId : b.isPlayer || b.isHeroDummy ? b.id : '';

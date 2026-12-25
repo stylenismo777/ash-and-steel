@@ -24,7 +24,8 @@ const TRAINING_HERO_SHORT_NAMES = {
   kashimo: 'Касимо',
   hakari: 'Хакари',
   yuta: 'Юта',
-  geto: 'Гето'
+  geto: 'Гето',
+  fallen_paladin: 'Падший'
 };
 
 const trainingState = {
@@ -328,7 +329,7 @@ function spawnTrainingJjkDomainSpars() {
   const chosen = pool.slice(0, 3);
   if (chosen.length === 0) return;
 
-  enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit));
+  enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit && !e.isFpSkeleton));
   projectiles.length = 0;
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
 
@@ -418,7 +419,7 @@ function triggerTrainingJjkDomains() {
 
 function resetTrainingJjkSpars() {
   if (!isTrainingMode()) return;
-  enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit));
+  enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit && !e.isFpSkeleton));
   projectiles.length = 0;
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
 

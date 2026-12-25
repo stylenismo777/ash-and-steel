@@ -99,6 +99,9 @@
     <!-- Компактный мини-HUD адаптаций Махораги -->
     <div id="maho-adapt-hud" class="maho-adapt-hud hidden" aria-label="Адаптации Махораги"></div>
 
+    <!-- Мини-HUD Осколков Тьмы Падшего Паладина -->
+    <div id="fp-shards-hud" class="maho-adapt-hud hidden" aria-label="Осколки Тьмы"></div>
+
     <!-- Нижний HUD: здоровье, выносливость, инвентарь на 3 слота -->
     <footer id="bottom-hud">
       <section id="vitals-panel">
@@ -378,9 +381,26 @@
           </div>
         </div>
 
+        <div id="dev-friends-view" class="dev-controls-view hidden">
+          <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+            <p class="setting-note" style="margin: 0; font-size: 13px; color: #d8cfc4;">
+              Секретный код 777 открывает особую вкладку «Свои герои» (Легенды Цитадели): Падший Паладин и будущие герои друзей. Прогресс забегов сохраняется честно.
+            </p>
+            <button id="btn-secret-unlock-friends" class="primary-btn">Открыть героев друзей (Свои герои)</button>
+            <div id="secret-friends-status" class="setting-note hidden" style="color: #c084fc; font-weight: 700; text-align: center;">
+              Свои герои открыты!
+            </div>
+          </div>
+          <div class="settings-footer" style="margin-top: 14px;">
+            <button id="btn-dev-friends-relogin" class="icon-btn">Другой код</button>
+            <button id="btn-dev-friends-close" class="primary-btn">ЗАКРЫТЬ</button>
+          </div>
+        </div>
+
         <div id="dev-controls-view" class="dev-controls-view hidden">
-          <div class="setting-row-actions" style="margin-bottom: 10px;">
+          <div class="setting-row-actions" style="margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;">
             <button id="btn-dev-unlock-jjk" class="secondary-btn" style="width: 100%;">Открыть секретных героев (Магическая битва)</button>
+            <button id="btn-dev-unlock-friends" class="secondary-btn" style="width: 100%;">Открыть героев друзей (код 777)</button>
           </div>
           <div class="setting-row">
             <label class="toggle-label" for="dev-god-mode">
@@ -799,6 +819,7 @@
   <script src="render_fx_v2.js"></script>
   <script src="render_fx_v3.js"></script>
   <script src="render_fx_v4.js"></script>
+  <script src="render_fallen_paladin.js"></script>
   <script src="render_entities.js"></script>
   <script src="vfx.js"></script>
   <script src="audio.js"></script>
@@ -810,6 +831,7 @@
   <script src="combat_ext_v2.js"></script>
   <script src="combat_ext_v3.js"></script>
   <script src="combat_ext_v4.js"></script>
+  <script src="combat_fallen_paladin.js"></script>
   <script src="arena_zones.js"></script>
   <script src="player.js"></script>
   <script src="combat.js"></script>

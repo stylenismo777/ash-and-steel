@@ -438,7 +438,7 @@ function pickEnemyTarget(e) {
   const alive = [
     ...players.filter((p) => p.state !== 'dead'),
     ...archerClones.filter((c) => c.ownerIsPlayer && c.hp > 0 && c.life > 0),
-    ...enemies.filter((sp) => sp.isGetoSpirit && sp.state !== 'dead')
+    ...enemies.filter((sp) => (sp.isGetoSpirit || sp.isFpSkeleton) && sp.state !== 'dead')
   ];
   if (alive.length === 0) return null;
   if (alive.length === 1) return alive[0];
@@ -609,6 +609,12 @@ function updateEnemy(e, dt) {
   // Пакет 4 JJK: ИИ проклятых духов Сугуру Гето (атакуют PvE-мобов/боссов и вражеских игроков в PvP)
   if (e.isGetoSpirit && typeof updateGetoSpiritAi === 'function') {
     updateGetoSpiritAi(e, dt);
+    return;
+  }
+
+  // Падший Паладин: ИИ призванных тёмных скелетов (Мечник / Лучник)
+  if (e.isFpSkeleton && typeof updateFpSkeletonAi === 'function') {
+    updateFpSkeletonAi(e, dt);
     return;
   }
 
@@ -921,7 +927,7 @@ function updateEnemy(e, dt) {
       checkMeleeHit(e, p);
     }
     for (const sp of enemies) {
-      if (sp.isGetoSpirit && sp.state !== 'dead') {
+      if ((sp.isGetoSpirit || sp.isFpSkeleton) && sp.state !== 'dead') {
         checkMeleeHit(e, sp);
       }
     }

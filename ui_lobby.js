@@ -731,15 +731,27 @@ const PROGRESS_DIFF_META = {
 
 let heroSelectPage = 0;
 
+function getHeroSelectPages() {
+  const pages = [
+    { id: 'classic', label: 'Классика', heroes: window.HeroCatalog.HERO_ORDER || [] }
+  ];
+  if (isJjkUnlocked() && Array.isArray(window.HeroCatalog.SECRET_HERO_ORDER) && window.HeroCatalog.SECRET_HERO_ORDER.length > 0) {
+    pages.push({ id: 'jjk', label: 'Магическая битва', heroes: window.HeroCatalog.SECRET_HERO_ORDER });
+  }
+  if (isFriendsHeroesUnlocked() && Array.isArray(window.HeroCatalog.FRIENDS_HERO_ORDER) && window.HeroCatalog.FRIENDS_HERO_ORDER.length > 0) {
+    pages.push({ id: 'friends', label: 'Свои герои', heroes: window.HeroCatalog.FRIENDS_HERO_ORDER });
+  }
+  return pages;
+}
+
 function renderHeroListButtons() {
   const progData = window.ProgressStore ? window.ProgressStore.getData() : null;
-  const secretUnlocked = isJjkUnlocked();
-  const baseHeroes = window.HeroCatalog.HERO_ORDER || [];
-  const secretHeroes = window.HeroCatalog.SECRET_HERO_ORDER || [];
-  if (!secretUnlocked) {
+  const pages = getHeroSelectPages();
+  if (heroSelectPage >= pages.length || heroSelectPage < 0) {
     heroSelectPage = 0;
   }
-  const pageHeroes = secretUnlocked && heroSelectPage === 1 ? secretHeroes : baseHeroes;
+  const activePage = pages[heroSelectPage] || pages[0];
+  const pageHeroes = activePage ? activePage.heroes : [];
 
   const itemsHtml = pageHeroes.map((hid) => {
     const h = window.HeroCatalog.getHero(hid);
@@ -765,15 +777,16 @@ function renderHeroListButtons() {
     `;
   }).join('');
 
-  const pagerHtml = secretUnlocked
-    ? `
+  const pagerHtml =
+    pages.length > 1
+      ? `
       <div class="hero-page-bar">
         <button type="button" class="hero-page-btn" data-dir="-1" title="Предыдущая страница">◀</button>
-        <span class="hero-page-num">${heroSelectPage + 1}</span>
+        <span class="hero-page-num" title="${activePage.label}">${activePage.label} (${heroSelectPage + 1}/${pages.length})</span>
         <button type="button" class="hero-page-btn" data-dir="1" title="Следующая страница">▶</button>
       </div>
     `
-    : '';
+      : '';
 
   ui.heroList.innerHTML = itemsHtml + pagerHtml;
 
@@ -786,7 +799,7 @@ function renderHeroListButtons() {
   for (const pbtn of ui.heroList.querySelectorAll('.hero-page-btn')) {
     pbtn.addEventListener('click', () => {
       const dir = Number(pbtn.dataset.dir) || 1;
-      heroSelectPage = (heroSelectPage + dir + 2) % 2;
+      heroSelectPage = (heroSelectPage + dir + pages.length) % pages.length;
       renderHeroListButtons();
     });
   }
@@ -794,11 +807,9 @@ function renderHeroListButtons() {
 
 function selectPreviewHero(hid) {
   previewHeroId = window.HeroCatalog.getHero(hid).id;
-  if (isJjkUnlocked() && Array.isArray(window.HeroCatalog.SECRET_HERO_ORDER)) {
-    heroSelectPage = window.HeroCatalog.SECRET_HERO_ORDER.includes(previewHeroId) ? 1 : 0;
-  } else {
-    heroSelectPage = 0;
-  }
+  const pages = getHeroSelectPages();
+  const foundIdx = pages.findIndex((pg) => pg.heroes.includes(previewHeroId));
+  heroSelectPage = foundIdx >= 0 ? foundIdx : 0;
   const h = window.HeroCatalog.getHero(previewHeroId);
   renderHeroListButtons();
 
@@ -1200,12 +1211,46 @@ function handleUnlockJjkHeroes() {
   if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
 }
 
+function syncSecretFriendsUi() {
+  const unlocked = isFriendsHeroesUnlocked();
+  if (ui.btnSecretUnlockFriends) {
+    ui.btnSecretUnlockFriends.disabled = unlocked;
+    ui.btnSecretUnlockFriends.textContent = unlocked
+      ? 'Свои герои открыты!'
+      : 'Открыть героев друзей (Свои герои)';
+  }
+  if (ui.secretFriendsStatus) {
+    ui.secretFriendsStatus.classList.toggle('hidden', !unlocked);
+  }
+  if (ui.btnDevUnlockFriends) {
+    ui.btnDevUnlockFriends.disabled = unlocked;
+    ui.btnDevUnlockFriends.textContent = unlocked
+      ? '✓ Герои друзей (код 777) открыты'
+      : 'Открыть героев друзей (код 777)';
+  }
+}
+
+function handleUnlockFriendsHeroes() {
+  if (!isFriendsHeroesUnlocked()) {
+    setFriendsHeroesUnlocked();
+    sfx.ensureContext();
+    sfx.playByName('parry');
+    addLogLocal('Открыта секретная вкладка «Свои герои» (код 777): Падший Паладин доступен в выборе героев и на Полигоне!', 'gold');
+  }
+  syncSecretFriendsUi();
+  if (isHeroSelectOpen()) renderHeroListButtons();
+  if (isProgressModalOpen()) renderProgressModal();
+  if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
+}
+
 function openDevModal() {
   if (!ui.devModal) return;
   syncSecretJjkUi();
+  syncSecretFriendsUi();
   if (devState.accessLevel === 'full' || devState.unlocked) {
     ui.devLockView.classList.add('hidden');
     if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
     ui.devControlsView.classList.remove('hidden');
     ui.devGodMode.checked = devState.godMode;
     ui.devInfStamina.checked = devState.infStamina;
@@ -1215,10 +1260,17 @@ function openDevModal() {
   } else if (devState.accessLevel === 'secret' && ui.devSecretView) {
     ui.devLockView.classList.add('hidden');
     ui.devControlsView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
     ui.devSecretView.classList.remove('hidden');
+  } else if (devState.accessLevel === 'friends' && ui.devFriendsView) {
+    ui.devLockView.classList.add('hidden');
+    ui.devControlsView.classList.add('hidden');
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    ui.devFriendsView.classList.remove('hidden');
   } else {
     ui.devLockView.classList.remove('hidden');
     if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
     ui.devControlsView.classList.add('hidden');
     ui.devPassErr.classList.add('hidden');
     ui.devPassInput.value = '';
@@ -1239,20 +1291,31 @@ function tryUnlockDevPanel() {
     ui.devPassErr.classList.add('hidden');
     ui.devLockView.classList.add('hidden');
     ui.devControlsView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
     if (ui.devSecretView) ui.devSecretView.classList.remove('hidden');
     syncSecretJjkUi();
+  } else if (code === '777') {
+    devState.accessLevel = 'friends';
+    ui.devPassErr.classList.add('hidden');
+    ui.devLockView.classList.add('hidden');
+    ui.devControlsView.classList.add('hidden');
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.remove('hidden');
+    syncSecretFriendsUi();
   } else if (code === '223') {
     devState.accessLevel = 'full';
     devState.unlocked = true;
     ui.devPassErr.classList.add('hidden');
     ui.devLockView.classList.add('hidden');
     if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
     ui.devControlsView.classList.remove('hidden');
     ui.devGodMode.checked = devState.godMode;
     ui.devInfStamina.checked = devState.infStamina;
     if (ui.devNoDebuffs) ui.devNoDebuffs.checked = devState.noDebuffs;
     if (ui.devInfSkills) ui.devInfSkills.checked = devState.infSkills;
     syncSecretJjkUi();
+    syncSecretFriendsUi();
     syncDevWaveBtn();
   } else {
     ui.devPassErr.classList.remove('hidden');
@@ -2143,12 +2206,28 @@ document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
 if (ui.btnDevX) ui.btnDevX.addEventListener('click', closeDevModal);
 if (ui.btnDevClose) ui.btnDevClose.addEventListener('click', closeDevModal);
 if (ui.btnDevSecretClose) ui.btnDevSecretClose.addEventListener('click', closeDevModal);
+if (ui.btnDevFriendsClose) ui.btnDevFriendsClose.addEventListener('click', closeDevModal);
 if (ui.btnSecretUnlockJjk) ui.btnSecretUnlockJjk.addEventListener('click', handleUnlockJjkHeroes);
 if (ui.btnDevUnlockJjk) ui.btnDevUnlockJjk.addEventListener('click', handleUnlockJjkHeroes);
+if (ui.btnSecretUnlockFriends) ui.btnSecretUnlockFriends.addEventListener('click', handleUnlockFriendsHeroes);
+if (ui.btnDevUnlockFriends) ui.btnDevUnlockFriends.addEventListener('click', handleUnlockFriendsHeroes);
 if (ui.btnDevSecretRelogin) {
   ui.btnDevSecretRelogin.addEventListener('click', () => {
     devState.accessLevel = 'none';
     if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
+    ui.devControlsView.classList.add('hidden');
+    ui.devLockView.classList.remove('hidden');
+    ui.devPassErr.classList.add('hidden');
+    ui.devPassInput.value = '';
+    setTimeout(() => ui.devPassInput && ui.devPassInput.focus(), 30);
+  });
+}
+if (ui.btnDevFriendsRelogin) {
+  ui.btnDevFriendsRelogin.addEventListener('click', () => {
+    devState.accessLevel = 'none';
+    if (ui.devSecretView) ui.devSecretView.classList.add('hidden');
+    if (ui.devFriendsView) ui.devFriendsView.classList.add('hidden');
     ui.devControlsView.classList.add('hidden');
     ui.devLockView.classList.remove('hidden');
     ui.devPassErr.classList.add('hidden');

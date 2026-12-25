@@ -3527,6 +3527,10 @@
   // Отрисовка павшего/мёртвого бойца
   function drawDeadBody(ctx, e, opts) {
     const { isP, pCol, eCol, isBoss } = opts;
+    if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.handles(e)) {
+      window.FallenPaladinRenderer.drawDead(ctx, e, opts);
+      return;
+    }
     if ((isP || e.isGetoSpirit) && window.JjkRenderer && window.JjkRenderer.handles(e)) {
       window.JjkRenderer.drawDead(ctx, e, opts);
       return;
@@ -3604,6 +3608,10 @@
       return;
     }
 
+    if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.handles(e)) {
+      window.FallenPaladinRenderer.drawModel(ctx, e, opts);
+      return;
+    }
     if ((isP || e.isGetoSpirit) && window.JjkRenderer && window.JjkRenderer.handles(e)) {
       window.JjkRenderer.drawModel(ctx, e, opts);
       return;

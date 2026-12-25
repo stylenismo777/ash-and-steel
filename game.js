@@ -441,6 +441,10 @@ function handleEntityDeath(victim, killer) {
     emitSfx('dodge');
     return;
   }
+  if (victim.isFpSkeleton && typeof onFallenPaladinSkeletonDeath === 'function') {
+    onFallenPaladinSkeletonDeath(victim);
+    return;
+  }
   if (gameMode === 'training' && typeof handleTrainingEntityDeath === 'function' && handleTrainingEntityDeath(victim, killer)) {
     return;
   }
@@ -505,9 +509,13 @@ function handleEntityDeath(victim, killer) {
     }
   }
 
+  if (killer && killer.isPlayer && killer.heroClass === 'fallen_paladin' && typeof onFallenPaladinKill === 'function') {
+    onFallenPaladinKill(killer, victim);
+  }
+
   if (gameMode === 'solo' || gameMode === 'coop') {
     const alivePlayers = players.filter((p) => p.state !== 'dead');
-    const aliveEnemies = enemies.filter((e) => e.state !== 'dead' && !e.isGetoSpirit);
+    const aliveEnemies = enemies.filter((e) => e.state !== 'dead' && !e.isGetoSpirit && !e.isFpSkeleton);
 
     if (alivePlayers.length === 0) {
       gameOver = true;

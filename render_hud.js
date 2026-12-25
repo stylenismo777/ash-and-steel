@@ -1634,8 +1634,11 @@ function syncHud() {
 
     renderSubBars(extraOpps, false);
   } else {
-    const aliveEnemies = enemies.filter((e) => e.state !== 'dead' && !e.isGetoSpirit);
-    const lead = aliveEnemies.find((e) => e.isBoss) || aliveEnemies[0] || enemies.find((e) => !e.isGetoSpirit);
+    const aliveEnemies = enemies.filter((e) => e.state !== 'dead' && !e.isGetoSpirit && !e.isFpSkeleton);
+    const lead =
+      aliveEnemies.find((e) => e.isBoss) ||
+      aliveEnemies[0] ||
+      enemies.find((e) => !e.isGetoSpirit && !e.isFpSkeleton);
     const isBossLead = !!(lead && lead.isBoss && lead.state !== 'dead');
     ui.enemyPanel.classList.toggle('boss-panel', isBossLead);
     if (ui.pvpHeatBadge) ui.pvpHeatBadge.classList.add('hidden');
@@ -1783,6 +1786,14 @@ function syncHud() {
     } else {
       ui.slotWeaponMeta.textContent = meHero.weaponMeta;
     }
+  } else if (meHero.id === 'fallen_paladin') {
+    if ((me.fpShieldHp || 0) > 0) {
+      ui.slotWeaponMeta.textContent = `ЩИТ ${Math.round(me.fpShieldHp)}`;
+    } else if ((me.fpSlamCd || 0) > 0.05) {
+      ui.slotWeaponMeta.textContent = `РАСК. ${me.fpSlamCd.toFixed(1)}с`;
+    } else {
+      ui.slotWeaponMeta.textContent = meHero.weaponMeta;
+    }
   } else if (meHero.id === 'yuta') {
     const tMeta = typeof getYutaTechMeta === 'function' ? getYutaTechMeta(me.yutaCopiedTech) : null;
     const qCd = me.yutaCopyCd || 0;
@@ -1900,6 +1911,10 @@ function syncHud() {
       ui.slotSkillMeta.textContent = `УТРОБА ${(gDom ? gDom.timer : 0).toFixed(1)}с`;
       ui.slotSkill.classList.remove('on-cd', 'skill-ready');
       ui.slotSkill.classList.add('skill-swap');
+    } else if (meHero.id === 'fallen_paladin' && (me.fpAscendTimer || 0) > 0) {
+      ui.slotSkillMeta.textContent = 'БЛОК (УЛЬТА)';
+      ui.slotSkill.classList.add('on-cd');
+      ui.slotSkill.classList.remove('skill-ready', 'skill-swap');
     } else if (skCd > 0) {
       ui.slotSkillMeta.textContent = `${skCd.toFixed(1)}с`;
       ui.slotSkill.classList.add('on-cd');
@@ -1916,9 +1931,9 @@ function syncHud() {
     }
   }
 
-  // 4-й слот супер-приёмов (показывается при separateSuperBtn !== false для героев с супер-приёмом)
+  // 4-й слот супер-приёмов (показывается при separateSuperBtn !== false для героев с супер-приёмом, а для Падшего Паладина — всегда)
   if (ui.slotSuper) {
-    const sepSuper = window.GameSettings.get().separateSuperBtn !== false;
+    const sepSuper = window.GameSettings.get().separateSuperBtn !== false || meHero.id === 'fallen_paladin';
     const supCfg =
       sepSuper && typeof getJjkSuperSkillConfig === 'function' ? getJjkSuperSkillConfig(meHero.id) : null;
     if (!supCfg) {
@@ -1928,7 +1943,10 @@ function syncHud() {
       const keyLabel = window.GameSettings.formatKeyCode(kb.superSkill || 'KeyR');
       ui.slotSuperKey.textContent = keyLabel;
       ui.slotSuperName.textContent = supCfg.name;
-      ui.slotSuper.title = `${supCfg.hint} [${keyLabel}] (КД ${supCfg.cd}с)`;
+      ui.slotSuper.title =
+        meHero.id === 'fallen_paladin'
+          ? `${supCfg.hint} [${keyLabel} / Q]`
+          : `${supCfg.hint} [${keyLabel}] (КД ${supCfg.cd}с)`;
       if (ui.slotSuperIcon && ui.slotSuperIcon.dataset.superIcon !== supCfg.icon) {
         ui.slotSuperIcon.dataset.superIcon = supCfg.icon;
         ui.slotSuperIcon.innerHTML = getJjkSuperIconPath(supCfg.icon);
@@ -1946,7 +1964,23 @@ function syncHud() {
         (meHero.id === 'hakari' && (me.hakariExhaustTimer || 0) > 0) ||
         (meHero.id === 'itadori' && (me.itadoriExhaustTimer || 0) > 0);
 
-      if (isActive) {
+      if (meHero.id === 'fallen_paladin') {
+        const ascT = me.fpAscendTimer || 0;
+        const shards = Math.min(6, me.fpShards || 0);
+        if (ascT > 0.05) {
+          ui.slotSuperMeta.textContent = `${ascT.toFixed(1)}с`;
+          ui.slotSuper.classList.remove('on-cd', 'skill-ready');
+          ui.slotSuper.classList.add('skill-swap');
+        } else if (shards >= 6) {
+          ui.slotSuperMeta.textContent = '6/6 ГОТОВО!';
+          ui.slotSuper.classList.remove('on-cd', 'skill-swap');
+          ui.slotSuper.classList.add('skill-ready');
+        } else {
+          ui.slotSuperMeta.textContent = `${shards}/6 ОСК.`;
+          ui.slotSuper.classList.add('on-cd');
+          ui.slotSuper.classList.remove('skill-ready', 'skill-swap');
+        }
+      } else if (isActive) {
         const activeT =
           meHero.id === 'mahito'
             ? me.mahitoWormTimer || 0
@@ -1991,11 +2025,14 @@ function syncHud() {
 
   renderJjkSlotBar(me);
   renderMahoAdaptHud(me);
+  renderFpShardsHud(me);
   updateHudOcclusion();
 }
 
 function getJjkSuperIconPath(iconKind) {
   switch (iconKind) {
+    case 'fp_ascend':
+      return '<path d="M12 2 L15 8 L22 9 L16.5 13.5 L18.5 21 L12 17 L5.5 21 L7.5 13.5 L2 9 L9 8 Z" fill="#c084fc" stroke="#f5d0fe" stroke-width="1.2"/>';
     case 'purple200':
       return '<circle cx="12" cy="12" r="8" fill="none" stroke="#c084fc" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="#e9d5ff"/>';
     case 'storm':
@@ -2489,5 +2526,53 @@ function renderMahoAdaptHud(me) {
         );
       })
       .join('');
+}
+
+let lastFpShardsHudSig = '';
+function renderFpShardsHud(me) {
+  if (!ui.fpShardsHud) return;
+  if (!me || me.heroClass !== 'fallen_paladin') {
+    if (lastFpShardsHudSig !== '') {
+      lastFpShardsHudSig = '';
+      ui.fpShardsHud.classList.add('hidden');
+      ui.fpShardsHud.innerHTML = '';
+    }
+    return;
+  }
+
+  const shards = clamp(Math.floor(me.fpShards || 0), 0, 6);
+  const ascT = Math.max(0, me.fpAscendTimer || 0);
+  const shHp = Math.max(0, Math.round(me.fpShieldHp || 0));
+  const slamCd = Math.max(0, me.fpSlamCd || 0);
+  const sig = `${shards}|${ascT > 0 ? Math.ceil(ascT * 2) : 0}|${shHp}|${slamCd > 0 ? Math.ceil(slamCd * 2) : 0}`;
+  if (sig === lastFpShardsHudSig) return;
+  lastFpShardsHudSig = sig;
+
+  ui.fpShardsHud.classList.remove('hidden');
+  let dots = '';
+  for (let i = 0; i < 6; i++) {
+    const lit = ascT > 0 || i < shards;
+    const bg = ascT > 0 ? '#f0abfc' : lit ? '#a855f7' : 'rgba(148, 124, 178, 0.28)';
+    const brd = lit ? '#f5d0fe' : 'rgba(168, 85, 247, 0.35)';
+    dots += `<span style="display:inline-block;width:11px;height:11px;border-radius:3px;transform:rotate(45deg);background:${bg};border:1px solid ${brd};margin:0 3px;"></span>`;
+  }
+  const statusLine =
+    ascT > 0
+      ? `<span style="color:#f0abfc;font-weight:700;">ВОЗНЕСЕНИЕ ${ascT.toFixed(1)}с${shHp > 0 ? ` • ЩИТ ${shHp}` : ''}</span>`
+      : shards >= 6
+        ? '<span style="color:#e879f9;font-weight:700;">ГОТОВО! Жмите [R] или [Q]</span>'
+        : `<span style="color:#c4b5fd;">ОСКОЛКИ ТЬМЫ: ${shards} / 6</span>`;
+  const slamLine =
+    slamCd > 0.05
+      ? `<div style="font-size:10px;color:#d48b63;margin-top:3px;">Раскол Земли: КД ${slamCd.toFixed(1)}с</div>`
+      : '<div style="font-size:10px;color:#a78bfa;margin-top:3px;">Раскол Земли (удерж. ЛКМ): Готов</div>';
+
+  ui.fpShardsHud.innerHTML =
+    '<div class="maho-adapt-header" style="color:#e879f9;">ЖАТВА ДУШ</div>' +
+    `<div style="padding:6px 8px;display:flex;flex-direction:column;gap:5px;align-items:center;">` +
+    `<div style="display:flex;align-items:center;justify-content:center;padding:2px 0;">${dots}</div>` +
+    `<div style="font-size:11px;letter-spacing:0.04em;">${statusLine}</div>` +
+    slamLine +
+    '</div>';
 }
 

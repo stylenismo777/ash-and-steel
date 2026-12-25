@@ -3551,6 +3551,9 @@ function render() {
   } else if (typeof drawJjkWorldFallback === 'function') {
     drawJjkWorldFallback(ctx);
   }
+  if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.drawWorldEffects) {
+    window.FallenPaladinRenderer.drawWorldEffects(ctx, gameTime);
+  }
   drawGroundWaves();
   drawNecroCutscene();
   drawNecroEruptions();
@@ -3605,6 +3608,9 @@ function render() {
     window.JjkRenderer.drawOverlayEffects(ctx, jjkDomains, jjkSlashes, gameTime);
   } else if (typeof drawJjkOverlayFallback === 'function') {
     drawJjkOverlayFallback(ctx);
+  }
+  if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.drawOverlayEffects) {
+    window.FallenPaladinRenderer.drawOverlayEffects(ctx, gameTime);
   }
   drawFireRings();
 

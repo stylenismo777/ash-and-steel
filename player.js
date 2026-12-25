@@ -35,6 +35,9 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   if (typeof tryJjkPlayerAttack === 'function' && tryJjkPlayerAttack(p, inp || { aim: aimAngle, aimDist: 160, atkHold: false, block: false }, isVolley)) {
     return;
   }
+  if (!isVolley && typeof tryFallenPaladinAttack === 'function' && tryFallenPaladinAttack(p, aimAngle, inp)) {
+    return;
+  }
   const hero = window.HeroCatalog.getHero(p.heroClass);
   if (isVolley && hero.offhandKind === 'volley' && (p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ВЕЕР: ${p.rmbCooldown.toFixed(1)}с`, '#d48b63', 0.82);
@@ -470,6 +473,7 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
   }
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle, inp)) return;
+  if (typeof tryFallenPaladinSkill === 'function' && tryFallenPaladinSkill(p, aimAngle)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if (hero.id === 'archer') {
@@ -729,10 +733,15 @@ function updatePlayer(p, inp, dt) {
     p.rmbCooldown = 0;
     p.superSkillCd = 0;
     p.yutaRikaCooldown = 0;
+    p.fpSlamCd = 0;
+    if (p.heroClass === 'fallen_paladin' && (p.fpAscendTimer || 0) <= 0) {
+      p.fpShards = 6;
+    }
   }
   updateStatusEffects(p, dt);
   if (p.state === 'dead') return;
   if (typeof updateJjkPlayerPreState === 'function') updateJjkPlayerPreState(p, inp, dt);
+  if (typeof updateFallenPaladinPreState === 'function') updateFallenPaladinPreState(p, inp, dt);
   if ((p.jjkDomCastTimer || 0) > 0 && p.state === 'stagger') {
     p.state = 'idle';
     p.stateTimer = 0;
@@ -779,7 +788,9 @@ function updatePlayer(p, inp, dt) {
   }
   if ((inp.superSeq || 0) > (p.lastSuperSeq || 0)) {
     p.lastSuperSeq = inp.superSeq;
-    if (
+    if (p.heroClass === 'fallen_paladin' && !isSlime && !isDomCasting && typeof tryFallenPaladinAscend === 'function') {
+      tryFallenPaladinAscend(p);
+    } else if (
       !isSlime &&
       !isDomCasting &&
       (p.mahitoWormTimer || 0) <= 0 &&
@@ -791,7 +802,9 @@ function updatePlayer(p, inp, dt) {
   }
   if ((inp.extraSkillSeq || 0) > (p.lastExtraSkillSeq || 0)) {
     p.lastExtraSkillSeq = inp.extraSkillSeq;
-    if (
+    if (p.heroClass === 'fallen_paladin' && !isSlime && !isDomCasting && typeof tryFallenPaladinAscend === 'function') {
+      tryFallenPaladinAscend(p);
+    } else if (
       !isSlime &&
       !isDomCasting &&
       (p.mahitoWormTimer || 0) <= 0 &&
@@ -1060,6 +1073,8 @@ function updatePlayer(p, inp, dt) {
     }
   } else if (typeof updateJjkPlayerCustomState === 'function' && updateJjkPlayerCustomState(p, inp, ix, iy, dt)) {
     // Обработано в jjk_heroes.js (зарядка Фиолетового / Сукуны)
+  } else if (typeof updateFallenPaladinCustomState === 'function' && updateFallenPaladinCustomState(p, inp, ix, iy, dt)) {
+    // Обработано в combat_fallen_paladin.js (удержание Раскола Земли)
   } else if (p.state === 'charging') {
     // Самурай удерживает ЛКМ: копит заряд для разрубающего удара (короткое нажатие -> быстрый удар с разворота!)
     p.chargeTimer = (p.chargeTimer || 0) + dt;
@@ -1122,6 +1137,7 @@ function updatePlayer(p, inp, dt) {
     const p2SpeedMult = typeof getJjkPack2SpeedMult === 'function' ? getJjkPack2SpeedMult(p) : 1.0;
     const p3SpeedMult = typeof getJjkPack3SpeedMult === 'function' ? getJjkPack3SpeedMult(p) : 1.0;
     const p4SpeedMult = typeof getJjkPack4SpeedMult === 'function' ? getJjkPack4SpeedMult(p) : 1.0;
+    const fpSpeedMult = typeof getFallenPaladinSpeedMult === 'function' ? getFallenPaladinSpeedMult(p) : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const moveBase =
       (p.moveSpeed || hero.moveSpeed || 186) *
@@ -1134,6 +1150,7 @@ function updatePlayer(p, inp, dt) {
       p2SpeedMult *
       p3SpeedMult *
       p4SpeedMult *
+      fpSpeedMult *
       moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);
@@ -1278,7 +1295,11 @@ function updatePlayer(p, inp, dt) {
                             ? 'rgba(244, 114, 182, 0.88)'
                             : hero.id === 'geto'
                               ? 'rgba(168, 85, 247, 0.88)'
-                              : p.attackType === 'toji_spear'
+                              : hero.id === 'fallen_paladin'
+                                ? (p.fpAscendTimer || 0) > 0
+                                  ? 'rgba(232, 121, 249, 0.94)'
+                                  : 'rgba(168, 85, 247, 0.86)'
+                                : p.attackType === 'toji_spear'
                       ? 'rgba(120, 232, 255, 0.88)'
                       : p.attackType === 'toji_dagger'
                         ? 'rgba(220, 232, 245, 0.82)'
@@ -1296,6 +1317,9 @@ function updatePlayer(p, inp, dt) {
         emitSlash(p.x, p.y, p.attackOriginAngle, p.attackArc, p.swingDir, p.attackReach, trailCol, p.attackType === 'samurai_ult' ? 0.36 : 0.18);
         if (hero.id === 'geto' && typeof fireGetoThirdHitMiniSpirit === 'function') {
           fireGetoThirdHitMiniSpirit(p);
+        }
+        if (hero.id === 'fallen_paladin' && (p.fpAscendTimer || 0) > 0 && typeof fireFallenPaladinDarkWave === 'function') {
+          fireFallenPaladinDarkWave(p);
         }
         if (p.attackType === 'samurai_charge') {
           emitSlash(p.x, p.y, p.attackOriginAngle, p.attackArc * 0.85, -p.swingDir, p.attackReach * 0.86, 'rgba(255, 255, 255, 0.85)', 0.2);
@@ -1358,7 +1382,9 @@ function updatePlayer(p, inp, dt) {
                 ? 0.11
                 : hero.id === 'hakari' && (p.hakariTripleTimer || 0) > 0
                   ? Math.max(0.11, (hero.recovery || 0.24) / 1.25)
-                  : hero.recovery || 0.34;
+                  : hero.id === 'fallen_paladin' && (p.fpAscendTimer || 0) > 0
+                    ? Math.max(0.16, (hero.recovery || 0.34) * 0.75)
+                    : hero.recovery || 0.34;
       p.whiffed = !p.hitConnected;
     }
   } else if (p.state === 'recovery') {

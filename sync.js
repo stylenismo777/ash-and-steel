@@ -363,6 +363,13 @@ function serializeEntity(e) {
     itExh: Math.round((e.itadoriExhaustTimer || 0) * 10) / 10,
     itDivM: Math.round((e.itadoriDivMarkTimer || 0) * 100) / 100,
     isGs: e.isGetoSpirit ? 1 : 0,
+    isFpS: e.isFpSkeleton ? 1 : 0,
+    fpSkK: e.fpSkeletonKind || '',
+    fpSh: e.fpShards || 0,
+    fpAs: Math.round((e.fpAscendTimer || 0) * 100) / 100,
+    fpSd: Math.round(e.fpShieldHp || 0),
+    fpSc: Math.round((e.fpSlamCharge || 0) * 100) / 100,
+    fpCd: Math.round((e.fpSlamCd || 0) * 10) / 10,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
     owId: e.ownerId || '',
@@ -968,6 +975,13 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.itadoriExhaustTimer = s.itExh || 0;
     e.itadoriDivMarkTimer = s.itDivM || 0;
     e.isGetoSpirit = !!s.isGs;
+    e.isFpSkeleton = !!s.isFpS;
+    e.fpSkeletonKind = s.fpSkK || '';
+    e.fpShards = s.fpSh || 0;
+    e.fpAscendTimer = s.fpAs || 0;
+    e.fpShieldHp = s.fpSd || 0;
+    e.fpSlamCharge = s.fpSc || 0;
+    e.fpSlamCd = s.fpCd || 0;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';
     e.ownerId = s.owId || '';

@@ -5,12 +5,14 @@
   const TAU = Math.PI * 2;
 
   // ============================================================================
-  // 7 ОСНОВНЫХ + 10 СЕКРЕТНЫХ ГЕРОЕВ («МАГИЧЕСКАЯ БИТВА»)
+  // 7 ОСНОВНЫХ + 10 СЕКРЕТНЫХ (JJK) + СВОИ ГЕРОИ (ЛЕГЕНДЫ ЦИТАДЕЛИ)
   // ============================================================================
   const HERO_ORDER = ['knight', 'assassin', 'spearman', 'berserker', 'archer', 'mage', 'samurai'];
   const SECRET_HERO_ORDER = ['gojo', 'sukuna', 'mahoraga', 'itadori', 'toji', 'mahito', 'kashimo', 'hakari', 'yuta', 'geto'];
-  const ALL_HERO_ORDER = [...HERO_ORDER, ...SECRET_HERO_ORDER];
+  const FRIENDS_HERO_ORDER = ['fallen_paladin'];
+  const ALL_HERO_ORDER = [...HERO_ORDER, ...SECRET_HERO_ORDER, ...FRIENDS_HERO_ORDER];
   const JJK_UNLOCK_KEY = 'ash_steel_jjk_unlocked';
+  const FRIENDS_UNLOCK_KEY = 'ash_steel_friends_unlocked';
 
   function isJjkSecretUnlocked() {
     try {
@@ -20,8 +22,24 @@
     }
   }
 
+  function isFriendsHeroesUnlocked() {
+    try {
+      return window.localStorage.getItem(FRIENDS_UNLOCK_KEY) === '1';
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function isFriendsHero(id) {
+    return typeof id === 'string' && FRIENDS_HERO_ORDER.includes(id);
+  }
+
   function getVisibleHeroOrder(forceAll = false) {
-    return forceAll || isJjkSecretUnlocked() ? ALL_HERO_ORDER.slice() : HERO_ORDER.slice();
+    if (forceAll) return ALL_HERO_ORDER.slice();
+    const out = HERO_ORDER.slice();
+    if (isJjkSecretUnlocked()) out.push(...SECRET_HERO_ORDER);
+    if (isFriendsHeroesUnlocked()) out.push(...FRIENDS_HERO_ORDER);
+    return out;
   }
 
   const HERO_CLASSES = {
@@ -1395,6 +1413,91 @@
         blade: '#c084fc',
         eye: '#a855f7'
       }
+    },
+
+    fallen_paladin: {
+      id: 'fallen_paladin',
+      name: 'ПАДШИЙ ПАЛАДИН',
+      title: 'Рыцарь Тёмного Молота',
+      shortRole: 'Тёмный молот и нежить',
+      desc: 'Тяжёлый закованный в мрачную броню титан с Тёмным Молотом. Медлителен в обычной форме, но призывает скелетов, карает в блоке и при 6/6 Осколков Тьмы возносится в сокрушительную форму.',
+      secret: true,
+      friendsSecret: true,
+      hp: 360,
+      maxHp: 360,
+      stamina: 120,
+      maxStamina: 120,
+      staminaRegen: 26,
+      moveSpeed: 158,
+      dodgeCost: 28,
+      weaponKind: 'dark_hammer',
+      weaponName: 'Тёмный Молот',
+      weaponMeta: '36 ур.',
+      offhandName: 'Оплот Тьмы',
+      offhandMeta: '75% + Ответ',
+      offhandKind: 'dark_bulwark',
+      attackDamage: 36,
+      attackReach: 88,
+      attackArc: 1.95,
+      windup: 0.26,
+      recovery: 0.34,
+      staminaCost: 24,
+      blockMult: 0.85,
+      armor: 0.24,
+      canParry: false,
+      lmbDesc: 'Размах Тёмным Молотом (36 ур.) • Удержание 0.75 с (0.50 с в ульте): Раскол Земли (52 ур., 165/225 px, стаггер, крушит колонны)',
+      rmbDesc: 'Оплот Тьмы — блок (гасит 75% урона) и ответная вспышка тьмы (14 ур., КД 0.6 с)',
+      skillName: 'Зов Погибших',
+      skillCooldown: 14.0,
+      skillStamina: 30,
+      skillDesc: 'Зов Погибших (E, КД 14 с): призывает 2 тёмных скелетов (Мечник + Лучник) • Ульта (R/Q при 6/6 Осколков): Вознесение Падшего (12–16 с)',
+      passiveDesc: 'Жатва Душ (0/6 Осколков Тьмы): +1 за каждые 2 удара, за убийство врага или гибель скелета; каждый Осколок слегка лечит, 6/6 открывают Вознесение (жертва скелетов даёт щит и +2 с)',
+      details: {
+        lmb: {
+          title: 'Тёмный Молот и Раскол Земли',
+          tag: '36 ур. • Удерж. 0.75 с: 52 ур. (КД 4.5 с, 32 вын.)',
+          bullets: [
+            'Короткий клик — тяжёлый размах Тёмным Молотом (36 PvE / 28 PvP, дальность 88 px, дуга 112°).',
+            'Удержание ЛКМ (0.75 с, в ульте 0.50 с) обрушивает Раскол Земли: радиус 165 px (225 px в ульте), 52 PvE / 40 PvP урона, отбрасывание, оглушение 0.65 с и разрушение ближних колонн.',
+            'В форме «Вознесение Падшего» удары на 25% быстрее и сильнее, а каждый взмах дополнительно выпускает волну тёмной энергии (+65 px, ~60% урона на краю).'
+          ]
+        },
+        rmb: {
+          title: 'Оплот Тьмы',
+          tag: 'Снижение урона: 75% • Ответ: 14 PvE / 11 PvP (КД 0.6 с)',
+          bullets: [
+            'Удержание ПКМ выставляет тяжёлый барьер тьмы, поглощающий 75% урона от фронтальных ударов.',
+            'Каждый заблокированный удар ближнего боя мгновенно бьёт атакующего вспышкой тёмного урона (КД 0.6 с).'
+          ]
+        },
+        skill: {
+          title: 'Зов Погибших (E) и Вознесение Падшего (R / Q)',
+          tag: 'E: КД 14 с, 30 вын. • R/Q: 6/6 Осколков, без КД',
+          bullets: [
+            'E — призывает до 2 союзных тёмных скелетов: Скелета-Мечника (95 PvE / 150 PvP ОЗ) и Скелета-Лучника (75 PvE / 120 PvP ОЗ). Во время ульты призыв заблокирован.',
+            'R / Q при 6/6 Осколков Тьмы — «Вознесение Падшего» (12 с): мгновенно приносит в жертву живых скелетов (+20 PvE / +50 PvP ОЗ Тёмного Щита и +2.0 с к длительности за каждого, до 16 с).',
+            'В Вознесении: скорость +35%, удары на 25% быстрее и сильнее с тёмной волной, Раскол Земли заряжается за 0.50 с и бьёт на 225 px.'
+          ]
+        },
+        passive: {
+          title: 'Жатва Душ (Осколки Тьмы 0/6)',
+          tag: 'Броня 24% • Хил за Осколок +8/+18 • Хил за убийство +12/+25',
+          bullets: [
+            'Копит +1 Осколок Тьмы (пока не в ульте) за каждые 2 попадания молотом/Расколом, за убийство врага или за гибель своего скелета.',
+            'Каждый полученный Осколок восстанавливает +8 ОЗ (PvE) / +18 ОЗ (PvP), а убийство врага дополнительно лечит на +12 / +25 ОЗ.'
+          ]
+        }
+      },
+      statsBars: { hp: 100, stam: 96, spd: 58, dmg: 92 },
+      colors: {
+        cloak: '#1a1126',
+        armor: '#262130',
+        pauldron: '#3c2e4d',
+        helm: '#1f1829',
+        trim: '#9333ea',
+        blade: '#a855f7',
+        eye: '#c084fc'
+      }
     }
   };
 
@@ -1406,8 +1509,11 @@
   window.HeroCatalog = {
     HERO_ORDER,
     SECRET_HERO_ORDER,
+    FRIENDS_HERO_ORDER,
     ALL_HERO_ORDER,
     isJjkSecretUnlocked,
+    isFriendsHeroesUnlocked,
+    isFriendsHero,
     getVisibleHeroOrder,
     HERO_CLASSES,
     getHero,

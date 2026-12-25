@@ -192,17 +192,27 @@ function checkMeleeHit(attacker, defender) {
       }
 
       const B = window.BossCatalog.COLOSSUS;
-      // Копейщик поглощает только 50% урона в блоке, а негативные эффекты (кровотечение и т.д.) не снимаются
+      // Копейщик поглощает только 50% урона в блоке, Падший Паладин (Оплот Тьмы) — 75% урона + ответный тёмный урон!
+      const isDarkBulwark = defHero.offhandKind === 'dark_bulwark';
       const chip = defHero.hasBlockCounter
         ? Math.max(1, Math.round(attacker.attackDamage * 0.5))
-        : isSpin
-          ? Math.max(4, Math.round(attacker.attackDamage * B.spinChipRatio))
-          : isHeavy
-            ? 4
-            : 0;
+        : isDarkBulwark
+          ? Math.max(1, Math.round(attacker.attackDamage * 0.25))
+          : isSpin
+            ? Math.max(4, Math.round(attacker.attackDamage * B.spinChipRatio))
+            : isHeavy
+              ? 4
+              : 0;
       if (chip > 0 && !isDevGodModeFor(defender)) {
-        defender.hp = Math.max(0, defender.hp - chip);
-        defender.hurtFlash = 0.16;
+        const afterShieldChip =
+          typeof absorbFallenPaladinShield === 'function' ? absorbFallenPaladinShield(defender, chip) : chip;
+        if (afterShieldChip > 0) {
+          defender.hp = Math.max(0, defender.hp - afterShieldChip);
+          defender.hurtFlash = 0.16;
+        }
+      }
+      if (isDarkBulwark && typeof onFallenPaladinBlockHit === 'function') {
+        onFallenPaladinBlockHit(defender, attacker);
       }
       // Негативные эффекты (кровотечение Ассасина) проходят сквозь контрблок Копейщика
       if (defHero.hasBlockCounter && defender.hp > 0) {
@@ -233,6 +243,8 @@ function checkMeleeHit(attacker, defender) {
       if (defHero.hasBlockCounter) {
         defender.counterReadyTimer = 0.85;
         emitText(defender.x, defender.y - 32, `-${chip} КОНТРАТАКА!`, '#f5d982', 0.98);
+      } else if (isDarkBulwark) {
+        emitText(defender.x, defender.y - 32, `-${chip} ОПЛОТ ТЬМЫ`, '#c084fc', 0.94);
       } else {
         emitText(
           defender.x,
@@ -505,6 +517,10 @@ function checkMeleeHit(attacker, defender) {
     // Пакет 3 JJK: Махито (стаки души / Проклятие души), Касимо (шок / цепная молния / инверсия), Хакари (Магия)
     if (typeof onJjkPack3MeleeHit === 'function') {
       onJjkPack3MeleeHit(attacker, defender);
+    }
+    // Падший Паладин: Жатва Душ (+1 Осколок Тьмы за каждые 2 попадания молотом)
+    if (typeof onFallenPaladinMeleeHit === 'function') {
+      onFallenPaladinMeleeHit(attacker, defender);
     }
     // Пассивка Ассасина: 2 быстрых попадания подряд накладывают Кровотечение
     if (attHero.hasBleedPassive && defender.hp > 0) {

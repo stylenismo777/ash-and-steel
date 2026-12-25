@@ -99,6 +99,15 @@ const JJK_SUPER_SKILL_REGISTRY = {
     getCd: (p) => p.superSkillCd || 0,
     getActive: (p) => p.state === 'toji_blitz_cast' || p.state === 'toji_blitz' || (p.tojiBlitzTimer || 0) > 0
   },
+  fallen_paladin: {
+    id: 'fp_ascend',
+    name: 'Вознесение',
+    hint: 'Вознесение Падшего (нужно 6/6 Осколков Тьмы, без КД)',
+    cd: 0,
+    icon: 'fp_ascend',
+    getCd: () => 0,
+    getActive: (p) => (p.fpAscendTimer || 0) > 0
+  },
   mahito: {
     id: 'mahito_worm',
     name: 'Червь',
@@ -691,6 +700,10 @@ function applyJjkDamageModifiers(attacker, defender, rawDmg, dmgTypeOrOpts = 'me
   // 5. Проклятый щит поглощения Хакари (1-1-1 Страховка / бонус от Тройного Кулака)
   if (typeof absorbHakariShield === 'function') {
     dmg = absorbHakariShield(defender, dmg);
+  }
+  // 5.1. Временный Тёмный Щит Падшего Паладина (от жертвоприношения скелетов в ульте)
+  if (typeof absorbFallenPaladinShield === 'function') {
+    dmg = absorbFallenPaladinShield(defender, dmg);
   }
 
   // 5.5. Начисление Банка Стойки Ва-Банк (после щита, чтобы свежеполученный щит не съедал триггерный удар)
