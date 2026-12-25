@@ -500,48 +500,61 @@
     ctx.fill();
     ctx.stroke();
 
-    // Зубастые рёбра на ударных торцах молота
-    ctx.fillStyle = '#3f3454';
-    ctx.fillRect(36, -16.5, 10, 2.2);
-    ctx.fillRect(36, 14.3, 10, 2.2);
+    // Зубастые стальные ударные фаски на торцах молота с металлическим бликом
+    ctx.fillStyle = '#4c3e6b';
+    ctx.strokeStyle = '#0d0914';
+    ctx.lineWidth = 0.9;
+    ctx.fillRect(35.5, -16.8, 11, 2.5);
+    ctx.strokeRect(35.5, -16.8, 11, 2.5);
+    ctx.fillRect(35.5, 14.3, 11, 2.5);
+    ctx.strokeRect(35.5, 14.3, 11, 2.5);
 
     // Острый передний бронебойный шип на лбу молота
-    ctx.fillStyle = ascended ? '#e879f9' : '#4c1d95';
+    ctx.fillStyle = ascended || slamProg > 0.35 ? '#e879f9' : '#4c1d95';
     ctx.strokeStyle = '#0d0914';
     ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.moveTo(50, -4.2);
-    ctx.lineTo(57, 0);
-    ctx.lineTo(50, 4.2);
+    ctx.moveTo(50, -4.4);
+    ctx.lineTo(58, 0);
+    ctx.lineTo(50, 4.4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Трещины тёмно-фиолетовой энергии по корпусу молота
-    ctx.strokeStyle = ascended ? '#f5d0fe' : '#c084fc';
-    ctx.lineWidth = ascended ? 1.5 : 1.15;
+    // Трещины тёмно-фиолетовой энергии по корпусу молота (ярко разгораются при зарядке Раскола и в Вознесении!)
+    const coreHeat = Math.min(1, (ascended ? 0.85 : 0) + slamProg * 0.95);
+    ctx.strokeStyle = coreHeat > 0.45 ? '#fdf4ff' : '#c084fc';
+    ctx.lineWidth = 1.15 + coreHeat * 0.7;
     ctx.beginPath();
     ctx.moveTo(41, 0);
     ctx.lineTo(35, -7);
-    ctx.lineTo(38, -12);
+    ctx.lineTo(38, -12.5);
     ctx.moveTo(41, 0);
     ctx.lineTo(46, 6);
-    ctx.lineTo(44, 12);
+    ctx.lineTo(44, 12.5);
     ctx.moveTo(41, 0);
     ctx.lineTo(47, -5);
     ctx.moveTo(41, 0);
     ctx.lineTo(35, 6);
     ctx.stroke();
 
-    // Центральная пылающая руна тьмы
-    const coreR = ascended ? 4.3 + pulse * 0.8 : 3.1 + pulse * 0.4;
-    drawSoftGlow(ctx, 41, 0, coreR * 2.4, 'rgba(240, 171, 252, 0.72)', 'rgba(168, 85, 247, 0.25)', 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = ascended ? '#fdf4ff' : '#d8b4fe';
+    // Центральный пылающий рунический сердечник тьмы
+    const coreR = (ascended ? 4.4 : 3.2) + slamProg * 2.1 + pulse * (0.45 + coreHeat * 0.55);
+    drawSoftGlow(
+      ctx,
+      41,
+      0,
+      coreR * (2.5 + coreHeat * 1.4),
+      `rgba(253, 244, 255, ${(0.68 + coreHeat * 0.28).toFixed(3)})`,
+      `rgba(192, 132, 252, ${(0.28 + coreHeat * 0.32).toFixed(3)})`,
+      'rgba(0, 0, 0, 0)'
+    );
+    ctx.fillStyle = coreHeat > 0.35 ? '#ffffff' : '#e9d5ff';
     ctx.beginPath();
     ctx.moveTo(41 + coreR, 0);
-    ctx.lineTo(41, -coreR * 0.72);
+    ctx.lineTo(41, -coreR * 0.75);
     ctx.lineTo(41 - coreR, 0);
-    ctx.lineTo(41, coreR * 0.72);
+    ctx.lineTo(41, coreR * 0.75);
     ctx.closePath();
     ctx.fill();
 
@@ -657,15 +670,32 @@
       drawFallenWings(ctx, e, gameTime, pulse);
     }
 
-    // 4. Рваный пепельно-чёрный плащ за спиной
+    // 4. Анимированный рваный пепельно-чёрный плащ за спиной с фиолетовой подкладкой
     ctx.save();
+    // Фиолетовая подкладка плаща (просвечивает по краям рваного подола)
+    ctx.fillStyle = ascended ? '#581c87' : '#2e1054';
+    ctx.strokeStyle = '#09070d';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(-2, -15);
+    ctx.quadraticCurveTo(-15, -18.5, -26, -13 + capeWave * 0.45);
+    ctx.lineTo(-20.5, -6.5 + capeWave * 0.65);
+    ctx.lineTo(-30, -1 + capeWave);
+    ctx.lineTo(-21.5, 5.5 + capeWave * 0.7);
+    ctx.lineTo(-27, 13 + capeWave * 0.4);
+    ctx.quadraticCurveTo(-15, 18.5, -2, 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Основное пепельно-чёрное полотно плаща
     const capeGrad = ctx.createLinearGradient(-28, 0, 4, 0);
     capeGrad.addColorStop(0, '#09070d');
     capeGrad.addColorStop(0.55, hurt ? '#4a1738' : '#16111f');
-    capeGrad.addColorStop(1, '#231b30');
+    capeGrad.addColorStop(1, '#261d36');
     ctx.fillStyle = capeGrad;
-    ctx.strokeStyle = ascended ? 'rgba(192, 132, 252, 0.55)' : 'rgba(88, 28, 135, 0.42)';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = ascended ? 'rgba(216, 180, 254, 0.68)' : 'rgba(126, 34, 206, 0.52)';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.moveTo(-2, -14);
     ctx.quadraticCurveTo(-14, -17, -24, -12 + capeWave * 0.45);
@@ -678,13 +708,15 @@
     ctx.fill();
     ctx.stroke();
 
-    // Складки плаща
-    ctx.strokeStyle = 'rgba(126, 34, 206, 0.28)';
-    ctx.lineWidth = 1.0;
+    // Глубокие складки и фиолетовый отблеск плаща
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
-    ctx.moveTo(-6, -7);
+    ctx.moveTo(-6, -7.5);
     ctx.lineTo(-20, -4 + capeWave * 0.6);
-    ctx.moveTo(-6, 7);
+    ctx.moveTo(-6, 0);
+    ctx.lineTo(-23, capeWave * 0.85);
+    ctx.moveTo(-6, 7.5);
     ctx.lineTo(-19, 5 + capeWave * 0.6);
     ctx.stroke();
     ctx.restore();
@@ -692,121 +724,144 @@
     // 5. Тёмный Молот (с руками и анимацией)
     drawDarkHammer(ctx, e, gameTime, ascended, pulse);
 
-    // 6. Массивный широкоплечий торс (вороная сталь #1b1824 / #2d283b / #0d0a0c)
-    const torsoGrad = ctx.createRadialGradient(4, -3, 2, 0, 0, 19);
-    torsoGrad.addColorStop(0, hurt ? '#8c3b74' : '#352e47');
-    torsoGrad.addColorStop(0.55, hurt ? '#5c214a' : '#1f1a2b');
-    torsoGrad.addColorStop(1, '#0d0a0c');
+    // 6. Благородный широкоплечий торс в тёмных готических латах (вороная сталь #1b1824 / #3b3252 / #0d0a0c)
+    const torsoGrad = ctx.createRadialGradient(5, -3, 2, 0, 0, 19.5);
+    torsoGrad.addColorStop(0, hurt ? '#8c3b74' : '#44395e');
+    torsoGrad.addColorStop(0.52, hurt ? '#5c214a' : '#211b2e');
+    torsoGrad.addColorStop(1, '#0c0910');
     ctx.fillStyle = torsoGrad;
-    ctx.strokeStyle = ascended ? '#e879f9' : '#6b21a8';
-    ctx.lineWidth = 1.7;
+    ctx.strokeStyle = ascended ? '#e879f9' : '#7e22ce';
+    ctx.lineWidth = 1.75;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 14.5, 18.5, 0, 0, TAU);
+    ctx.ellipse(0, 0, 14.8, 18.8, 0, 0, TAU);
     ctx.fill();
     ctx.stroke();
 
-    // Пластины груди и стальной воротник-горжет
-    ctx.strokeStyle = 'rgba(200, 190, 220, 0.22)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(2, 0, 11.5, -1.15, 1.15);
-    ctx.stroke();
-
-    // Тусклая руна тьмы на груди
-    ctx.strokeStyle = ascended ? '#f0abfc' : '#9333ea';
+    // Многослойный стальной горжет и металлический блик кирасы
+    ctx.strokeStyle = 'rgba(220, 210, 245, 0.32)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(8.5, -4);
-    ctx.lineTo(12, 0);
-    ctx.lineTo(8.5, 4);
+    ctx.arc(2.5, 0, 11.8, -1.15, 1.15);
     ctx.stroke();
 
-    // 7. Острые зубчатые тёмные наплечники с фиолетовыми рунами
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.42)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(-1, 0, 12.2, 2.0, 4.28);
+    ctx.stroke();
+
+    // Светящаяся руна тьмы на груди
+    ctx.strokeStyle = ascended ? '#f5d0fe' : '#a855f7';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(8.5, -4.2);
+    ctx.lineTo(12.5, 0);
+    ctx.lineTo(8.5, 4.2);
+    ctx.stroke();
+
+    // 7. Многослойные зубчатые наплечники с металлическими бликами и рунами
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.scale(1, side);
 
-      const pGrad = ctx.createLinearGradient(-10, 8, 9, 21);
-      pGrad.addColorStop(0, '#0d0a0c');
-      pGrad.addColorStop(0.5, hurt ? '#7a3366' : '#2d283b');
-      pGrad.addColorStop(1, '#1b1824');
+      const pGrad = ctx.createLinearGradient(-10, 8, 9, 22);
+      pGrad.addColorStop(0, '#0c0910');
+      pGrad.addColorStop(0.45, hurt ? '#7a3366' : '#3a3052');
+      pGrad.addColorStop(0.75, '#221b33');
+      pGrad.addColorStop(1, '#120e1b');
 
       // Внешняя зубчатая пластина наплечника
       ctx.fillStyle = pGrad;
-      ctx.strokeStyle = ascended ? '#e879f9' : '#7e22ce';
-      ctx.lineWidth = 1.45;
+      ctx.strokeStyle = ascended ? '#f0abfc' : '#8b2cf5';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(8, 10);
-      ctx.lineTo(10, 17);
-      ctx.lineTo(3, 19.5);
-      ctx.lineTo(1, 23.5); // острый боковой шип
-      ctx.lineTo(-4, 19.5);
-      ctx.lineTo(-10, 21); // задний зубец
-      ctx.lineTo(-11, 13.5);
+      ctx.lineTo(10.5, 17);
+      ctx.lineTo(3.5, 19.5);
+      ctx.lineTo(1, 24); // острый боковой шип
+      ctx.lineTo(-4.5, 19.5);
+      ctx.lineTo(-10.5, 21.5); // задний зубец
+      ctx.lineTo(-11.5, 13.5);
       ctx.lineTo(-7, 9);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Вторая накладная пластина
-      ctx.fillStyle = '#1b1824';
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
-      ctx.lineWidth = 0.9;
+      // Вторая накладная металлическая пластина с бликом
+      ctx.fillStyle = '#241d36';
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.45)';
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
-      ctx.ellipse(-1, 13.5, 6.2, 4.0, 0.12, 0, TAU);
+      ctx.ellipse(-0.8, 13.6, 6.4, 4.2, 0.12, 0, TAU);
       ctx.fill();
       ctx.stroke();
 
+      // Холодный стальной блик на ребре наплечника
+      ctx.strokeStyle = 'rgba(226, 218, 250, 0.36)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(6.5, 12.2);
+      ctx.lineTo(1.2, 18.2);
+      ctx.stroke();
+
       // Фиолетовая руна на наплечнике
-      ctx.strokeStyle = ascended ? '#f5d0fe' : `rgba(168, 85, 247, ${(0.65 + pulse * 0.3).toFixed(3)})`;
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = ascended ? '#fdf4ff' : `rgba(192, 132, 252, ${(0.68 + pulse * 0.3).toFixed(3)})`;
+      ctx.lineWidth = 1.35;
       ctx.beginPath();
       ctx.moveTo(-4, 14.5);
-      ctx.lineTo(0, 12.2);
+      ctx.lineTo(0, 12.0);
       ctx.lineTo(4, 14.5);
       ctx.stroke();
 
       ctx.restore();
     }
 
-    // 8. Тёмный рогатый шлем-корона с 2 светящимися фиолетовыми прорезями глаз
+    // 8. Готическая рогатая корона/шлем с чётким контуром, зубцами и светящимися фиолетовыми глазами
     ctx.save();
-    // 2 изогнутых назад рога короны
+    // 2 изогнутых назад рога короны с градиентом
     for (const side of [-1, 1]) {
-      ctx.fillStyle = '#140f1d';
-      ctx.strokeStyle = ascended ? '#e879f9' : '#7e22ce';
-      ctx.lineWidth = 1.1;
+      const hGrad = ctx.createLinearGradient(3, side * 7, -13, side * 12);
+      hGrad.addColorStop(0, '#140f1d');
+      hGrad.addColorStop(0.65, '#2c1c45');
+      hGrad.addColorStop(1, ascended ? '#f0abfc' : '#a855f7');
+      ctx.fillStyle = hGrad;
+      ctx.strokeStyle = ascended ? '#f5d0fe' : '#9333ea';
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
-      ctx.moveTo(3, side * 7.2);
-      ctx.quadraticCurveTo(-5, side * 12.5, -13, side * 11.5);
-      ctx.quadraticCurveTo(-5, side * 8.5, -1, side * 5.2);
+      ctx.moveTo(3.5, side * 7.2);
+      ctx.quadraticCurveTo(-5, side * 13.2, -13.5, side * 12.0);
+      ctx.quadraticCurveTo(-5.5, side * 8.6, -1, side * 5.2);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
 
     // Купол шлема
-    const helmGrad = ctx.createRadialGradient(5, -2, 1.5, 2.5, 0, 10.5);
-    helmGrad.addColorStop(0, '#362e4a');
-    helmGrad.addColorStop(0.6, '#1b1626');
-    helmGrad.addColorStop(1, '#0b0810');
+    const helmGrad = ctx.createRadialGradient(5.5, -2.5, 1.5, 2.8, 0, 10.8);
+    helmGrad.addColorStop(0, '#4a3d66');
+    helmGrad.addColorStop(0.55, '#1e182c');
+    helmGrad.addColorStop(1, '#0a0710');
     ctx.fillStyle = helmGrad;
-    ctx.strokeStyle = ascended ? '#f0abfc' : '#9333ea';
-    ctx.lineWidth = 1.45;
+    ctx.strokeStyle = ascended ? '#f5d0fe' : '#a855f7';
+    ctx.lineWidth = 1.55;
     ctx.beginPath();
-    ctx.arc(3, 0, 9.4, 0, TAU);
+    ctx.arc(3, 0, 9.6, 0, TAU);
     ctx.fill();
     ctx.stroke();
 
-    // Центральный острый гребень шлема и зубцы короны на лбу
-    ctx.fillStyle = '#2d253d';
+    // Центральный острый гребень шлема и 3 зубца готической короны на лбу
+    ctx.fillStyle = '#33284a';
     ctx.strokeStyle = '#0d0a12';
-    ctx.lineWidth = 0.9;
+    ctx.lineWidth = 0.95;
     ctx.beginPath();
-    ctx.moveTo(-6, 0);
-    ctx.lineTo(6, -2.2);
-    ctx.lineTo(13, 0); // центральный зубец короны
-    ctx.lineTo(6, 2.2);
+    ctx.moveTo(-6.2, 0);
+    ctx.lineTo(5.5, -2.4);
+    ctx.lineTo(10.8, -5.2); // боковой зубец короны
+    ctx.lineTo(9.2, -1.8);
+    ctx.lineTo(14.0, 0); // центральный зубец короны
+    ctx.lineTo(9.2, 1.8);
+    ctx.lineTo(10.8, 5.2); // боковой зубец короны
+    ctx.lineTo(5.5, 2.4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();

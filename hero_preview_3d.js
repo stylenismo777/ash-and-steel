@@ -1516,10 +1516,15 @@
         ctx.arc(0, -6.5, 1.8, 0, TAU);
         ctx.fill();
 
-        // Изогнутый клинок катаны со стальным градиентом и бирюзовой линией закалки (хамон)
+        // Изогнутый клинок катаны со стальным градиентом и бирюзовой линией закалки (хамон, 0 shadowBlur)
         ctx.save();
-        ctx.shadowColor = 'rgba(47, 184, 198, 0.45)';
-        ctx.shadowBlur = 8;
+        ctx.strokeStyle = 'rgba(47, 184, 198, 0.28)';
+        ctx.lineWidth = 6.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-1.0, -9);
+        ctx.quadraticCurveTo(-5.8, -62, -10.5, -121);
+        ctx.stroke();
         const katG = ctx.createLinearGradient(-13, -126, 4, -7);
         katG.addColorStop(0, '#EDF9FA');
         katG.addColorStop(0.35, '#B8D4DA');
@@ -1887,10 +1892,16 @@
         ctx.fill();
         ctx.stroke();
 
-        // Кристаллический изогнутый ледяно-голубой клинок (#38BDF8 / #7DD3FC / #E0F2FE)
+        // Кристаллический изогнутый ледяно-голубой клинок (#38BDF8 / #7DD3FC / #E0F2FE, 0 shadowBlur)
         ctx.save();
-        ctx.shadowColor = 'rgba(56, 189, 248, 0.84)';
-        ctx.shadowBlur = 10 + 4 * auraPulse;
+        const dgAura = ctx.createRadialGradient(-2, -32, 2, -2, -32, 28 + 4 * auraPulse);
+        dgAura.addColorStop(0, 'rgba(125, 211, 252, 0.36)');
+        dgAura.addColorStop(0.55, 'rgba(56, 189, 248, 0.14)');
+        dgAura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = dgAura;
+        ctx.beginPath();
+        ctx.arc(-2, -32, 28 + 4 * auraPulse, 0, TAU);
+        ctx.fill();
         const dgG = ctx.createLinearGradient(-7, -58, 7, -7);
         dgG.addColorStop(0, '#E0F2FE');
         dgG.addColorStop(0.35, '#7DD3FC');
@@ -2350,10 +2361,16 @@
         ctx.fill();
         ctx.stroke();
 
-        // Кристаллический ледяно-голубой клинок
+        // Кристаллический ледяно-голубой клинок (0 shadowBlur)
         ctx.save();
-        ctx.shadowColor = 'rgba(56, 189, 248, 0.84)';
-        ctx.shadowBlur = 10 + 4 * auraPulseL;
+        const dgAuraL = ctx.createRadialGradient(-2, -32, 2, -2, -32, 28 + 4 * auraPulseL);
+        dgAuraL.addColorStop(0, 'rgba(125, 211, 252, 0.36)');
+        dgAuraL.addColorStop(0.55, 'rgba(56, 189, 248, 0.14)');
+        dgAuraL.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = dgAuraL;
+        ctx.beginPath();
+        ctx.arc(-2, -32, 28 + 4 * auraPulseL, 0, TAU);
+        ctx.fill();
         const dgG = ctx.createLinearGradient(-7, -58, 7, -7);
         dgG.addColorStop(0, '#E0F2FE');
         dgG.addColorStop(0.35, '#7DD3FC');
@@ -4232,13 +4249,20 @@
             ctx.fill();
             ctx.stroke();
 
-            // Два чётких светящихся ледяно-голубых глаза (#38BDF8 / #7DD3FC / #E0F2FE) с мягким мерцанием
+            // Два чётких светящихся ледяно-голубых глаза (#38BDF8 / #7DD3FC / #E0F2FE) с мягким мерцанием (0 shadowBlur)
             const eyePulse = 0.76 + 0.24 * Math.sin(time * 4.2) + 0.08 * Math.sin(time * 9.7);
             ctx.save();
-            ctx.shadowColor = '#38BDF8';
-            ctx.shadowBlur = 9 + 5 * eyePulse;
             ctx.globalAlpha = Math.min(1, 0.84 + 0.16 * eyePulse);
             const drawIceEye = (ex, ey, dir) => {
+              const eg = ctx.createRadialGradient(ex, ey, 0.5, ex, ey, (6.2 + 2.5 * eyePulse) * scale);
+              eg.addColorStop(0, 'rgba(125, 211, 252, 0.65)');
+              eg.addColorStop(0.5, 'rgba(56, 189, 248, 0.22)');
+              eg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              ctx.fillStyle = eg;
+              ctx.beginPath();
+              ctx.arc(ex, ey, (6.2 + 2.5 * eyePulse) * scale, 0, TAU);
+              ctx.fill();
+
               ctx.fillStyle = '#38BDF8';
               ctx.beginPath();
               ctx.moveTo(ex - dir * 2.9 * scale, ey - 1.55 * scale);
@@ -4292,17 +4316,28 @@
             ctx.fill();
             ctx.stroke();
 
-            // Тихое мерцание глаз под капюшоном
+            // Тихое мерцание глаз под капюшоном (0 shadowBlur)
             const archEyeP = 0.62 + 0.38 * Math.sin(time * 2.8);
             ctx.save();
-            ctx.shadowColor = 'rgba(134, 232, 162, 0.85)';
-            ctx.shadowBlur = 6 + 3 * archEyeP;
-            ctx.fillStyle = `rgba(186, 248, 198, ${(0.72 + 0.28 * archEyeP).toFixed(3)})`;
+            const drawArchGlow = (ex, ey) => {
+              const ag = ctx.createRadialGradient(ex, ey, 0.4, ex, ey, (5.2 + 2 * archEyeP) * scale);
+              ag.addColorStop(0, 'rgba(134, 232, 162, 0.52)');
+              ag.addColorStop(1, 'rgba(134, 232, 162, 0)');
+              ctx.fillStyle = ag;
+              ctx.beginPath();
+              ctx.arc(ex, ey, (5.2 + 2 * archEyeP) * scale, 0, TAU);
+              ctx.fill();
+            };
             if (cosY > 0.24) {
               const eyeOff = 4.3 * cosY * scale;
+              drawArchGlow(faceX - eyeOff, headC.y - 1.5 * scale);
+              drawArchGlow(faceX + eyeOff, headC.y - 1.5 * scale);
+              ctx.fillStyle = `rgba(186, 248, 198, ${(0.72 + 0.28 * archEyeP).toFixed(3)})`;
               ctx.fillRect(faceX - eyeOff - 1.6, headC.y - 2.6 * scale, 3.2, 2.2);
               ctx.fillRect(faceX + eyeOff - 1.6, headC.y - 2.6 * scale, 3.2, 2.2);
             } else {
+              drawArchGlow(faceX + sinY * 2, headC.y - 1.5 * scale);
+              ctx.fillStyle = `rgba(186, 248, 198, ${(0.72 + 0.28 * archEyeP).toFixed(3)})`;
               ctx.fillRect(faceX + sinY * 2 - 1.5, headC.y - 2.6 * scale, 3.0, 2.2);
             }
             ctx.restore();
@@ -4315,16 +4350,28 @@
             ctx.fill();
             ctx.stroke();
 
-            // Светящиеся глаза в тени капюшона
+            // Светящиеся глаза в тени капюшона (0 shadowBlur)
             ctx.save();
-            ctx.shadowColor = isMage ? '#D9531E' : col.eye;
-            ctx.shadowBlur = 9;
-            ctx.fillStyle = isMage ? '#FFE28A' : col.eye;
+            const drawHoodEyeGlow = (ex, ey) => {
+              const hg = ctx.createRadialGradient(ex, ey, 0.4, ex, ey, 6.2 * scale);
+              hg.addColorStop(0, isMage ? 'rgba(255, 226, 138, 0.65)' : 'rgba(220, 230, 255, 0.55)');
+              hg.addColorStop(0.5, isMage ? 'rgba(217, 83, 30, 0.28)' : 'rgba(140, 170, 220, 0.22)');
+              hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              ctx.fillStyle = hg;
+              ctx.beginPath();
+              ctx.arc(ex, ey, 6.2 * scale, 0, TAU);
+              ctx.fill();
+            };
             if (cosY > 0.25) {
               const eyeOff = 4.2 * cosY * scale;
+              drawHoodEyeGlow(faceX - eyeOff, headC.y - 0.6 * scale);
+              drawHoodEyeGlow(faceX + eyeOff, headC.y - 0.6 * scale);
+              ctx.fillStyle = isMage ? '#FFE28A' : col.eye;
               ctx.fillRect(faceX - eyeOff - 1.6, headC.y - 1.8 * scale, 3.2, 2.6);
               ctx.fillRect(faceX + eyeOff - 1.6, headC.y - 1.8 * scale, 3.2, 2.6);
             } else {
+              drawHoodEyeGlow(faceX + sinY * 2, headC.y - 0.6 * scale);
+              ctx.fillStyle = isMage ? '#FFE28A' : col.eye;
               ctx.fillRect(faceX + sinY * 2 - 1.6, headC.y - 1.8 * scale, 3.2, 2.6);
             }
             ctx.restore();
@@ -4660,16 +4707,28 @@
             ctx.lineTo(nosePt.x + mW * 0.28, headC.y + 9 * scale);
             ctx.stroke();
 
-            // Глаза в тени кабуто (холодный бирюзовый отблеск)
+            // Глаза в тени кабуто (холодный бирюзовый отблеск, 0 shadowBlur)
             ctx.save();
-            ctx.shadowColor = '#38D9E8';
-            ctx.shadowBlur = 7;
-            ctx.fillStyle = '#8CF5FA';
+            const drawSamEyeGlow = (ex, ey) => {
+              const sg = ctx.createRadialGradient(ex, ey, 0.4, ex, ey, 5.5 * scale);
+              sg.addColorStop(0, 'rgba(140, 245, 250, 0.6)');
+              sg.addColorStop(0.55, 'rgba(56, 217, 232, 0.22)');
+              sg.addColorStop(1, 'rgba(56, 217, 232, 0)');
+              ctx.fillStyle = sg;
+              ctx.beginPath();
+              ctx.arc(ex, ey, 5.5 * scale, 0, TAU);
+              ctx.fill();
+            };
             if (cosY > 0.25) {
               const eyeOff = 4.2 * cosY * scale;
+              drawSamEyeGlow(nosePt.x - eyeOff, headC.y - 1.1 * scale);
+              drawSamEyeGlow(nosePt.x + eyeOff, headC.y - 1.1 * scale);
+              ctx.fillStyle = '#8CF5FA';
               ctx.fillRect(nosePt.x - eyeOff - 1.5, headC.y - 2.2 * scale, 3.0, 2.2);
               ctx.fillRect(nosePt.x + eyeOff - 1.5, headC.y - 2.2 * scale, 3.0, 2.2);
             } else {
+              drawSamEyeGlow(nosePt.x, headC.y - 1.1 * scale);
+              ctx.fillStyle = '#8CF5FA';
               ctx.fillRect(nosePt.x - 1.5, headC.y - 2.2 * scale, 3.0, 2.2);
             }
             ctx.restore();
@@ -5302,36 +5361,51 @@
           ctx.lineTo(cA * R * 1.22, sA * R * 1.22);
           ctx.stroke();
 
+          // Объёмный золотой шар-навершие спицы с бликом
           const ox = cA * R * 1.28;
           const oy = sA * R * 1.28;
-          ctx.fillStyle = '#f5d469';
+          const orbG = ctx.createRadialGradient(ox - 1.2 * scale, oy - 1.2 * scale, 0.5, ox, oy, 4.2 * scale);
+          orbG.addColorStop(0, '#fff7cc');
+          orbG.addColorStop(0.55, '#f2cc59');
+          orbG.addColorStop(1, '#9c731c');
+          ctx.fillStyle = orbG;
           ctx.strokeStyle = INK;
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.arc(ox, oy, 3.7 * scale, 0, _TAU);
+          ctx.arc(ox, oy, 4.0 * scale, 0, _TAU);
           ctx.fill();
           ctx.stroke();
         }
 
-        // Внешний обод колеса
+        // Внешний обод колеса с двойным золотым бликом
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 6.4 * scale;
+        ctx.lineWidth = 6.8 * scale;
         ctx.beginPath();
         ctx.arc(0, 0, R, 0, _TAU);
         ctx.stroke();
 
-        ctx.strokeStyle = '#e5bd4c';
-        ctx.lineWidth = 3.6 * scale;
+        ctx.strokeStyle = '#d4a635';
+        ctx.lineWidth = 4.0 * scale;
         ctx.beginPath();
         ctx.arc(0, 0, R, 0, _TAU);
         ctx.stroke();
 
-        // Ступица
-        ctx.fillStyle = '#f2cc59';
+        ctx.strokeStyle = 'rgba(255, 245, 190, 0.65)';
+        ctx.lineWidth = 1.3 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, R - 0.6 * scale, 0, _TAU);
+        ctx.stroke();
+
+        // Рельефная ступица
+        const hubG = ctx.createRadialGradient(-2 * scale, -2 * scale, 1, 0, 0, R * 0.28);
+        hubG.addColorStop(0, '#fff4bf');
+        hubG.addColorStop(0.6, '#e5bd4c');
+        hubG.addColorStop(1, '#8c6416');
+        ctx.fillStyle = hubG;
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, R * 0.26, 0, _TAU);
+        ctx.arc(0, 0, R * 0.27, 0, _TAU);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
@@ -5463,6 +5537,16 @@
         ctx.fill();
         ctx.stroke();
 
+        // Складки ткани куртки техникума
+        ctx.strokeStyle = 'rgba(8, 12, 24, 0.45)';
+        ctx.lineWidth = 1.3 * scale;
+        for (const f of [-0.46, 0.46]) {
+          ctx.beginPath();
+          ctx.moveTo(cChest.x + wChest * f, cChest.y + 6 * scale);
+          ctx.lineTo(cHip.x + wHip * f * 0.85, cHip.y - 4 * scale);
+          ctx.stroke();
+        }
+
         // Центральная планка и золотые пуговицы куртки техникума спереди
         if (cosY > -0.15) {
           const seamTop = proj(iSway * 0.26, iChestY + 2, 12);
@@ -5562,18 +5646,41 @@
         ctx.fill();
         ctx.stroke();
 
-        // Вращающиеся лазурные дуги проклятой энергии
+        // Вращающиеся лазурные дуги Дивергентного кулака + ало-чёрные искры Чёрной Молнии!
         ctx.translate(hand.x, hand.y);
         ctx.rotate(time * 4.8 * side);
-        ctx.strokeStyle = 'rgba(138, 240, 255, 0.86)';
-        ctx.lineWidth = 1.6 * scale;
+        ctx.strokeStyle = 'rgba(138, 240, 255, 0.90)';
+        ctx.lineWidth = 1.7 * scale;
         ctx.beginPath();
-        ctx.arc(0, 0, 9.6 * scale, 0, 2.0);
+        ctx.arc(0, 0, 9.6 * scale, 0, 2.1);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(42, 178, 255, 0.72)';
+        ctx.strokeStyle = 'rgba(42, 178, 255, 0.78)';
         ctx.beginPath();
-        ctx.arc(0, 0, 12.2 * scale, _PI, _PI + 1.8);
+        ctx.arc(0, 0, 12.4 * scale, _PI, _PI + 1.9);
         ctx.stroke();
+
+        // Трескучие зигзаги Чёрной Молнии вокруг правого кулака
+        if (isRight) {
+          for (let b = 0; b < 3; b++) {
+            const ba = time * 6.5 + b * (_TAU / 3);
+            const bx1 = Math.cos(ba) * 7 * scale;
+            const by1 = Math.sin(ba) * 7 * scale;
+            const bx2 = Math.cos(ba + 0.35) * 14 * scale;
+            const by2 = Math.sin(ba + 0.35) * 14 * scale;
+            const bx3 = Math.cos(ba + 0.1) * 19 * scale;
+            const by3 = Math.sin(ba + 0.1) * 19 * scale;
+            ctx.strokeStyle = '#0c050a';
+            ctx.lineWidth = 3.0 * scale;
+            ctx.beginPath();
+            ctx.moveTo(bx1, by1);
+            ctx.lineTo(bx2, by2);
+            ctx.lineTo(bx3, by3);
+            ctx.stroke();
+            ctx.strokeStyle = '#ff2a4a';
+            ctx.lineWidth = 1.3 * scale;
+            ctx.stroke();
+          }
+        }
         ctx.restore();
       };
 
@@ -5592,16 +5699,23 @@
         ctx.fill();
         ctx.stroke();
 
-        // Тёмный подбритый затылок (виден со спины и сбоку!)
+        // Тёмные подбритые виски и затылок (видны сбоку и со спины!)
+        ctx.fillStyle = '#18131d';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
         if (cosY < 0.35) {
-          ctx.fillStyle = '#19141d';
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(hc.x, hc.y + hr * 0.08, hr * 0.98, 0.15, _PI - 0.15);
+          ctx.arc(hc.x, hc.y + hr * 0.08, hr * 0.98, 0.12, _PI - 0.12);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+        } else {
+          // Подбритые тёмные виски по бокам лица спереди
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.ellipse(hc.x + sgn * hr * 0.88, hc.y + hr * 0.06, hr * 0.18, hr * 0.34, sgn * 0.12, 0, _TAU);
+            ctx.fill();
+          }
         }
 
         // Глаза и маленькие отметины под глазами (спереди)
@@ -5874,6 +5988,24 @@
             'rgba(30, 110, 210, 0)'
           );
 
+          // Цепь Тысячи Миль, свисающая с кольца рукояти Перевёрнутого Копья Небес!
+          ctx.strokeStyle = '#0d0c12';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.moveTo(-18 * scale, 0);
+          ctx.quadraticCurveTo(-28 * scale, 10 * scale, -34 * scale, 22 * scale);
+          ctx.stroke();
+          for (let ci = 0; ci < 5; ci++) {
+            const ct = ci / 4;
+            const cxL = -18 * scale - ct * 16 * scale;
+            const cyL = ct * ct * 22 * scale + Math.sin(time * 4 + ci) * 1.4 * scale;
+            ctx.strokeStyle = '#9fb0c7';
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            ctx.ellipse(cxL, cyL, 3.2 * scale, 1.8 * scale, 0.5, 0, _TAU);
+            ctx.stroke();
+          }
+
           // Кольцо-навершие + обмотанная белая рукоять
           ctx.strokeStyle = INK;
           ctx.lineWidth = 3.2 * scale;
@@ -6101,6 +6233,31 @@
         ctx.fill();
         ctx.stroke();
 
+        // Складки рваной тёмной туники-лоскутов и рваный подол Махито
+        ctx.strokeStyle = 'rgba(8, 10, 18, 0.56)';
+        ctx.lineWidth = 1.5 * scale;
+        for (const f of [-0.52, -0.18, 0.22, 0.54]) {
+          ctx.beginPath();
+          ctx.moveTo(cChest.x + wChest * f, cChest.y + 8 * scale);
+          ctx.lineTo(cHip.x + wHip * f * 0.95, cHip.y - 2 * scale);
+          ctx.stroke();
+        }
+        // Рваные тёмные лоскуты по нижнему краю туники
+        ctx.fillStyle = '#121522';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cHip.x - wHip, cHip.y - 2 * scale);
+        ctx.lineTo(cHip.x - wHip * 0.55, cHip.y + 11 * scale);
+        ctx.lineTo(cHip.x - wHip * 0.2, cHip.y + 3 * scale);
+        ctx.lineTo(cHip.x + wHip * 0.15, cHip.y + 13 * scale);
+        ctx.lineTo(cHip.x + wHip * 0.55, cHip.y + 4 * scale);
+        ctx.lineTo(cHip.x + wHip, cHip.y + 9 * scale);
+        ctx.lineTo(cHip.x + wHip, cHip.y - 2 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
         // Просторный вырез горловины и бледная шея со швом
         if (cosY > -0.15) {
           const neckTop = proj(mSway * 0.32, mHeadY + 13, 8);
@@ -6114,6 +6271,15 @@
           ctx.lineTo(neckBot.x, neckBot.y);
           ctx.closePath();
           ctx.fill();
+          ctx.stroke();
+
+          // Шов-стежок поперёк шеи
+          ctx.strokeStyle = '#1d1428';
+          ctx.lineWidth = 1.3 * scale;
+          const nMidY = (neckTop.y + neckBot.y) * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(neckTop.x - 4.5 * scale * Math.max(0.3, cosY), nMidY);
+          ctx.lineTo(neckTop.x + 4.5 * scale * Math.max(0.3, cosY), nMidY);
           ctx.stroke();
         }
         ctx.restore();
@@ -6146,6 +6312,21 @@
         ctx.arc(hand.x, hand.y, 5.4 * scale, 0, _TAU);
         ctx.fill();
         ctx.stroke();
+
+        // Искажённая фиолетово-серая проклятая энергия душ вокруг ладоней
+        ctx.save();
+        ctx.translate(hand.x, hand.y);
+        ctx.rotate(time * 3.4 * side);
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
+        ctx.lineWidth = 1.4 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.8 * scale, 0.2, 2.5);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.58)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.6 * scale, _PI + 0.3, _PI + 2.4);
+        ctx.stroke();
+        ctx.restore();
 
         // Шов-стежок на запястье
         ctx.strokeStyle = '#181222';
@@ -6336,13 +6517,29 @@
           ctx.stroke();
         }
 
-        // Тёмный пояс-оби на талии
+        // Тёмные вертикальные полосы на белом хаори и обмотки
+        ctx.strokeStyle = 'rgba(30, 34, 52, 0.42)';
+        ctx.lineWidth = 1.8 * scale;
+        for (const f of [-0.55, 0.55]) {
+          ctx.beginPath();
+          ctx.moveTo(cChest.x + wChest * f, cChest.y + 4 * scale);
+          ctx.lineTo(cHip.x + wHip * f * 0.9, cHip.y - 2 * scale);
+          ctx.stroke();
+        }
+
+        // Тёмный пояс-оби на талии с бирюзовой обмоткой
         ctx.fillStyle = '#1b1826';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.roundRect(cWaist.x - wWaist * 1.03, cWaist.y - 6.5 * scale, wWaist * 2.06, 13.0 * scale, 3 * scale);
         ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cWaist.x - wWaist * 0.95, cWaist.y);
+        ctx.lineTo(cWaist.x + wWaist * 0.95, cWaist.y);
         ctx.stroke();
         ctx.restore();
       };
@@ -6497,6 +6694,26 @@
       drawKashimoTorso();
       drawKashimoHead();
       drawKashimoArm(armLZ <= armRZ);
+
+      // Переливающиеся бирюзово-белые дуги электричества вокруг тела Касимо (0 shadowBlur)
+      ctx.save();
+      for (let eIdx = 0; eIdx < 3; eIdx++) {
+        const a0 = time * 4.2 + eIdx * (_TAU / 3);
+        const y0 = baseY + (kChestY + 12 + eIdx * 16) * scale;
+        ctx.strokeStyle = eIdx === 0 ? 'rgba(224, 252, 255, 0.85)' : 'rgba(96, 239, 255, 0.72)';
+        ctx.lineWidth = (eIdx === 0 ? 1.8 : 1.3) * scale;
+        ctx.beginPath();
+        for (let s = 0; s <= 4; s++) {
+          const ang = a0 + s * 0.42;
+          const rad = (26 + Math.sin(time * 16 + s * 4 + eIdx) * 5) * scale;
+          const lx = cx + Math.cos(ang) * rad;
+          const ly = y0 + Math.sin(ang) * 8 * scale + Math.cos(time * 14 + s * 5) * 4 * scale;
+          if (s === 0) ctx.moveTo(lx, ly);
+          else ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
       return;
     }
 
@@ -6558,17 +6775,38 @@
         ctx.fill();
         ctx.stroke();
 
-        // Светлая рубашка в расстёгнутом пиджаке + золотая пряжка ремня (спереди)
+        // Стильный меховой/светлый воротник плаща Хакари поверх тёмной водолазки
+        const collarG = ctx.createLinearGradient(cNeck.x - wNeck * 1.2, cNeck.y - 4 * scale, cNeck.x + wNeck * 1.2, cNeck.y + 12 * scale);
+        collarG.addColorStop(0, '#f3efe6');
+        collarG.addColorStop(0.55, '#d6cfc2');
+        collarG.addColorStop(1, '#9a9080');
+        ctx.fillStyle = collarG;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(cNeck.x, cNeck.y + 4 * scale, halfW(16.2, 12.6), 7.8 * scale, 0, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Тёмная водолазка, золотая цепь и пряжка ремня (спереди)
         if (cosY > -0.15) {
-          const shTop = proj(hSway * 0.3, hChestY - 6, 12);
+          const shTop = proj(hSway * 0.3, hChestY - 4, 12);
           const shBot = proj(hSway * 0.18, hHipY + 8, 12);
-          const sw = 8.5 * Math.max(0.25, cosY) * scale;
-          ctx.fillStyle = '#ece9e4';
+          const sw = 8.2 * Math.max(0.25, cosY) * scale;
+          ctx.fillStyle = '#14131c';
           ctx.strokeStyle = INK;
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.rect(shTop.x - sw, shTop.y, sw * 2, shBot.y - shTop.y);
           ctx.fill();
+          ctx.stroke();
+
+          // Золотая цепь на груди
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.8 * scale;
+          ctx.beginPath();
+          ctx.moveTo(shTop.x - sw * 0.65, shTop.y + 2 * scale);
+          ctx.quadraticCurveTo(shTop.x, shTop.y + 18 * scale, shTop.x + sw * 0.65, shTop.y + 2 * scale);
           ctx.stroke();
 
           // Золотая пряжка на поясе
@@ -6703,6 +6941,22 @@
       drawHakariTorso();
       drawHakariHead();
       drawHakariArm(armLZ <= armRZ);
+
+      // Переливающаяся изумрудно-золотая аура Джекпота с парящими фишками-искрами
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const ang = time * 2.1 + i * (_TAU / 6);
+        const fx = cx + Math.cos(ang) * (36 + (i % 2) * 10) * scale;
+        const fy = baseY - (54 + ((time * 28 + i * 26) % 135)) * scale;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(74, 222, 128, 0.85)' : 'rgba(250, 204, 21, 0.88)';
+        ctx.strokeStyle = '#0d1a12';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 3.6 * scale, 2.2 * scale, ang, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
       return;
     }
 
@@ -6762,6 +7016,22 @@
         ctx.lineTo(cChest.x - wChest, cChest.y);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
+
+        // Складки белой свободной формы Токийского техникума и чёрные подвороты
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.36)';
+        ctx.lineWidth = 1.3 * scale;
+        for (const f of [-0.45, 0.45]) {
+          ctx.beginPath();
+          ctx.moveTo(cChest.x + wChest * f, cChest.y + 8 * scale);
+          ctx.lineTo(cHip.x + wHip * f * 0.9, cHip.y - 3 * scale);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#14121d';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cHip.x - wHip + 1 * scale, cHip.y - 1 * scale);
+        ctx.lineTo(cHip.x + wHip - 1 * scale, cHip.y - 1 * scale);
         ctx.stroke();
 
         // Высокий белый воротник-стойка
@@ -6900,7 +7170,7 @@
         ctx.fill();
         ctx.stroke();
 
-        // Усталые тёмно-синие глаза Юты (спереди)
+        // Усталые тёмно-синие глаза Юты и характерные тёмные круги под глазами (спереди)
         if (cosY > -0.05) {
           const fx = proj(ySway * 0.34, yHeadY, 14).x;
           const es = Math.max(0.25, cosY);
@@ -6911,6 +7181,12 @@
             ctx.fillRect(ex - 1.7 * scale, ey - 1.1 * scale, 3.4 * scale, 2.2 * scale);
             ctx.fillStyle = '#60a5fa';
             ctx.fillRect(ex - 0.8 * scale, ey - 0.4 * scale, 1.6 * scale, 1.0 * scale);
+            // Тёмные круги под глазами
+            ctx.strokeStyle = 'rgba(72, 62, 92, 0.52)';
+            ctx.lineWidth = 1.1 * scale;
+            ctx.beginPath();
+            ctx.arc(ex, ey + 1.2 * scale, 2.2 * scale, 0.15, _PI - 0.15);
+            ctx.stroke();
           }
         }
 
@@ -7090,7 +7366,15 @@
         ctx.fill();
         ctx.stroke();
 
-        // Золотая окантовка и пояс кэсы
+        // Золотая окантовка, складки ткани и пояс кэсы
+        ctx.strokeStyle = 'rgba(82, 48, 8, 0.42)';
+        ctx.lineWidth = 1.3 * scale;
+        for (const f of [-0.45, -0.05, 0.38]) {
+          ctx.beginPath();
+          ctx.moveTo(cChest.x + wChest * f, cChest.y + 10 * scale);
+          ctx.lineTo(cHip.x + wHip * f * 0.85, cHip.y - 8 * scale);
+          ctx.stroke();
+        }
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2.0 * scale;
         ctx.beginPath();
@@ -7221,7 +7505,7 @@
         ctx.fill();
         ctx.stroke();
 
-        // Узкие прищуренные глаза и спокойная улыбка Гето (спереди)
+        // Узкие прищуренные глаза, спокойная улыбка и серьги-тоннели Гето (спереди)
         if (cosY > -0.05) {
           const fx = proj(gSway * 0.34, gHeadY, 14).x;
           const es = Math.max(0.25, cosY);
@@ -7233,6 +7517,17 @@
             ctx.beginPath();
             ctx.moveTo(ex - 2.4 * scale, ey);
             ctx.lineTo(ex + 2.4 * scale, ey - 0.5 * scale);
+            ctx.stroke();
+          }
+          // Фирменные чёрные серьги-тоннели на мочках ушей
+          for (const sgn of [-1, 1]) {
+            const earPt = proj(sgn * 13.5 + gSway * 0.34, gHeadY + 5, 1);
+            ctx.fillStyle = '#0c0a12';
+            ctx.strokeStyle = '#d4af37';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(earPt.x, earPt.y, 2.7 * scale, 0, _TAU);
+            ctx.fill();
             ctx.stroke();
           }
         }
@@ -7357,27 +7652,36 @@
         ctx.fill();
         ctx.stroke();
 
-        // Золотая пуговица и застёжка на груди (при виде спереди)
+        // Золотая пуговица, складки формы и застёжка на груди Годжо (при виде спереди)
+        ctx.strokeStyle = 'rgba(8, 12, 26, 0.45)';
+        ctx.lineWidth = 1.3 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sL.x + 6 * scale, sL.y + 8 * scale);
+        ctx.lineTo(wL.x + 4 * scale, wL.y + 4 * scale);
+        ctx.moveTo(sR.x - 6 * scale, sR.y + 8 * scale);
+        ctx.lineTo(wR.x - 4 * scale, wR.y + 4 * scale);
+        ctx.stroke();
+
         if (cosY > -0.15) {
           const btn = proj(3, chestY + 2, 12);
           const seamBot = proj(2, hipY + 4, 11);
-          ctx.strokeStyle = 'rgba(130, 165, 220, 0.35)';
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = 'rgba(130, 165, 220, 0.38)';
+          ctx.lineWidth = 1.35;
           ctx.beginPath();
           ctx.moveTo(btn.x, btn.y);
           ctx.lineTo(seamBot.x, seamBot.y);
           ctx.stroke();
 
-          ctx.fillStyle = '#d9b86c';
+          ctx.fillStyle = '#e8c468';
           ctx.strokeStyle = INK;
           ctx.lineWidth = 1.0;
           ctx.beginPath();
-          ctx.arc(btn.x, btn.y, 2.3 * scale, 0, _TAU);
+          ctx.arc(btn.x, btn.y, 2.4 * scale, 0, _TAU);
           ctx.fill();
           ctx.stroke();
         }
       } else if (isSukuna) {
-        // Белое кимоно с багровой подкладкой и чёрным поясом-оби
+        // Детализированное белое кимоно Сукуны с багровой подкладкой, складками ткани и чёрным поясом-оби
         const hemL = proj(-21 + sway * 0.4, hipY + 34, -4);
         const hemR = proj(21 + sway * 0.4, hipY + 34, -4);
         const kg = ctx.createLinearGradient(cx - 26 * scale, baseY + chestY * scale, cx + 26 * scale, baseY + (hipY + 34) * scale);
@@ -7399,6 +7703,16 @@
         ctx.fill();
         ctx.stroke();
 
+        // Складки ткани кимоно
+        ctx.strokeStyle = 'rgba(62, 50, 40, 0.34)';
+        ctx.lineWidth = 1.35 * scale;
+        for (const f of [0.25, 0.5, 0.75]) {
+          ctx.beginPath();
+          ctx.moveTo(wL.x + (wR.x - wL.x) * f, wL.y + 4 * scale);
+          ctx.lineTo(hemL.x + (hemR.x - hemL.x) * f, hemL.y - 3 * scale);
+          ctx.stroke();
+        }
+
         // Багровая подкладка по нижнему краю кимоно
         ctx.strokeStyle = '#9e162a';
         ctx.lineWidth = 3.2 * scale;
@@ -7407,11 +7721,30 @@
         ctx.lineTo(hemR.x - 2, hemR.y);
         ctx.stroke();
 
-        // Багровый V-воротник и запах кимоно спереди
+        // Багровый V-воротник, запах кимоно и чёрные татуировки на груди/шее спереди
         if (cosY > -0.2) {
           const vTopL = proj(-9, chestY - 6, 11);
           const vTopR = proj(9, chestY - 6, 11);
           const vMid = proj(0, chestY + 20, 12);
+          ctx.fillStyle = '#ebd0c2';
+          ctx.beginPath();
+          ctx.moveTo(vTopL.x, vTopL.y);
+          ctx.lineTo(vTopR.x, vTopR.y);
+          ctx.lineTo(vMid.x, vMid.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Симметричные проклятые татуировки на шее и груди Сукуны
+          ctx.strokeStyle = '#120d14';
+          ctx.lineWidth = 1.6 * scale;
+          const es = Math.max(0.25, cosY);
+          ctx.beginPath();
+          ctx.moveTo(vMid.x - 5.5 * es * scale, vTopL.y + 5 * scale);
+          ctx.lineTo(vMid.x + 5.5 * es * scale, vTopL.y + 5 * scale);
+          ctx.moveTo(vMid.x - 3.8 * es * scale, vTopL.y + 10 * scale);
+          ctx.lineTo(vMid.x + 3.8 * es * scale, vTopL.y + 10 * scale);
+          ctx.stroke();
+
           ctx.strokeStyle = '#9e162a';
           ctx.lineWidth = 4.2 * scale;
           ctx.beginPath();
@@ -7688,8 +8021,8 @@
           }
         }
 
-        // Растрёпанные светло-белые/ледяные волосы Годжо
-        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.9, 2, hc.x, hc.y - hr * 0.4, hr * 1.7);
+        // Многослойные объёмные взъерошенные белоснежные пряди волос Годжо
+        const hg = ctx.createRadialGradient(hc.x, hc.y - hr * 0.9, 2, hc.x, hc.y - hr * 0.4, hr * 1.75);
         hg.addColorStop(0, '#ffffff');
         hg.addColorStop(0.55, '#eef6ff');
         hg.addColorStop(1, '#9ab8d8');
@@ -7699,19 +8032,31 @@
         ctx.lineJoin = 'round';
         ctx.beginPath();
         ctx.moveTo(hc.x - hr * 1.05, hc.y - hr * 0.25);
-        ctx.lineTo(hc.x - hr * 1.38, hc.y - hr * 0.85);
-        ctx.lineTo(hc.x - hr * 0.82, hc.y - hr * 0.92);
-        ctx.lineTo(hc.x - hr * 0.92, hc.y - hr * 1.55);
-        ctx.lineTo(hc.x - hr * 0.32, hc.y - hr * 1.22);
-        ctx.lineTo(hc.x + hr * 0.05, hc.y - hr * 1.72);
-        ctx.lineTo(hc.x + hr * 0.42, hc.y - hr * 1.22);
-        ctx.lineTo(hc.x + hr * 0.98, hc.y - hr * 1.52);
-        ctx.lineTo(hc.x + hr * 0.85, hc.y - hr * 0.88);
-        ctx.lineTo(hc.x + hr * 1.36, hc.y - hr * 0.78);
+        ctx.lineTo(hc.x - hr * 1.42, hc.y - hr * 0.88);
+        ctx.lineTo(hc.x - hr * 0.84, hc.y - hr * 0.94);
+        ctx.lineTo(hc.x - hr * 0.96, hc.y - hr * 1.60);
+        ctx.lineTo(hc.x - hr * 0.34, hc.y - hr * 1.24);
+        ctx.lineTo(hc.x + hr * 0.05, hc.y - hr * 1.78);
+        ctx.lineTo(hc.x + hr * 0.44, hc.y - hr * 1.24);
+        ctx.lineTo(hc.x + hr * 1.00, hc.y - hr * 1.56);
+        ctx.lineTo(hc.x + hr * 0.86, hc.y - hr * 0.90);
+        ctx.lineTo(hc.x + hr * 1.40, hc.y - hr * 0.80);
         ctx.lineTo(hc.x + hr * 1.04, hc.y - hr * 0.25);
-        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.55, hc.x - hr * 1.05, hc.y - hr * 0.25);
+        ctx.quadraticCurveTo(hc.x, hc.y - hr * 0.58, hc.x - hr * 1.05, hc.y - hr * 0.25);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
+
+        // Внутренние линии объёмных локонов волос
+        ctx.strokeStyle = 'rgba(130, 165, 208, 0.55)';
+        ctx.lineWidth = 1.15 * scale;
+        ctx.beginPath();
+        ctx.moveTo(hc.x - hr * 0.55, hc.y - hr * 0.55);
+        ctx.quadraticCurveTo(hc.x - hr * 0.65, hc.y - hr * 1.05, hc.x - hr * 0.82, hc.y - hr * 1.38);
+        ctx.moveTo(hc.x + hr * 0.05, hc.y - hr * 0.62);
+        ctx.quadraticCurveTo(hc.x + hr * 0.14, hc.y - hr * 1.15, hc.x + hr * 0.05, hc.y - hr * 1.58);
+        ctx.moveTo(hc.x + hr * 0.55, hc.y - hr * 0.55);
+        ctx.quadraticCurveTo(hc.x + hr * 0.68, hc.y - hr * 1.05, hc.x + hr * 0.85, hc.y - hr * 1.36);
         ctx.stroke();
       } else if (isSukuna) {
         // Лицо Сукуны
@@ -7916,39 +8261,67 @@
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.fn();
 
-    // Тонкий визуальный штрих Бесконечности у Годжо (мягкое голубое кольцо искажения)
+    // Переливающаяся сине-белая аура Бесконечности у Годжо (0 shadowBlur)
     if (isGojo) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(120, 224, 255, 0.28)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(120, 224, 255, 0.34)';
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([8, 7]);
       ctx.beginPath();
-      ctx.ellipse(cx, baseY - 108 * scale, 52 * scale, 82 * scale, Math.sin(time * 0.9) * 0.06, 0, _TAU);
+      ctx.ellipse(cx, baseY - 108 * scale, 53 * scale, 84 * scale, Math.sin(time * 0.9) * 0.06, 0, _TAU);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.26)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 9]);
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY - 108 * scale, 45 * scale, 74 * scale, -Math.sin(time * 1.2) * 0.08, 0, _TAU);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Зловещая багровая аура Сукуны с мелькающими алыми разрезами (0 shadowBlur)
+    if (isSukuna) {
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const ph = (time * 1.35 + i * 0.27) % 1;
+        const sa = Math.sin(ph * _PI) * 0.72;
+        const sx = cx + Math.sin(i * 2.4 + Math.floor(time * 1.35 + i * 0.27)) * 38 * scale;
+        const sy = baseY - (58 + i * 32) * scale;
+        const len = (18 + (i % 2) * 10) * scale;
+        const ang = (i % 2 === 0 ? -0.45 : 0.45) + (i - 1.5) * 0.12;
+        ctx.strokeStyle = `rgba(255, 42, 74, ${sa.toFixed(3)})`;
+        ctx.lineWidth = 1.8 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx - Math.cos(ang) * len, sy - Math.sin(ang) * len);
+        ctx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
 
   // ============================================================================
-  // 360°-МОДЕЛЬ «ПАДШЕГО ПАЛАДИНА» (0 ctx.shadowBlur) + РЕАЛЬНОЕ ФОТО ЛИЦА
+  // ============================================================================
+  // 360°-МОДЕЛЬ «ПАДШЕГО ПАЛАДИНА» (0 ctx.shadowBlur) + ЕСТЕСТВЕННОЕ ФОТО ЛИЦА
   // ============================================================================
   function drawFallenPaladinFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj) {
     const _PI = Math.PI;
     const _TAU = _PI * 2;
-    const INK = '#0a0810';
-    const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
-    const pulse2 = 0.5 + 0.5 * Math.sin(time * 3.4 + 1.3);
-    const breath = Math.sin(time * 2.0) * 2.0;
-    const sway = Math.sin(time * 1.35) * 1.3;
+    const INK = '#09070f';
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4.8);
+    const pulse2 = 0.5 + 0.5 * Math.sin(time * 3.1 + 1.4);
+    const breath = Math.sin(time * 1.95) * 2.0;
+    const sway = Math.sin(time * 1.3) * 1.25;
 
     const hipY = -66 + breath * 0.25;
     const chestY = -126 + breath;
     const headY = -168 + breath * 1.1;
+    const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
 
     const drawGlow = (x, y, r, c0, c1, c2) => {
       if (r <= 0.5) return;
-      const g = ctx.createRadialGradient(x, y, r * 0.06, x, y, r);
+      const g = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
       g.addColorStop(0, c0);
       g.addColorStop(0.55, c1);
       g.addColorStop(1, c2 || 'rgba(0, 0, 0, 0)');
@@ -7967,6 +8340,7 @@
       ctx.fillStyle = fill;
       ctx.strokeStyle = stroke || INK;
       ctx.lineWidth = lw;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(p1.x + nx * w1, p1.y + ny * w1);
       ctx.lineTo(p2.x + nx * w2, p2.y + ny * w2);
@@ -7977,65 +8351,74 @@
       ctx.stroke();
     };
 
-    // 0. Пульсирующая тёмно-фиолетовая аура вокруг ног и тела (задний слой)
+    // 0. Мягкая пульсирующая тёмно-фиолетовая аура у ног и за силуэтом
     ctx.save();
     drawGlow(
       cx,
-      baseY - 110 * scale,
-      96 * scale + pulse * 10,
-      `rgba(168, 85, 247, ${(0.22 + pulse * 0.1).toFixed(3)})`,
-      `rgba(88, 28, 135, ${(0.15 + pulse2 * 0.08).toFixed(3)})`,
+      baseY - 108 * scale,
+      102 * scale + pulse * 10,
+      `rgba(168, 85, 247, ${(0.20 + pulse * 0.10).toFixed(3)})`,
+      `rgba(88, 28, 135, ${(0.14 + pulse2 * 0.08).toFixed(3)})`,
+      'rgba(0, 0, 0, 0)'
+    );
+    drawGlow(
+      cx,
+      baseY + 2,
+      68 * scale + pulse * 6,
+      `rgba(192, 132, 252, ${(0.22 + pulse * 0.12).toFixed(3)})`,
+      `rgba(107, 33, 168, ${(0.12 + pulse2 * 0.06).toFixed(3)})`,
       'rgba(0, 0, 0, 0)'
     );
     // Рунические кольца ауры на пьедестале вокруг ног
-    ctx.strokeStyle = `rgba(192, 132, 252, ${(0.45 + pulse * 0.35).toFixed(3)})`;
-    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = `rgba(192, 132, 252, ${(0.48 + pulse * 0.32).toFixed(3)})`;
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.ellipse(cx, baseY + 3, (46 + pulse * 5) * scale, (11.5 + pulse * 1.4) * scale, 0, 0, _TAU);
+    ctx.ellipse(cx, baseY + 3, (46 + pulse * 4.5) * scale, (11.5 + pulse * 1.2) * scale, 0, 0, _TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(232, 121, 249, ${(0.35 + pulse2 * 0.3).toFixed(3)})`;
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = `rgba(232, 121, 249, ${(0.34 + pulse2 * 0.28).toFixed(3)})`;
+    ctx.lineWidth = 1.35;
+    ctx.setLineDash([7, 5]);
     ctx.beginPath();
-    ctx.ellipse(cx, baseY + 3, (60 + pulse2 * 4) * scale, (14.5 + pulse2 * 1.2) * scale, 0, 0, _TAU);
+    ctx.ellipse(cx, baseY + 3, (61 + pulse2 * 4) * scale, (14.8 + pulse2 * 1.1) * scale, 0, 0, _TAU);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
 
-    // 1. Чёрно-пепельные крылья падшего ангела за спиной (3D-проекция + живой взмах)
+    // 1. Выразительные плавные чёрно-пепельные крылья готического ангела (2 яруса перьев)
     const drawWing = (side) => {
-      const flap = Math.sin(time * 2.7 + side * 0.25) * 6.5;
-      const root = proj(side * 12 + sway * 0.25, chestY + 6, -15);
-      const mid = proj(side * 42 + sway * 0.2, chestY - 22 - flap * 0.6, -24);
-      const tip = proj(side * 76 + sway * 0.15, chestY - 46 - flap, -30);
+      const flap = Math.sin(time * 2.5 + side * 0.22) * 6.0;
+      const root = proj(side * 11 + sway * 0.25, chestY + 5, -14);
+      const mid = proj(side * 44 + sway * 0.2, chestY - 24 - flap * 0.58, -24);
+      const tip = proj(side * 80 + sway * 0.14, chestY - 50 - flap, -31);
 
       ctx.save();
       drawGlow(
         (root.x + mid.x) * 0.5,
         (root.y + mid.y) * 0.5,
-        34 * scale,
+        36 * scale,
         'rgba(147, 51, 234, 0.22)',
         'rgba(76, 29, 149, 0.10)',
         'rgba(0, 0, 0, 0)'
       );
 
-      // 6 длинных заострённых перьев веером
-      const feathers = [
-        { tx: 78, ty: -44 - flap, tz: -30, bx: 24, by: -8, w: 7.2 },
-        { tx: 72, ty: -24 - flap * 0.85, tz: -28, bx: 22, by: -2, w: 7.0 },
-        { tx: 64, ty: -4 - flap * 0.7, tz: -26, bx: 20, by: 5, w: 6.6 },
-        { tx: 54, ty: 16 - flap * 0.5, tz: -24, bx: 18, by: 12, w: 6.0 },
-        { tx: 42, ty: 33 - flap * 0.35, tz: -22, bx: 16, by: 18, w: 5.2 },
-        { tx: 30, ty: 46 - flap * 0.2, tz: -20, bx: 14, by: 23, w: 4.4 }
+      // Задний ярус: 7 длинных изогнутых маховых перьев
+      const primaryFeathers = [
+        { tx: 82, ty: -48 - flap, tz: -32, bx: 26, by: -10, w: 6.8 },
+        { tx: 77, ty: -30 - flap * 0.88, tz: -30, bx: 24, by: -4, w: 6.8 },
+        { tx: 70, ty: -11 - flap * 0.75, tz: -28, bx: 22, by: 2, w: 6.5 },
+        { tx: 60, ty: 8 - flap * 0.6, tz: -26, bx: 20, by: 9, w: 6.1 },
+        { tx: 49, ty: 26 - flap * 0.44, tz: -24, bx: 18, by: 16, w: 5.5 },
+        { tx: 37, ty: 41 - flap * 0.3, tz: -22, bx: 15, by: 22, w: 4.9 },
+        { tx: 26, ty: 52 - flap * 0.18, tz: -20, bx: 13, by: 27, w: 4.2 }
       ];
-      for (let i = 0; i < feathers.length; i++) {
-        const f = feathers[i];
+      for (let i = 0; i < primaryFeathers.length; i++) {
+        const f = primaryFeathers[i];
         const pBase = proj(side * f.bx + sway * 0.2, chestY + f.by, -16);
         const pTip = proj(side * f.tx + sway * 0.12, chestY + f.ty, f.tz);
         const pCtrl = {
-          x: (pBase.x + pTip.x) * 0.5,
-          y: (pBase.y + pTip.y) * 0.5 - (6 - i) * 1.4 * scale
+          x: (pBase.x + pTip.x) * 0.5 + side * 2 * scale,
+          y: (pBase.y + pTip.y) * 0.5 - (7 - i) * 1.45 * scale
         };
         const dx = pTip.x - pBase.x;
         const dy = pTip.y - pBase.y;
@@ -8044,24 +8427,49 @@
         const ny = (dx / len) * f.w * scale;
 
         const fg = ctx.createLinearGradient(pBase.x, pBase.y, pTip.x, pTip.y);
-        fg.addColorStop(0, '#0c0912');
-        fg.addColorStop(0.55, '#1d162a');
-        fg.addColorStop(0.88, '#36214f');
-        fg.addColorStop(1, '#c084fc');
+        fg.addColorStop(0, '#0a0810');
+        fg.addColorStop(0.45, '#191426');
+        fg.addColorStop(0.82, '#34244d');
+        fg.addColorStop(1, i < 3 ? '#d8b4fe' : '#a855f7');
 
         ctx.fillStyle = fg;
-        ctx.strokeStyle = i < 3 ? `rgba(216, 180, 254, ${(0.68 + pulse * 0.25).toFixed(3)})` : 'rgba(147, 51, 234, 0.52)';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = i < 3 ? `rgba(216, 180, 254, ${(0.58 + pulse * 0.24).toFixed(3)})` : 'rgba(126, 34, 206, 0.45)';
+        ctx.lineWidth = 1.15;
         ctx.beginPath();
         ctx.moveTo(pBase.x, pBase.y);
         ctx.quadraticCurveTo(pCtrl.x + nx, pCtrl.y + ny, pTip.x, pTip.y);
-        ctx.quadraticCurveTo(pCtrl.x - nx * 0.6, pCtrl.y - ny * 0.6, pBase.x, pBase.y + 3 * scale);
+        ctx.quadraticCurveTo(pCtrl.x - nx * 0.55, pCtrl.y - ny * 0.55, pBase.x, pBase.y + 3.2 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Центральный стержень пера
+        ctx.strokeStyle = 'rgba(200, 175, 235, 0.22)';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(pBase.x, pBase.y + 1 * scale);
+        ctx.quadraticCurveTo(pCtrl.x, pCtrl.y, pTip.x, pTip.y);
+        ctx.stroke();
+      }
+
+      // Верхний ярус кроющих перьев у основания крыла (добавляет объём и мягкость)
+      for (let i = 0; i < 4; i++) {
+        const t = i / 3;
+        const cBase = proj(side * (16 + t * 22) + sway * 0.22, chestY + (2 - t * 14) - flap * t * 0.35, -17 - t * 4);
+        const cTip = proj(side * (34 + t * 20) + sway * 0.16, chestY + (18 - t * 18) - flap * (0.2 + t * 0.35), -22 - t * 4);
+        ctx.fillStyle = '#151020';
+        ctx.strokeStyle = 'rgba(147, 51, 234, 0.48)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(cBase.x, cBase.y - 3 * scale);
+        ctx.quadraticCurveTo((cBase.x + cTip.x) * 0.5, (cBase.y + cTip.y) * 0.5 - 4 * scale, cTip.x, cTip.y);
+        ctx.quadraticCurveTo((cBase.x + cTip.x) * 0.5, (cBase.y + cTip.y) * 0.5 + 4 * scale, cBase.x, cBase.y + 4 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
 
-      // Костяная дуга верхнего края крыла
+      // Готическая костяная дуга верхнего края крыла с острым шипом на сгибе
       ctx.strokeStyle = INK;
       ctx.lineWidth = 5.4 * scale;
       ctx.lineCap = 'round';
@@ -8071,48 +8479,106 @@
       ctx.stroke();
 
       ctx.strokeStyle = '#9333ea';
-      ctx.lineWidth = 2.0 * scale;
+      ctx.lineWidth = 2.1 * scale;
       ctx.beginPath();
       ctx.moveTo(root.x, root.y);
       ctx.quadraticCurveTo(mid.x, mid.y - 6 * scale, tip.x, tip.y);
       ctx.stroke();
-      ctx.restore();
-    };
 
-    // 2. Рваный пепельно-чёрный плащ за спиной
-    const drawCape = () => {
-      const wave = Math.sin(time * 2.4) * 4.5;
-      const shL = proj(-20 + sway * 0.3, chestY - 2, -12);
-      const shR = proj(20 + sway * 0.3, chestY - 2, -12);
-      const hemL = proj(-30 + wave * 0.5, -14, -22);
-      const hemML = proj(-12 + wave * 0.7, -8, -24);
-      const hemM = proj(0 + wave, -16, -25);
-      const hemMR = proj(14 + wave * 0.6, -9, -24);
-      const hemR = proj(29 + wave * 0.4, -15, -21);
-
-      ctx.save();
-      const cg = ctx.createLinearGradient(cx, shL.y, cx, hemM.y);
-      cg.addColorStop(0, '#1a1426');
-      cg.addColorStop(0.6, '#100c17');
-      cg.addColorStop(1, '#08060c');
-      ctx.fillStyle = cg;
-      ctx.strokeStyle = 'rgba(126, 34, 206, 0.55)';
-      ctx.lineWidth = 1.4;
+      // Шип на верхнем сгибе крыла
+      ctx.fillStyle = '#251a38';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(shL.x, shL.y);
-      ctx.lineTo(shR.x, shR.y);
-      ctx.lineTo(hemR.x, hemR.y);
-      ctx.lineTo(hemMR.x, hemMR.y);
-      ctx.lineTo(hemM.x, hemM.y);
-      ctx.lineTo(hemML.x, hemML.y);
-      ctx.lineTo(hemL.x, hemL.y);
+      ctx.moveTo(mid.x - side * 4 * scale, mid.y - 2 * scale);
+      ctx.lineTo(mid.x + side * 2 * scale, mid.y - 14 * scale);
+      ctx.lineTo(mid.x + side * 6 * scale, mid.y - 2 * scale);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     };
 
-    // 3. Массивные бронированные ноги из вороной стали
+    // 2. Рваный тяжёлый плащ с фиолетовой изнанкой и глубокими складками
+    const drawCape = () => {
+      const wave = Math.sin(time * 2.2) * 4.2;
+      const shL = proj(-22 + sway * 0.3, chestY - 3, -12);
+      const shR = proj(22 + sway * 0.3, chestY - 3, -12);
+      const midL = proj(-27 + wave * 0.3, hipY + 8, -19);
+      const midR = proj(27 + wave * 0.3, hipY + 8, -19);
+      const hemL = proj(-33 + wave * 0.55, -13, -24);
+      const hemML = proj(-14 + wave * 0.75, -6, -26);
+      const hemM = proj(0 + wave * 0.9, -17, -27);
+      const hemMR = proj(15 + wave * 0.7, -7, -26);
+      const hemR = proj(32 + wave * 0.5, -14, -23);
+
+      ctx.save();
+      // Внутренняя тёмно-фиолетовая подкладка (видна по краям и в прорезях)
+      const liningG = ctx.createLinearGradient(cx, shL.y, cx, hemML.y);
+      liningG.addColorStop(0, '#3b1566');
+      liningG.addColorStop(0.55, '#250c42');
+      liningG.addColorStop(1, '#120624');
+      ctx.fillStyle = liningG;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(shL.x - 1.5 * scale, shL.y + 2 * scale);
+      ctx.lineTo(shR.x + 1.5 * scale, shR.y + 2 * scale);
+      ctx.quadraticCurveTo(midR.x + 2 * scale, midR.y + 3 * scale, hemR.x + 2 * scale, hemR.y + 3 * scale);
+      ctx.lineTo(hemMR.x, hemMR.y + 3 * scale);
+      ctx.lineTo(hemM.x, hemM.y + 3 * scale);
+      ctx.lineTo(hemML.x, hemML.y + 3 * scale);
+      ctx.lineTo(hemL.x - 2 * scale, hemL.y + 3 * scale);
+      ctx.quadraticCurveTo(midL.x - 2 * scale, midL.y + 3 * scale, shL.x - 1.5 * scale, shL.y + 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Основное пепельно-угольное полотно плаща
+      const cg = ctx.createLinearGradient(cx, shL.y, cx, hemML.y);
+      cg.addColorStop(0, '#211930');
+      cg.addColorStop(0.52, '#130e1c');
+      cg.addColorStop(1, '#08060d');
+      ctx.fillStyle = cg;
+      ctx.strokeStyle = 'rgba(147, 51, 234, 0.58)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(shL.x, shL.y);
+      ctx.lineTo(shR.x, shR.y);
+      ctx.quadraticCurveTo(midR.x, midR.y, hemR.x, hemR.y);
+      ctx.lineTo(hemMR.x, hemMR.y);
+      ctx.lineTo(hemM.x, hemM.y);
+      ctx.lineTo(hemML.x, hemML.y);
+      ctx.lineTo(hemL.x, hemL.y);
+      ctx.quadraticCurveTo(midL.x, midL.y, shL.x, shL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Глубокие вертикальные складки ткани и тонкий фиолетовый отблеск
+      for (const f of [0.22, 0.44, 0.66, 0.84]) {
+        const sx = shL.x + (shR.x - shL.x) * f;
+        const sy = shL.y + (shR.y - shL.y) * f + 6 * scale;
+        const ex = hemL.x + (hemR.x - hemL.x) * f;
+        const ey = hemL.y + (hemR.y - hemL.y) * f - 8 * scale;
+        ctx.strokeStyle = 'rgba(6, 4, 10, 0.68)';
+        ctx.lineWidth = 1.9 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.24)';
+        ctx.lineWidth = 1.0 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx + 1.8 * scale, sy + 2 * scale);
+        ctx.lineTo(ex + 1.8 * scale, ey - 2 * scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // 3. Массивные готические бронированные ноги из воронёной стали
     const drawLeg = (side) => {
       const hip = proj(side * 12, hipY, 0);
       const knee = proj(side * 13.5, hipY + 32, 3);
@@ -8120,43 +8586,63 @@
       const toe = proj(side * 15, -2, 16);
 
       ctx.save();
-      drawSegment(hip, knee, 9.5 * scale, 8.2 * scale, '#1b1726', INK, 1.8);
-      drawSegment(knee, foot, 8.0 * scale, 7.2 * scale, '#241e33', INK, 1.8);
+      drawSegment(hip, knee, 9.8 * scale, 8.4 * scale, '#1b1627', INK, 1.8);
+      drawSegment(knee, foot, 8.2 * scale, 7.2 * scale, '#251f36', INK, 1.8);
 
-      // Острый наколенник с фиолетовой руной
-      ctx.fillStyle = '#2f2742';
-      ctx.strokeStyle = '#9333ea';
-      ctx.lineWidth = 1.4;
+      // Металлический блик по голени
+      ctx.strokeStyle = 'rgba(196, 181, 253, 0.28)';
+      ctx.lineWidth = 1.6 * scale;
       ctx.beginPath();
-      ctx.moveTo(knee.x, knee.y - 7 * scale);
-      ctx.lineTo(knee.x + 6 * scale, knee.y);
-      ctx.lineTo(knee.x, knee.y + 7 * scale);
-      ctx.lineTo(knee.x - 6 * scale, knee.y);
+      ctx.moveTo(knee.x - side * 1.5 * scale, knee.y + 4 * scale);
+      ctx.lineTo(foot.x - side * 1.5 * scale, foot.y - 4 * scale);
+      ctx.stroke();
+
+      // Готический ромбовидный наколенник с ребром и фиолетовой руной
+      const knG = ctx.createRadialGradient(knee.x - 2 * scale, knee.y - 2 * scale, 1, knee.x, knee.y, 8.5 * scale);
+      knG.addColorStop(0, '#4c3e6b');
+      knG.addColorStop(0.55, '#251d36');
+      knG.addColorStop(1, '#0e0a16');
+      ctx.fillStyle = knG;
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      ctx.moveTo(knee.x, knee.y - 8.2 * scale);
+      ctx.lineTo(knee.x + 6.8 * scale, knee.y - 1 * scale);
+      ctx.lineTo(knee.x + 4.8 * scale, knee.y + 6.5 * scale);
+      ctx.lineTo(knee.x, knee.y + 8.5 * scale);
+      ctx.lineTo(knee.x - 4.8 * scale, knee.y + 6.5 * scale);
+      ctx.lineTo(knee.x - 6.8 * scale, knee.y - 1 * scale);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Тяжёлый сабатон
-      drawSegment(foot, toe, 7.4 * scale, 5.2 * scale, '#161220', '#7e22ce', 1.5);
+      // Тяжёлый бронированный сабатон с окантовкой
+      drawSegment(foot, toe, 7.6 * scale, 5.0 * scale, '#161221', '#7e22ce', 1.5);
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.arc(toe.x, toe.y, 1.8 * scale, 0, _TAU);
+      ctx.fill();
       ctx.restore();
     };
 
-    // 4. Массивный бронированный торс + острые наплечники с фиолетовыми рунами
+    // 4. Многослойная тёмная готическая кираса с руническими прожилками и слоистыми наплечниками
     const drawTorso = () => {
-      const shL = proj(-24 + sway * 0.3, chestY - 2, 0);
-      const shR = proj(24 + sway * 0.3, chestY - 2, 0);
-      const wL = proj(-16 + sway * 0.15, hipY + 4, 0);
-      const wR = proj(16 + sway * 0.15, hipY + 4, 0);
-      const chestC = proj(sway * 0.25, chestY + 14, 11);
+      const shL = proj(-25 + sway * 0.3, chestY - 2, 0);
+      const shR = proj(25 + sway * 0.3, chestY - 2, 0);
+      const wL = proj(-16.5 + sway * 0.15, hipY + 4, 0);
+      const wR = proj(16.5 + sway * 0.15, hipY + 4, 0);
+      const chestC = proj(sway * 0.25, chestY + 14, 11.5);
 
       ctx.save();
       const tg = ctx.createLinearGradient(shL.x, shL.y, shR.x, wR.y);
-      tg.addColorStop(0, '#14101e');
-      tg.addColorStop(0.45, '#2d2640');
-      tg.addColorStop(1, '#100c18');
+      tg.addColorStop(0, '#120e1c');
+      tg.addColorStop(0.38, '#2d2542');
+      tg.addColorStop(0.62, '#3d3157');
+      tg.addColorStop(1, '#0e0a16');
       ctx.fillStyle = tg;
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(shL.x, shL.y);
       ctx.lineTo(shR.x, shR.y);
@@ -8166,110 +8652,223 @@
       ctx.fill();
       ctx.stroke();
 
-      // Рельеф кирасы и фиолетовая руническая печать на груди (при взгляде спереди)
+      // Готическая накладная грудная пластина, руническая гравировка и фиолетовые щели-прожилки
       if (cosY > -0.2) {
-        ctx.strokeStyle = `rgba(192, 132, 252, ${(0.55 + pulse * 0.35).toFixed(3)})`;
-        ctx.lineWidth = 1.6;
+        const vis = Math.max(0.25, cosY);
+        const plateTopL = proj(-18 + sway * 0.28, chestY + 1, 9);
+        const plateTopR = proj(18 + sway * 0.28, chestY + 1, 9);
+        const plateBot = proj(sway * 0.22, hipY - 12, 11);
+
+        // Рельефная центральная пластина кирасы
+        ctx.fillStyle = 'rgba(46, 36, 68, 0.72)';
+        ctx.strokeStyle = '#6b21a8';
+        ctx.lineWidth = 1.35;
         ctx.beginPath();
-        ctx.moveTo(chestC.x, chestC.y - 12 * scale);
-        ctx.lineTo(chestC.x + 8 * scale * Math.max(0.25, cosY), chestC.y);
-        ctx.lineTo(chestC.x, chestC.y + 13 * scale);
-        ctx.lineTo(chestC.x - 8 * scale * Math.max(0.25, cosY), chestC.y);
+        ctx.moveTo(plateTopL.x, plateTopL.y);
+        ctx.lineTo(plateTopR.x, plateTopR.y);
+        ctx.lineTo(chestC.x + 12 * scale * vis, chestC.y + 14 * scale);
+        ctx.lineTo(plateBot.x, plateBot.y);
+        ctx.lineTo(chestC.x - 12 * scale * vis, chestC.y + 14 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Фиолетовые светящиеся прожилки-трещины по кирасе
+        ctx.strokeStyle = `rgba(216, 180, 254, ${(0.58 + pulse * 0.34).toFixed(3)})`;
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.moveTo(chestC.x, chestC.y - 13 * scale);
+        ctx.lineTo(chestC.x + 9 * scale * vis, chestC.y - 1 * scale);
+        ctx.lineTo(chestC.x, chestC.y + 14 * scale);
+        ctx.lineTo(chestC.x - 9 * scale * vis, chestC.y - 1 * scale);
         ctx.closePath();
         ctx.stroke();
 
-        // Пояс с фиолетовым камнем
-        const beltL = proj(-16, hipY + 2, 7);
-        const beltR = proj(16, hipY + 2, 7);
-        const beltC = proj(0, hipY + 2, 10);
-        ctx.strokeStyle = '#3b2e52';
-        ctx.lineWidth = 6 * scale;
+        // Боковые готические ребра-прожилки
+        ctx.strokeStyle = `rgba(168, 85, 247, ${(0.48 + pulse * 0.28).toFixed(3)})`;
+        ctx.lineWidth = 1.15;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(chestC.x + sgn * 8 * scale * vis, chestC.y - 4 * scale);
+          ctx.lineTo(chestC.x + sgn * 15 * scale * vis, chestC.y - 9 * scale);
+          ctx.moveTo(chestC.x + sgn * 6 * scale * vis, chestC.y + 7 * scale);
+          ctx.lineTo(chestC.x + sgn * 12 * scale * vis, chestC.y + 13 * scale);
+          ctx.stroke();
+        }
+
+        // Светящееся ядро руны на груди
+        drawGlow(chestC.x, chestC.y, 11 * scale, 'rgba(240, 171, 252, 0.55)', 'rgba(147, 51, 234, 0.22)', 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = '#fdf4ff';
+        ctx.beginPath();
+        ctx.moveTo(chestC.x, chestC.y - 4.5 * scale);
+        ctx.lineTo(chestC.x + 2.8 * scale * vis, chestC.y);
+        ctx.lineTo(chestC.x, chestC.y + 4.5 * scale);
+        ctx.lineTo(chestC.x - 2.8 * scale * vis, chestC.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Массивный пояс с готической пряжкой и фиолетовым самоцветом
+        const beltL = proj(-17, hipY + 2, 7.5);
+        const beltR = proj(17, hipY + 2, 7.5);
+        const beltC = proj(0, hipY + 2, 11);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 8.4 * scale;
         ctx.beginPath();
         ctx.moveTo(beltL.x, beltL.y);
         ctx.lineTo(beltR.x, beltR.y);
         ctx.stroke();
-        ctx.fillStyle = '#e879f9';
+        ctx.strokeStyle = '#382a52';
+        ctx.lineWidth = 5.4 * scale;
         ctx.beginPath();
-        ctx.arc(beltC.x, beltC.y, 3.6 * scale, 0, _TAU);
+        ctx.moveTo(beltL.x, beltL.y);
+        ctx.lineTo(beltR.x, beltR.y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#251c38';
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(beltC.x, beltC.y - 5.5 * scale);
+        ctx.lineTo(beltC.x + 5.8 * scale * vis, beltC.y);
+        ctx.lineTo(beltC.x, beltC.y + 5.5 * scale);
+        ctx.lineTo(beltC.x - 5.8 * scale * vis, beltC.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f0abfc';
+        ctx.beginPath();
+        ctx.arc(beltC.x, beltC.y, 2.5 * scale, 0, _TAU);
         ctx.fill();
       }
 
-      // Набедренные щитки-тассеты
+      // Набедренные латные щитки-тассеты + центральный готический клин-фартук
       for (const side of [-1, 1]) {
-        const tTop = proj(side * 14, hipY + 5, 4);
-        const tBot = proj(side * 18, hipY + 28, 6);
-        drawSegment(tTop, tBot, 7.2 * scale, 5.2 * scale, '#1e182c', '#7e22ce', 1.4);
+        const tTop = proj(side * 14.5, hipY + 5, 4);
+        const tBot = proj(side * 18.5, hipY + 30, 6);
+        drawSegment(tTop, tBot, 7.6 * scale, 5.2 * scale, '#1f182e', '#7e22ce', 1.4);
+      }
+      if (cosY > -0.15) {
+        const tabTop = proj(0, hipY + 6, 10);
+        const tabBot = proj(sway * 0.2, hipY + 38, 11);
+        ctx.fillStyle = '#191226';
+        ctx.strokeStyle = '#9333ea';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(tabTop.x - 6.5 * scale * Math.max(0.3, cosY), tabTop.y);
+        ctx.lineTo(tabTop.x + 6.5 * scale * Math.max(0.3, cosY), tabTop.y);
+        ctx.lineTo(tabBot.x + 4.2 * scale * Math.max(0.3, cosY), tabBot.y - 6 * scale);
+        ctx.lineTo(tabBot.x, tabBot.y);
+        ctx.lineTo(tabBot.x - 4.2 * scale * Math.max(0.3, cosY), tabBot.y - 6 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
 
-      // Острые зубчатые наплечники с фиолетовыми рунами
+      // Слоистые готические наплечники с шипами, металлическими бликами и рунами
       for (const side of [-1, 1]) {
-        const p = proj(side * 26 + sway * 0.3, chestY + 2, 0);
-        const sp = proj(side * 38 + sway * 0.3, chestY - 12, -2);
-        const pg = ctx.createRadialGradient(p.x, p.y - 3, 2, p.x, p.y, 16 * scale);
-        pg.addColorStop(0, '#3a3052');
-        pg.addColorStop(0.65, '#1b1628');
-        pg.addColorStop(1, '#0d0a12');
+        const p = proj(side * 26.5 + sway * 0.3, chestY + 2, 0);
+        const sp1 = proj(side * 41 + sway * 0.3, chestY - 14, -2);
+        const sp2 = proj(side * 36 + sway * 0.3, chestY + 2, -3);
+
+        // Нижняя накладная пластина наплечника
+        ctx.fillStyle = '#151020';
+        ctx.strokeStyle = '#6b21a8';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(p.x - side * 7 * scale, p.y + 4 * scale);
+        ctx.lineTo(p.x + side * 12 * scale, p.y + 7 * scale);
+        ctx.lineTo(p.x + side * 8 * scale, p.y + 15 * scale);
+        ctx.lineTo(p.x - side * 6 * scale, p.y + 12 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Верхняя основная шипастая пластина
+        const pg = ctx.createRadialGradient(p.x - side * 2 * scale, p.y - 4 * scale, 2, p.x, p.y, 18 * scale);
+        pg.addColorStop(0, '#4c3e6b');
+        pg.addColorStop(0.55, '#201930');
+        pg.addColorStop(1, '#0c0913');
         ctx.fillStyle = pg;
-        ctx.strokeStyle = '#9333ea';
+        ctx.strokeStyle = '#a855f7';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(p.x - side * 8 * scale, p.y - 8 * scale);
-        ctx.lineTo(sp.x, sp.y); // острый шип вверх-вбок
-        ctx.lineTo(p.x + side * 12 * scale, p.y + 4 * scale);
-        ctx.lineTo(p.x + side * 6 * scale, p.y + 11 * scale);
-        ctx.lineTo(p.x - side * 8 * scale, p.y + 7 * scale);
+        ctx.moveTo(p.x - side * 9 * scale, p.y - 8 * scale);
+        ctx.lineTo(sp1.x, sp1.y);
+        ctx.lineTo(sp2.x, sp2.y);
+        ctx.lineTo(p.x + side * 11 * scale, p.y + 7 * scale);
+        ctx.lineTo(p.x + side * 4 * scale, p.y + 11 * scale);
+        ctx.lineTo(p.x - side * 9 * scale, p.y + 6 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
         // Фиолетовая руна на наплечнике
-        ctx.strokeStyle = `rgba(216, 180, 254, ${(0.65 + pulse * 0.3).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(232, 121, 249, ${(0.68 + pulse * 0.3).toFixed(3)})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.moveTo(p.x - 3 * scale, p.y + 2 * scale);
-        ctx.lineTo(p.x, p.y - 4 * scale);
-        ctx.lineTo(p.x + 3 * scale, p.y + 2 * scale);
+        ctx.moveTo(p.x - 3.2 * scale, p.y + 2.5 * scale);
+        ctx.lineTo(p.x, p.y - 4.5 * scale);
+        ctx.lineTo(p.x + 3.2 * scale, p.y + 2.5 * scale);
         ctx.stroke();
       }
       ctx.restore();
     };
 
-    // 5. Руки и Огромный Тёмный Молот
+    // 5. Бронированные руки и детализированный двуручный Тёмный Молот с рунами
     const drawArm = (isRight) => {
       const side = isRight ? 1 : -1;
-      const sh = proj(side * 25 + sway * 0.3, chestY + 4, 0);
-      const elb = proj(side * 31 + sway * 0.25, chestY + 34, isRight ? 8 : 2);
-      const hand = proj(side * 28 + sway * 0.2, chestY + 58, isRight ? 16 : 6);
+      const sh = proj(side * 25.5 + sway * 0.3, chestY + 4, 0);
+      const elb = proj(side * 31.5 + sway * 0.25, chestY + 34, isRight ? 8 : 2);
+      const hand = proj(side * 28.5 + sway * 0.2, chestY + 58, isRight ? 16 : 6);
 
       ctx.save();
-      drawSegment(sh, elb, 7.2 * scale, 6.4 * scale, '#1c1729', INK, 1.7);
-      drawSegment(elb, hand, 6.4 * scale, 5.8 * scale, '#29213a', '#7e22ce', 1.5);
+      drawSegment(sh, elb, 7.4 * scale, 6.5 * scale, '#1c1729', INK, 1.7);
+      drawSegment(elb, hand, 6.6 * scale, 5.8 * scale, '#2a213d', '#7e22ce', 1.5);
+
+      // Латный налокотник
+      ctx.fillStyle = '#33284a';
+      ctx.strokeStyle = '#9333ea';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(elb.x, elb.y, 5.2 * scale, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
 
       // Латная перчатка
       ctx.fillStyle = '#191426';
       ctx.strokeStyle = '#a855f7';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(hand.x, hand.y, 6.4 * scale, 0, _TAU);
+      ctx.arc(hand.x, hand.y, 6.5 * scale, 0, _TAU);
       ctx.fill();
       ctx.stroke();
 
-      // Огромный Тёмный Молот в правой руке
+      // Огромный двуручный Тёмный Молот в правой руке
       if (isRight) {
-        const pommel = proj(side * 22 + sway * 0.18, chestY + 112, 10);
-        const headCenter = proj(side * 36 + sway * 0.22, chestY - 12, 24);
+        const pommel = proj(side * 22 + sway * 0.18, chestY + 116, 10);
+        const headCenter = proj(side * 36 + sway * 0.22, chestY - 14, 24);
         const ang = Math.atan2(headCenter.y - pommel.y, headCenter.x - pommel.x);
 
-        // Древко молота
-        drawSegment(pommel, headCenter, 3.4 * scale, 4.0 * scale, '#261d36', INK, 1.6);
+        // Древко молота с кожаной обмоткой и стальными кольцами
+        drawSegment(pommel, headCenter, 3.6 * scale, 4.2 * scale, '#241b36', INK, 1.6);
 
-        // Ореол и массивное угловатое навершие Тёмного Молота
+        // Шип-противовес на пятке древка
+        ctx.fillStyle = '#3a2b54';
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(pommel.x, pommel.y, 4.4 * scale, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Ореол и массивное готическое навершие Тёмного Молота
         drawGlow(
           headCenter.x,
           headCenter.y,
-          30 * scale + pulse * 4,
-          `rgba(192, 132, 252, ${(0.34 + pulse * 0.16).toFixed(3)})`,
-          'rgba(107, 33, 168, 0.15)',
+          33 * scale + pulse * 5,
+          `rgba(216, 180, 254, ${(0.36 + pulse * 0.16).toFixed(3)})`,
+          'rgba(107, 33, 168, 0.16)',
           'rgba(0, 0, 0, 0)'
         );
 
@@ -8277,59 +8876,69 @@
         ctx.translate(headCenter.x, headCenter.y);
         ctx.rotate(ang);
 
-        const hg = ctx.createLinearGradient(-12 * scale, -22 * scale, 14 * scale, 22 * scale);
-        hg.addColorStop(0, '#130f1e');
-        hg.addColorStop(0.5, '#32254a');
-        hg.addColorStop(1, '#0e0a16');
+        const hg = ctx.createLinearGradient(-13 * scale, -24 * scale, 15 * scale, 24 * scale);
+        hg.addColorStop(0, '#120e1d');
+        hg.addColorStop(0.45, '#3b2c59');
+        hg.addColorStop(0.75, '#201733');
+        hg.addColorStop(1, '#0c0814');
 
         ctx.fillStyle = hg;
         ctx.strokeStyle = '#c084fc';
         ctx.lineWidth = 1.9;
         ctx.beginPath();
-        ctx.moveTo(-11 * scale, -18 * scale);
-        ctx.lineTo(-6 * scale, -23 * scale);
-        ctx.lineTo(10 * scale, -23 * scale);
-        ctx.lineTo(14 * scale, -16 * scale);
-        ctx.lineTo(14 * scale, 16 * scale);
-        ctx.lineTo(10 * scale, 23 * scale);
-        ctx.lineTo(-6 * scale, 23 * scale);
-        ctx.lineTo(-11 * scale, 18 * scale);
+        ctx.moveTo(-12 * scale, -18 * scale);
+        ctx.lineTo(-6 * scale, -24 * scale);
+        ctx.lineTo(10 * scale, -24 * scale);
+        ctx.lineTo(15 * scale, -17 * scale);
+        ctx.lineTo(15 * scale, 17 * scale);
+        ctx.lineTo(10 * scale, 24 * scale);
+        ctx.lineTo(-6 * scale, 24 * scale);
+        ctx.lineTo(-12 * scale, 18 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Стальные ударные фаски по бокам навершия
+        ctx.fillStyle = '#4c3b6e';
+        ctx.fillRect(-5 * scale, -25.5 * scale, 14 * scale, 3 * scale);
+        ctx.fillRect(-5 * scale, 22.5 * scale, 14 * scale, 3 * scale);
 
         // Острый бронебойный шип на верхушке навершия
         ctx.fillStyle = '#581c87';
-        ctx.strokeStyle = '#e879f9';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = '#f0abfc';
+        ctx.lineWidth = 1.25;
         ctx.beginPath();
-        ctx.moveTo(14 * scale, -6 * scale);
-        ctx.lineTo(25 * scale, 0);
-        ctx.lineTo(14 * scale, 6 * scale);
+        ctx.moveTo(15 * scale, -6.5 * scale);
+        ctx.lineTo(27 * scale, 0);
+        ctx.lineTo(15 * scale, 6.5 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Светящиеся фиолетовые трещины и руна тьмы на молоте
+        // Светящиеся фиолетовые рунические трещины по телу молота
         ctx.strokeStyle = '#f0abfc';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(2 * scale, 0);
-        ctx.lineTo(-6 * scale, -11 * scale);
+        ctx.lineTo(-7 * scale, -12 * scale);
+        ctx.lineTo(-4 * scale, -19 * scale);
         ctx.moveTo(2 * scale, 0);
-        ctx.lineTo(9 * scale, 11 * scale);
+        ctx.lineTo(10 * scale, 12 * scale);
+        ctx.lineTo(7 * scale, 19 * scale);
         ctx.moveTo(2 * scale, 0);
-        ctx.lineTo(9 * scale, -9 * scale);
+        ctx.lineTo(10 * scale, -10 * scale);
         ctx.moveTo(2 * scale, 0);
-        ctx.lineTo(-6 * scale, 10 * scale);
+        ctx.lineTo(-7 * scale, 11 * scale);
         ctx.stroke();
 
+        // Пылающий рунический сердечник в центре молота
+        drawGlow(2 * scale, 0, 10 * scale, 'rgba(253, 244, 255, 0.85)', 'rgba(192, 132, 252, 0.35)', 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = '#fdf4ff';
         ctx.beginPath();
-        ctx.moveTo(8 * scale, 0);
-        ctx.lineTo(2 * scale, -4.5 * scale);
-        ctx.lineTo(-4 * scale, 0);
-        ctx.lineTo(2 * scale, 4.5 * scale);
+        ctx.moveTo(8.5 * scale, 0);
+        ctx.lineTo(2 * scale, -5 * scale);
+        ctx.lineTo(-4.5 * scale, 0);
+        ctx.lineTo(2 * scale, 5 * scale);
         ctx.closePath();
         ctx.fill();
 
@@ -8338,139 +8947,236 @@
       ctx.restore();
     };
 
-    // 6. Голова Падшего Паладина с реальным фото друга (assets/fallen_paladin_face.jpg)
+    // 6. Голова Падшего Паладина: анатомически вписанное реальное фото лица друга внутри готического шлема-короны
     const drawHead = () => {
       const hc = proj(sway * 0.34, headY, 2);
-      const hr = 18.5 * scale;
+      const hr = 19.0 * scale;
 
       ctx.save();
 
-      // Бронированная шея / высокий горжет
+      // Бронированная шея и высокий готический горжет
       const neckBot = proj(sway * 0.32, chestY - 2, 1);
-      drawSegment(neckBot, hc, 10.5 * scale, 8.8 * scale, '#171222', INK, 1.6);
+      drawSegment(neckBot, hc, 11.0 * scale, 9.0 * scale, '#171222', INK, 1.6);
 
-      // 2 изогнутых тёмных рога короны (видны со всех ракурсов!)
+      // Задний слой: 2 изогнутых готических рога короны (видны со всех 360° ракурсов)
       for (const side of [-1, 1]) {
         const hBase = proj(side * 12 + sway * 0.34, headY - 12, 0);
-        const hMid = proj(side * 24 + sway * 0.34, headY - 24, -6);
-        const hTip = proj(side * 21 + sway * 0.34, headY - 38, -12);
-        ctx.fillStyle = '#140f1e';
-        ctx.strokeStyle = '#a855f7';
+        const hMid = proj(side * 25 + sway * 0.34, headY - 25, -6);
+        const hTip = proj(side * 21 + sway * 0.34, headY - 40, -13);
+        const hornG = ctx.createLinearGradient(hBase.x, hBase.y, hTip.x, hTip.y);
+        hornG.addColorStop(0, '#140f1e');
+        hornG.addColorStop(0.65, '#2b1c42');
+        hornG.addColorStop(1, '#c084fc');
+        ctx.fillStyle = hornG;
+        ctx.strokeStyle = '#9333ea';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.moveTo(hBase.x - side * 3 * scale, hBase.y + 3 * scale);
-        ctx.quadraticCurveTo(hMid.x + side * 4 * scale, hMid.y, hTip.x, hTip.y);
-        ctx.quadraticCurveTo(hMid.x - side * 5 * scale, hMid.y - 2 * scale, hBase.x + side * 2 * scale, hBase.y - 4 * scale);
+        ctx.moveTo(hBase.x - side * 3.2 * scale, hBase.y + 3 * scale);
+        ctx.quadraticCurveTo(hMid.x + side * 4.5 * scale, hMid.y, hTip.x, hTip.y);
+        ctx.quadraticCurveTo(hMid.x - side * 5.2 * scale, hMid.y - 2 * scale, hBase.x + side * 2.2 * scale, hBase.y - 4.2 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
 
-      // Базовый тёмный шлем-основа
-      const helmG = ctx.createRadialGradient(hc.x - 4 * scale, hc.y - 6 * scale, 2, hc.x, hc.y, hr * 1.15);
-      helmG.addColorStop(0, '#342b47');
-      helmG.addColorStop(0.6, '#1b1626');
-      helmG.addColorStop(1, '#0c0912');
+      // Базовый тёмный шлем-основа (объёмный купол с металлическим бликом)
+      const helmW = halfW(18.5, 17.5);
+      const helmG = ctx.createRadialGradient(hc.x - 4 * scale, hc.y - 6 * scale, 2, hc.x, hc.y, hr * 1.18);
+      helmG.addColorStop(0, '#3e3357');
+      helmG.addColorStop(0.55, '#1d172b');
+      helmG.addColorStop(1, '#0b0812');
       ctx.fillStyle = helmG;
       ctx.strokeStyle = '#7e22ce';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.85;
       ctx.beginPath();
-      ctx.ellipse(hc.x, hc.y, hr * 0.96, hr * 1.08, 0, 0, _TAU);
+      ctx.ellipse(hc.x, hc.y, helmW, hr * 1.09, 0, 0, _TAU);
       ctx.fill();
       ctx.stroke();
 
-      if (cosY > -0.15) {
-        // Повёрнут к зрителю: рисуем реальное фото лица друга с честным 3D-поворотом по yaw!
-        const facePt = proj(sway * 0.34, headY + 1.5, 9.5);
-        const faceScaleX = Math.max(0.24, Math.min(1, (cosY + 0.15) / 1.15));
-        const rx = 16.0 * scale * faceScaleX;
-        const ry = 18.8 * scale;
+      // Реалистичная 360°-перспектива лица: faceCos > 0.12 -> вписано внутри шлема; <= 0.12 -> скрыто за затылком
+      const faceCos = cosY;
+      if (faceCos > 0.12) {
+        const faceScaleX = faceCos;
+        const facePt = proj(sway * 0.34, headY + 1.8, 8.8);
+        const fw = 15.2 * scale * faceScaleX;
+        const fh = 18.4 * scale;
 
+        // Анатомический контур лица (чуть шире в скулах, плавно сужается к подбородку — НЕ круг!)
+        const traceFaceMask = () => {
+          ctx.beginPath();
+          ctx.moveTo(facePt.x, facePt.y - fh * 0.92); // центр лба под короной
+          ctx.bezierCurveTo(
+            facePt.x + fw * 0.94, facePt.y - fh * 0.88,
+            facePt.x + fw * 1.04, facePt.y - fh * 0.18,
+            facePt.x + fw * 0.84, facePt.y + fh * 0.34
+          );
+          ctx.bezierCurveTo(
+            facePt.x + fw * 0.64, facePt.y + fh * 0.78,
+            facePt.x + fw * 0.28, facePt.y + fh * 0.98,
+            facePt.x, facePt.y + fh * 1.00
+          ); // подбородок
+          ctx.bezierCurveTo(
+            facePt.x - fw * 0.28, facePt.y + fh * 0.98,
+            facePt.x - fw * 0.64, facePt.y + fh * 0.78,
+            facePt.x - fw * 0.84, facePt.y + fh * 0.34
+          );
+          ctx.bezierCurveTo(
+            facePt.x - fw * 1.04, facePt.y - fh * 0.18,
+            facePt.x - fw * 0.94, facePt.y - fh * 0.88,
+            facePt.x, facePt.y - fh * 0.92
+          );
+          ctx.closePath();
+        };
+
+        // Глубокая тень проёма шлема под лицом
         ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(facePt.x, facePt.y, rx, ry, 0, 0, _TAU);
+        traceFaceMask();
+        ctx.fillStyle = '#0c0814';
+        ctx.fill();
         ctx.clip();
 
         if (fpFaceImg.complete && fpFaceImg.naturalWidth > 0) {
+          // Рисуем фото с лёгким 3D-смещением по sinY и пропорциональным сжатием
+          const imgShiftX = -sinY * fw * 0.14;
           ctx.drawImage(
             fpFaceImg,
-            facePt.x - rx * 1.12,
-            facePt.y - ry * 1.06,
-            rx * 2.24,
-            ry * 2.12
+            facePt.x - fw * 1.14 + imgShiftX,
+            facePt.y - fh * 1.04,
+            fw * 2.28,
+            fh * 2.08
           );
         } else {
-          // Фоллбэк, пока картинка грузится
           ctx.fillStyle = '#2d2238';
-          ctx.fillRect(facePt.x - rx, facePt.y - ry, rx * 2, ry * 2);
+          ctx.fillRect(facePt.x - fw, facePt.y - fh, fw * 2, fh * 2);
         }
 
-        // Лёгкая тёмно-фиолетовая тень только по самому краю овала (центр лица чистый и узнаваемый!)
-        const vig = ctx.createRadialGradient(facePt.x, facePt.y, Math.min(rx, ry) * 0.62, facePt.x, facePt.y, Math.max(rx, ry) * 1.08);
-        vig.addColorStop(0, 'rgba(18, 8, 32, 0)');
-        vig.addColorStop(0.75, 'rgba(20, 8, 38, 0.18)');
-        vig.addColorStop(1, 'rgba(18, 6, 36, 0.62)');
-        ctx.fillStyle = vig;
-        ctx.fillRect(facePt.x - rx - 2, facePt.y - ry - 2, rx * 2 + 4, ry * 2 + 4);
+        // 1) Мягкая краевая тень от нащёчников и скул по периметру клипа (центр лица остаётся чистым!)
+        const edgeShadow = ctx.createRadialGradient(
+          facePt.x,
+          facePt.y + fh * 0.04,
+          Math.min(fw, fh) * 0.56,
+          facePt.x,
+          facePt.y,
+          Math.max(fw, fh) * 1.05
+        );
+        edgeShadow.addColorStop(0, 'rgba(14, 7, 26, 0)');
+        edgeShadow.addColorStop(0.68, 'rgba(16, 8, 30, 0.14)');
+        edgeShadow.addColorStop(0.88, 'rgba(14, 6, 28, 0.48)');
+        edgeShadow.addColorStop(1, 'rgba(9, 4, 18, 0.82)');
+        ctx.fillStyle = edgeShadow;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
+
+        // 2) Цветовая интеграция: полупрозрачная тёмно-фиолетовая тень сверху от короны + деликатный фиолетовый рефлекс снизу по подбородку
+        const lightTint = ctx.createLinearGradient(facePt.x, facePt.y - fh, facePt.x, facePt.y + fh);
+        lightTint.addColorStop(0, 'rgba(26, 10, 48, 0.52)');
+        lightTint.addColorStop(0.24, 'rgba(26, 10, 48, 0.14)');
+        lightTint.addColorStop(0.55, 'rgba(26, 10, 48, 0.0)');
+        lightTint.addColorStop(0.84, 'rgba(168, 85, 247, 0.10)');
+        lightTint.addColorStop(1, 'rgba(192, 132, 252, 0.28)');
+        ctx.fillStyle = lightTint;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
         ctx.restore();
 
-        // Тонкий тёмно-фиолетовый ободок проёма шлема вокруг лица
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(facePt.x, facePt.y, rx, ry, 0, 0, _TAU);
-        ctx.stroke();
+        // Боковые защитные пластины-нащёчники шлема, ПЕРЕКРЫВАЮЩИЕ края лица!
+        for (const side of [-1, 1]) {
+          // Усиливаем видимость нащёчника на ближней стороне при повороте
+          const sideEdgeX = facePt.x + side * fw * 0.92;
+          const cheekOutX = hc.x + side * (helmW * 1.02);
+          const cheekG = ctx.createLinearGradient(cheekOutX, facePt.y - fh * 0.5, sideEdgeX, facePt.y + fh * 0.7);
+          cheekG.addColorStop(0, '#2c2340');
+          cheekG.addColorStop(0.55, '#191326');
+          cheekG.addColorStop(1, '#0b0812');
+          ctx.fillStyle = cheekG;
+          ctx.strokeStyle = '#7e22ce';
+          ctx.lineWidth = 1.35;
+          ctx.beginPath();
+          ctx.moveTo(cheekOutX, facePt.y - fh * 0.55);
+          ctx.lineTo(sideEdgeX - side * fw * 0.06, facePt.y - fh * 0.44);
+          ctx.quadraticCurveTo(
+            sideEdgeX - side * fw * 0.16,
+            facePt.y + fh * 0.24,
+            facePt.x + side * fw * 0.42,
+            facePt.y + fh * 0.92
+          );
+          ctx.lineTo(facePt.x + side * fw * 0.68, facePt.y + fh * 0.98);
+          ctx.quadraticCurveTo(cheekOutX + side * 1.5 * scale, facePt.y + fh * 0.36, cheekOutX, facePt.y - fh * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
 
-        // Тёмная корона-обод поверх лба (не закрывает глаза!)
-        const crownY = facePt.y - ry * 0.72;
-        ctx.fillStyle = '#1b1528';
+        // Тёмная готическая корона-налобник поверх верхней кромки лица (перекрывает верх лба, не закрывая глаза!)
+        const crownY = facePt.y - fh * 0.68;
+        const crownW = Math.max(fw * 1.12, helmW * 0.96);
+        const crownG = ctx.createLinearGradient(facePt.x - crownW, crownY - 14 * scale, facePt.x + crownW, crownY + 4 * scale);
+        crownG.addColorStop(0, '#140f20');
+        crownG.addColorStop(0.5, '#34264f');
+        crownG.addColorStop(1, '#120d1c');
+        ctx.fillStyle = crownG;
         ctx.strokeStyle = '#c084fc';
         ctx.lineWidth = 1.5;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(facePt.x - rx * 1.04, crownY + 2 * scale);
-        ctx.lineTo(facePt.x - rx * 0.75, crownY - 11 * scale);
-        ctx.lineTo(facePt.x - rx * 0.35, crownY - 4 * scale);
-        ctx.lineTo(facePt.x, crownY - 15 * scale); // центральный зубец короны
-        ctx.lineTo(facePt.x + rx * 0.35, crownY - 4 * scale);
-        ctx.lineTo(facePt.x + rx * 0.75, crownY - 11 * scale);
-        ctx.lineTo(facePt.x + rx * 1.04, crownY + 2 * scale);
-        ctx.quadraticCurveTo(facePt.x, crownY - 2 * scale, facePt.x - rx * 1.04, crownY + 2 * scale);
+        ctx.moveTo(facePt.x - crownW, crownY + 3.5 * scale);
+        ctx.lineTo(facePt.x - crownW * 0.74, crownY - 11.5 * scale);
+        ctx.lineTo(facePt.x - crownW * 0.36, crownY - 3.5 * scale);
+        ctx.lineTo(facePt.x, crownY - 16.5 * scale);
+        ctx.lineTo(facePt.x + crownW * 0.36, crownY - 3.5 * scale);
+        ctx.lineTo(facePt.x + crownW * 0.74, crownY - 11.5 * scale);
+        ctx.lineTo(facePt.x + crownW, crownY + 3.5 * scale);
+        ctx.quadraticCurveTo(facePt.x, crownY - 1.5 * scale, facePt.x - crownW, crownY + 3.5 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
         // Светящийся фиолетовый кристалл в центре короны
-        ctx.fillStyle = '#f0abfc';
+        ctx.fillStyle = '#f5d0fe';
         ctx.beginPath();
-        ctx.moveTo(facePt.x, crownY - 9.5 * scale);
-        ctx.lineTo(facePt.x + 2.8 * scale * faceScaleX, crownY - 5 * scale);
+        ctx.moveTo(facePt.x, crownY - 10.5 * scale);
+        ctx.lineTo(facePt.x + 2.8 * scale * faceScaleX, crownY - 5.5 * scale);
         ctx.lineTo(facePt.x, crownY - 1.5 * scale);
-        ctx.lineTo(facePt.x - 2.8 * scale * faceScaleX, crownY - 5 * scale);
+        ctx.lineTo(facePt.x - 2.8 * scale * faceScaleX, crownY - 5.5 * scale);
         ctx.closePath();
         ctx.fill();
       } else {
-        // Повёрнут спиной: тёмный бронированный затылок шлема, гребень и руна
-        ctx.strokeStyle = '#2d2440';
-        ctx.lineWidth = 3.2 * scale;
+        // Повёрнут боком/спиной (faceCos <= 0.12): лицо полностью скрыто за затылком шлема и короной
+        ctx.strokeStyle = '#33284a';
+        ctx.lineWidth = 3.6 * scale;
         ctx.beginPath();
-        ctx.moveTo(hc.x, hc.y - hr * 1.05);
-        ctx.lineTo(hc.x, hc.y + hr * 0.95);
+        ctx.moveTo(hc.x, hc.y - hr * 1.06);
+        ctx.lineTo(hc.x, hc.y + hr * 0.96);
         ctx.stroke();
 
-        // Затылочные пластины
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+        // Затылочные пластины и обод короны сзади
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.62)';
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y + 4 * scale, hr * 0.74, 0.32, _PI - 0.32);
+        ctx.stroke();
+
+        // Зубчатый обод короны на затылке
+        ctx.fillStyle = '#1b142a';
+        ctx.strokeStyle = '#a855f7';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.arc(hc.x, hc.y + 4 * scale, hr * 0.72, 0.35, _PI - 0.35);
+        ctx.moveTo(hc.x - helmW * 0.96, hc.y - hr * 0.36);
+        ctx.lineTo(hc.x - helmW * 0.5, hc.y - hr * 0.72);
+        ctx.lineTo(hc.x, hc.y - hr * 0.56);
+        ctx.lineTo(hc.x + helmW * 0.5, hc.y - hr * 0.72);
+        ctx.lineTo(hc.x + helmW * 0.96, hc.y - hr * 0.36);
+        ctx.lineTo(hc.x + helmW * 0.92, hc.y - hr * 0.18);
+        ctx.lineTo(hc.x - helmW * 0.92, hc.y - hr * 0.18);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
 
         // Фиолетовая руна на затылке шлема
-        ctx.fillStyle = '#c084fc';
+        ctx.fillStyle = '#d8b4fe';
         ctx.beginPath();
-        ctx.moveTo(hc.x, hc.y - 6 * scale);
-        ctx.lineTo(hc.x + 4 * scale, hc.y);
-        ctx.lineTo(hc.x, hc.y + 6 * scale);
-        ctx.lineTo(hc.x - 4 * scale, hc.y);
+        ctx.moveTo(hc.x, hc.y - 5.5 * scale);
+        ctx.lineTo(hc.x + 4.2 * scale, hc.y + 1 * scale);
+        ctx.lineTo(hc.x, hc.y + 7.5 * scale);
+        ctx.lineTo(hc.x - 4.2 * scale, hc.y + 1 * scale);
         ctx.closePath();
         ctx.fill();
       }
@@ -8495,14 +9201,14 @@
 
     // Финальный передний слой: поднимающиеся фиолетовые искры ауры вокруг модели
     ctx.save();
-    for (let i = 0; i < 8; i++) {
-      const ph = (time * (0.55 + (i % 3) * 0.16) + i * 0.31) % 1;
-      const sx = cx + Math.sin(time * 1.9 + i * 2.1) * (44 + (i % 3) * 14) * scale;
-      const sy = baseY - ph * 210 * scale;
+    for (let i = 0; i < 10; i++) {
+      const ph = (time * (0.52 + (i % 3) * 0.15) + i * 0.29) % 1;
+      const sx = cx + Math.sin(time * 1.85 + i * 2.1) * (44 + (i % 3) * 14) * scale;
+      const sy = baseY - ph * 215 * scale;
       const a = Math.sin(ph * _PI) * 0.78;
       ctx.fillStyle = i % 2 === 0 ? `rgba(240, 171, 252, ${a.toFixed(3)})` : `rgba(168, 85, 247, ${a.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(sx, sy, (1.8 + (i % 2) * 1.0) * scale, 0, _TAU);
+      ctx.arc(sx, sy, (1.7 + (i % 2) * 1.0) * scale, 0, _TAU);
       ctx.fill();
     }
     ctx.restore();
