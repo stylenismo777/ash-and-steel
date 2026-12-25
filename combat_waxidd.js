@@ -13,7 +13,7 @@ const WAXIDD_CFG = {
   lmbMineComboDist: 65,
   lmbMineComboMult: 1.2, // +20% урона при подрыве своей мины
   lmbStamina: 16,
-  lmbRecovery: 0.26,
+  lmbRecovery: 0.4,
   lmbBurnDur: 3.0,
 
   // ПКМ (клик < 0.35с) — «Невидимая мина»
@@ -60,6 +60,8 @@ const WAXIDD_CFG = {
   chainDelay: 0.16,
   chainStepBonus: 0.15,
   chainMaxBonus: 0.3,
+  minePvpBurstCap: 100, // Кап суммарного урона от пачки мин по одной цели в PvP за 0.8с
+  minePvpBurstWindow: 0.8,
   saluteDelay: 0.6,
   saluteRadius: 130,
   saluteDmgPve: 55,
@@ -88,6 +90,8 @@ let waxiddSeqId = 0;
 let waxiddUltSeqId = 0;
 // Трекер суммарного урона одной ульты по каждой цели в PvP (для капа 105)
 const waxiddUltDamageLedger = new Map();
+// Трекер суммарного урона от мин по одной цели в PvP за окно 0.8с (для капа 100)
+const waxiddMinePvpLedger = new Map();
 
 function isWaxidd(entity) {
   return !!(entity && entity.heroClass === 'waxidd');
@@ -108,6 +112,81 @@ function clearWaxiddWorldState() {
   waxiddBarrages.length = 0;
   waxiddSalutes.length = 0;
   waxiddUltDamageLedger.clear();
+  waxiddMinePvpLedger.clear();
+}
+
+// Безопасное разрешение позиции приземления (гарантирует выход из любых колонн/стен и границ арены)
+function resolveWaxiddLandingPos(rawX, rawY, radius, fallbackX, fallbackY) {
+  const r = Math.max(8, radius || 18);
+  const minX = TILE + r + 4;
+  const maxX = WORLD_W - TILE - r - 4;
+  const minY = TILE + r + 4;
+  const maxY = WORLD_H - TILE - r - 4;
+
+  const isPosClear = (px, py) => {
+    if (px < minX - 1 || px > maxX + 1 || py < minY - 1 || py > maxY + 1) return false;
+    for (const rect of OBSTACLES) {
+      if (pointInRect(px, py, rect, r + 1)) return false;
+    }
+    return true;
+  };
+
+  let x = clamp(Number.isFinite(rawX) ? rawX : fallbackX, minX, maxX);
+  let y = clamp(Number.isFinite(rawY) ? rawY : fallbackY, minY, maxY);
+
+  for (let iter = 0; iter < 5; iter++) {
+    let pushed = false;
+    for (const rect of OBSTACLES) {
+      if (!pointInRect(x, y, rect, r + 1)) continue;
+      pushed = true;
+      const candidates = [
+        { x: rect.x - r - 2, y },
+        { x: rect.x + rect.w + r + 2, y },
+        { x, y: rect.y - r - 2 },
+        { x, y: rect.y + rect.h + r + 2 }
+      ];
+      let best = null;
+      let bestD = Infinity;
+      for (const c of candidates) {
+        const cx = clamp(c.x, minX, maxX);
+        const cy = clamp(c.y, minY, maxY);
+        const d = Math.hypot(cx - x, cy - y);
+        if (d < bestD && !pointInRect(cx, cy, rect, r)) {
+          bestD = d;
+          best = { x: cx, y: cy };
+        }
+      }
+      if (best) {
+        x = best.x;
+        y = best.y;
+      }
+    }
+    x = clamp(x, minX, maxX);
+    y = clamp(y, minY, maxY);
+    if (!pushed) break;
+  }
+
+  if (typeof resolveCircleRects === 'function') {
+    const tmp = { x, y, radius: r };
+    resolveCircleRects(tmp);
+    x = clamp(tmp.x, minX, maxX);
+    y = clamp(tmp.y, minY, maxY);
+  }
+
+  if (!isPosClear(x, y)) {
+    const fx = clamp(Number.isFinite(fallbackX) ? fallbackX : WORLD_W * 0.5, minX, maxX);
+    const fy = clamp(Number.isFinite(fallbackY) ? fallbackY : WORLD_H * 0.5, minY, maxY);
+    for (let step = 1; step <= 10; step++) {
+      const k = 1 - step / 10;
+      const sx = lerp(fx, x, k);
+      const sy = lerp(fy, y, k);
+      if (isPosClear(sx, sy)) {
+        return { x: sx, y: sy };
+      }
+    }
+    return { x: fx, y: fy };
+  }
+  return { x, y };
 }
 
 function findWaxiddOwner(ownerId, fallbackTeam, fallbackName, fallbackX, fallbackY) {
@@ -137,6 +216,8 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
   }
 
   let dmg = Math.max(1, Math.round(rawDmg));
+  let ultLeft = Infinity;
+  let mineBurstLeft = Infinity;
 
   // Кап суммарного урона по одной цели за одну ульту «Кровавая Бомбардировка» в PvP
   if (opts.ultId && gameMode === 'pvp') {
@@ -146,9 +227,22 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
       waxiddUltDamageLedger.set(opts.ultId, perTarget);
     }
     const already = perTarget.get(target.id) || 0;
-    const left = Math.max(0, WAXIDD_CFG.ultPvpTargetCap - already);
-    if (left <= 0) return 0;
-    dmg = Math.min(dmg, left);
+    ultLeft = Math.max(0, WAXIDD_CFG.ultPvpTargetCap - already);
+    if (ultLeft <= 0) return 0;
+    dmg = Math.min(dmg, ultLeft);
+  }
+
+  // Кап суммарного урона от цепной детонации мин по одной цели в PvP за 0.8с
+  if (opts.isMine && gameMode === 'pvp') {
+    const now = typeof gameTime === 'number' ? gameTime : 0;
+    let rec = waxiddMinePvpLedger.get(target.id);
+    if (!rec || now - rec.startTime >= WAXIDD_CFG.minePvpBurstWindow || now < rec.startTime) {
+      rec = { startTime: now, dealt: 0 };
+      waxiddMinePvpLedger.set(target.id, rec);
+    }
+    mineBurstLeft = Math.max(0, WAXIDD_CFG.minePvpBurstCap - rec.dealt);
+    if (mineBurstLeft <= 0) return 0;
+    dmg = Math.min(dmg, mineBurstLeft);
   }
 
   if (!opts.pierceArmor && target.armor > 0 && target.state !== 'stagger') {
@@ -171,6 +265,11 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
     });
     if (dmg <= 0) return 0;
   }
+
+  // Повторный жёсткий кламп после всех модификаторов, чтобы PvP-капы никогда не пробивались
+  if (ultLeft < Infinity) dmg = Math.min(dmg, ultLeft);
+  if (mineBurstLeft < Infinity) dmg = Math.min(dmg, mineBurstLeft);
+  if (dmg <= 0) return 0;
 
   if (
     target.archetype === 'miniboss_necro' ||
@@ -195,6 +294,10 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
     const perTarget = waxiddUltDamageLedger.get(opts.ultId);
     if (perTarget) perTarget.set(target.id, (perTarget.get(target.id) || 0) + dealt);
   }
+  if (opts.isMine && gameMode === 'pvp' && dealt > 0) {
+    const rec = waxiddMinePvpLedger.get(target.id);
+    if (rec) rec.dealt += dealt;
+  }
 
   if (attacker.isPlayer) {
     recordPlayerDamage(attacker, target, dealt);
@@ -216,7 +319,7 @@ function tryWaxiddAttack(p, aimAngle, inp) {
   if (!isWaxidd(p)) return false;
   const canStart =
     p.state === 'idle' ||
-    (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.72);
+    (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.85);
   if (!canStart) return true;
 
   if (p.exhaustedTimer > 0 || p.stamina < Math.min(12, WAXIDD_CFG.lmbStamina)) {
@@ -510,7 +613,8 @@ function detonateWaxiddMine(mine, dmgMult = 1.0) {
     const dealt = applyWaxiddEffectDamage(owner, cand, finalRawDmg, {
       dmgType: 'ranged',
       dmgCategory: 'blade',
-      isHeavyOrSkill: true
+      isHeavyOrSkill: true,
+      isMine: true
     });
     if (dealt > 0) {
       const pushA = d > 1 ? Math.atan2(cand.y - mine.y, cand.x - mine.x) : 0;
@@ -625,8 +729,11 @@ function tryWaxiddSkill(p, aimAngle, inp) {
   const ang = typeof aimAngle === 'number' ? aimAngle : p.angle;
   const reqDist = inp && typeof inp.aimDist === 'number' && inp.aimDist > 10 ? inp.aimDist : 250;
   const jumpDist = clamp(reqDist, WAXIDD_CFG.jumpMinRange, WAXIDD_CFG.jumpMaxRange);
-  const tx = clamp(p.x + Math.cos(ang) * jumpDist, TILE + p.radius + 8, WORLD_W - TILE - p.radius - 8);
-  const ty = clamp(p.y + Math.sin(ang) * jumpDist, TILE + p.radius + 8, WORLD_H - TILE - p.radius - 8);
+  const rawTx = p.x + Math.cos(ang) * jumpDist;
+  const rawTy = p.y + Math.sin(ang) * jumpDist;
+  const landing = resolveWaxiddLandingPos(rawTx, rawTy, p.radius, p.x, p.y);
+  const tx = landing.x;
+  const ty = landing.y;
 
   p.waxiddRmbHolding = false;
   p.waxiddRmbHold = 0;
@@ -654,7 +761,9 @@ function landWaxiddBlastOff(p) {
   p.waxiddJumpZ = 0;
   p.vx = 0;
   p.vy = 0;
-  resolveCircleRects(p);
+  const safePos = resolveWaxiddLandingPos(p.x, p.y, p.radius, p.waxiddJumpStartX, p.waxiddJumpStartY);
+  p.x = safePos.x;
+  p.y = safePos.y;
 
   // Цена: 16% от текущего ОЗ (минимум остаётся 1 ОЗ, не убивает себя!)
   if (!isDevGodModeFor(p) && p.hp > 1) {
@@ -1040,10 +1149,17 @@ function updateWaxiddWorld(dt) {
       const tgt =
         players.find((pl) => pl && pl.id === st.targetId) ||
         enemies.find((en) => en && en.id === st.targetId);
-      if (tgt && tgt.state !== 'dead') {
-        st.x = tgt.x;
-        st.y = tgt.y;
+      if (tgt && tgt.state !== 'dead' && Number.isFinite(tgt.x) && Number.isFinite(tgt.y)) {
+        st.x = clamp(tgt.x, TILE + 18, WORLD_W - TILE - 18);
+        st.y = clamp(tgt.y, TILE + 18, WORLD_H - TILE - 18);
         tgt.waxiddStickySlowTimer = Math.max(tgt.waxiddStickySlowTimer || 0, 0.25);
+      } else {
+        // Цель погибла или исчезла — липучка отваливается на землю и догорает
+        st.stuck = false;
+        st.landed = true;
+        st.targetId = '';
+        st.x = clamp(Number.isFinite(st.x) ? st.x : WORLD_W * 0.5, TILE + 18, WORLD_W - TILE - 18);
+        st.y = clamp(Number.isFinite(st.y) ? st.y : WORLD_H * 0.5, TILE + 18, WORLD_H - TILE - 18);
       }
       st.fuseTimer -= dt;
       if (st.fuseTimer <= 0) {
@@ -1143,8 +1259,25 @@ function updateWaxiddWorld(dt) {
     }
   }
 
-  // Чистим трекер PvP-капа ульты, если не осталось активных бомб
-  if (waxiddBarrages.length === 0 && waxiddUltDamageLedger.size > 0) {
-    waxiddUltDamageLedger.clear();
+  // Чистим трекер PvP-капа ульты от завершённых залпов
+  if (waxiddUltDamageLedger.size > 0) {
+    if (waxiddBarrages.length === 0) {
+      waxiddUltDamageLedger.clear();
+    } else {
+      const activeUltIds = new Set(waxiddBarrages.map((b) => b && b.ultId));
+      for (const uid of waxiddUltDamageLedger.keys()) {
+        if (!activeUltIds.has(uid)) waxiddUltDamageLedger.delete(uid);
+      }
+    }
+  }
+
+  // Чистим истёкшие окна PvP-капа цепной детонации мин
+  if (waxiddMinePvpLedger.size > 0) {
+    const now = typeof gameTime === 'number' ? gameTime : 0;
+    for (const [tid, rec] of waxiddMinePvpLedger.entries()) {
+      if (!rec || now - rec.startTime >= WAXIDD_CFG.minePvpBurstWindow || now < rec.startTime) {
+        waxiddMinePvpLedger.delete(tid);
+      }
+    }
   }
 }

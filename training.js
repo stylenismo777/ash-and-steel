@@ -291,6 +291,7 @@ function clearEntityDebuffsForTraining(ent) {
   ent.armorPierceTimer = 0;
   ent.woundSlowTimer = 0;
   ent.voidSlowTimer = 0;
+  ent.waxiddStickySlowTimer = 0;
   ent.samuraiStacks = 0;
   ent.itadoriDivMarkTimer = 0;
   ent.itadoriDivMarkOwner = '';
@@ -508,11 +509,12 @@ function resetTrainingCooldownsAndVitals() {
     me.enraged = false;
     me.samuraiUltActive = false;
     me.samuraiStanceTimer = 0;
-    if (me.state === 'stagger' || me.state === 'dead') {
+    if (me.state === 'stagger' || me.state === 'dead' || me.state === 'waxidd_jump' || me.state === 'waxidd_ult_cast') {
       me.state = 'idle';
       me.stateTimer = 0;
     }
     clearEntityDebuffsForTraining(me);
+    if (typeof clearWaxiddWorldState === 'function') clearWaxiddWorldState();
     emitParticles(me.x, me.y, '#7fe0a0', 14, 30, 130, 0.2, 0.45, 3);
     emitText(me.x, me.y - 38, 'ОЗ И КД СБРОШЕНЫ', '#7fe0a0', 1.0);
   }
@@ -728,7 +730,8 @@ function updateHeroDummySparring(e, dt) {
     e.heroClass === 'sukuna' ||
     e.heroClass === 'mage' ||
     e.heroClass === 'archer' ||
-    e.heroClass === 'geto';
+    e.heroClass === 'geto' ||
+    e.heroClass === 'waxidd';
   const prefMin = isRangedCls ? 185 : Math.max(44, (hero.attackReach || 64) * 0.65);
   const prefMax = isRangedCls ? 310 : Math.max(58, (hero.attackReach || 64) * 0.96);
 

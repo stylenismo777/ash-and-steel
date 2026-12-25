@@ -370,8 +370,8 @@ function serializeEntity(e) {
     fpSd: Math.round(e.fpShieldHp || 0),
     fpSc: Math.round((e.fpSlamCharge || 0) * 100) / 100,
     fpCd: Math.round((e.fpSlamCd || 0) * 10) / 10,
-    wxJz: Math.round((e.waxiddJumpZ || 0) * 10) / 10,
-    wxSc: Math.round((e.waxiddStickyCd || 0) * 10) / 10,
+    wxJz: Math.round((Number.isFinite(e.waxiddJumpZ) ? e.waxiddJumpZ : 0) * 10) / 10,
+    wxSc: Math.round((Number.isFinite(e.waxiddStickyCd) ? e.waxiddStickyCd : 0) * 10) / 10,
     wxSl: (e.waxiddStickySlowTimer || 0) > 0 ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
@@ -598,12 +598,12 @@ function sendSnapshot() {
       id: m.id,
       o: m.ownerId,
       tm: m.team || '',
-      x: Math.round(m.x),
-      y: Math.round(m.y),
-      at: Math.round((m.armTimer || 0) * 100) / 100,
+      x: Math.round(Number.isFinite(m.x) ? m.x : 0),
+      y: Math.round(Number.isFinite(m.y) ? m.y : 0),
+      at: Math.round((Number.isFinite(m.armTimer) ? m.armTimer : 0) * 100) / 100,
       am: m.armed ? 1 : 0,
       tr: m.triggered ? 1 : 0,
-      tt: Math.round((m.triggerTimer || 0) * 100) / 100,
+      tt: Math.round((Number.isFinite(m.triggerTimer) ? m.triggerTimer : 0) * 100) / 100,
       r: m.radius || 88,
       rr: m.triggerRadius || 64
     })),
@@ -611,34 +611,34 @@ function sendSnapshot() {
       id: st.id,
       o: st.ownerId,
       tm: st.team || '',
-      x: Math.round(st.x),
-      y: Math.round(st.y),
+      x: Math.round(Number.isFinite(st.x) ? st.x : 0),
+      y: Math.round(Number.isFinite(st.y) ? st.y : 0),
       ti: st.targetId || '',
       sk: st.stuck ? 1 : 0,
       ld: st.landed ? 1 : 0,
-      ft: Math.round((st.fuseTimer || 0) * 100) / 100,
+      ft: Math.round((Number.isFinite(st.fuseTimer) ? st.fuseTimer : 0) * 100) / 100,
       r: st.radius || 92
     })),
     wxB: (typeof waxiddBarrages !== 'undefined' ? waxiddBarrages : []).map((b) => ({
       id: b.id,
       o: b.ownerId,
       tm: b.team || '',
-      x: Math.round(b.x),
-      y: Math.round(b.y),
-      tx: Math.round(b.targetX),
-      ty: Math.round(b.targetY),
-      z: Math.round(b.z || 0),
+      x: Math.round(Number.isFinite(b.x) ? b.x : 0),
+      y: Math.round(Number.isFinite(b.y) ? b.y : 0),
+      tx: Math.round(Number.isFinite(b.targetX) ? b.targetX : 0),
+      ty: Math.round(Number.isFinite(b.targetY) ? b.targetY : 0),
+      z: Math.round(Number.isFinite(b.z) ? b.z : 0),
       r: b.radius || 82,
-      d: Math.round((b.delay || 0) * 100) / 100,
+      d: Math.round((Number.isFinite(b.delay) ? b.delay : 0) * 100) / 100,
       fl: b.fallen ? 1 : 0
     })),
     wxSl: (typeof waxiddSalutes !== 'undefined' ? waxiddSalutes : []).map((sal) => ({
       id: sal.id,
       o: sal.ownerId,
-      x: Math.round(sal.x),
-      y: Math.round(sal.y),
-      t: Math.round((sal.timer || 0) * 100) / 100,
-      mt: sal.maxTimer || 0.6,
+      x: Math.round(Number.isFinite(sal.x) ? sal.x : 0),
+      y: Math.round(Number.isFinite(sal.y) ? sal.y : 0),
+      t: Math.round((Number.isFinite(sal.timer) ? sal.timer : 0) * 100) / 100,
+      mt: Number.isFinite(sal.maxTimer) ? sal.maxTimer : 0.6,
       r: sal.radius || 130
     })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
@@ -893,57 +893,57 @@ function applySnapshot(msg) {
   }
   if (typeof waxiddMines !== 'undefined') {
     waxiddMines = (Array.isArray(msg.wxM) ? msg.wxM : []).map((m) => ({
-      id: m.id,
-      ownerId: m.o,
+      id: m.id || '',
+      ownerId: m.o || '',
       team: m.tm || '',
-      x: m.x,
-      y: m.y,
-      armTimer: m.at || 0,
+      x: Number.isFinite(m.x) ? m.x : 0,
+      y: Number.isFinite(m.y) ? m.y : 0,
+      armTimer: Number.isFinite(m.at) ? m.at : 0,
       armed: !!m.am,
       triggered: !!m.tr,
-      triggerTimer: m.tt || 0,
-      radius: m.r || 88,
-      triggerRadius: m.rr || 64
+      triggerTimer: Number.isFinite(m.tt) ? m.tt : 0,
+      radius: Number.isFinite(m.r) ? m.r : 88,
+      triggerRadius: Number.isFinite(m.rr) ? m.rr : 64
     }));
   }
   if (typeof waxiddStickies !== 'undefined') {
     waxiddStickies = (Array.isArray(msg.wxS) ? msg.wxS : []).map((st) => ({
-      id: st.id,
-      ownerId: st.o,
+      id: st.id || '',
+      ownerId: st.o || '',
       team: st.tm || '',
-      x: st.x,
-      y: st.y,
+      x: Number.isFinite(st.x) ? st.x : 0,
+      y: Number.isFinite(st.y) ? st.y : 0,
       targetId: st.ti || '',
       stuck: !!st.sk,
       landed: !!st.ld,
-      fuseTimer: st.ft || 0,
-      radius: st.r || 92
+      fuseTimer: Number.isFinite(st.ft) ? st.ft : 0,
+      radius: Number.isFinite(st.r) ? st.r : 92
     }));
   }
   if (typeof waxiddBarrages !== 'undefined') {
     waxiddBarrages = (Array.isArray(msg.wxB) ? msg.wxB : []).map((b) => ({
-      id: b.id,
-      ownerId: b.o,
+      id: b.id || '',
+      ownerId: b.o || '',
       team: b.tm || '',
-      x: b.x,
-      y: b.y,
-      targetX: b.tx,
-      targetY: b.ty,
-      z: b.z || 0,
-      radius: b.r || 82,
-      delay: b.d || 0,
+      x: Number.isFinite(b.x) ? b.x : 0,
+      y: Number.isFinite(b.y) ? b.y : 0,
+      targetX: Number.isFinite(b.tx) ? b.tx : 0,
+      targetY: Number.isFinite(b.ty) ? b.ty : 0,
+      z: Number.isFinite(b.z) ? b.z : 0,
+      radius: Number.isFinite(b.r) ? b.r : 82,
+      delay: Number.isFinite(b.d) ? b.d : 0,
       fallen: !!b.fl
     }));
   }
   if (typeof waxiddSalutes !== 'undefined') {
     waxiddSalutes = (Array.isArray(msg.wxSl) ? msg.wxSl : []).map((sal) => ({
-      id: sal.id,
-      ownerId: sal.o,
-      x: sal.x,
-      y: sal.y,
-      timer: sal.t || 0,
-      maxTimer: sal.mt || 0.6,
-      radius: sal.r || 130
+      id: sal.id || '',
+      ownerId: sal.o || '',
+      x: Number.isFinite(sal.x) ? sal.x : 0,
+      y: Number.isFinite(sal.y) ? sal.y : 0,
+      timer: Number.isFinite(sal.t) ? sal.t : 0,
+      maxTimer: Number.isFinite(sal.mt) ? sal.mt : 0.6,
+      radius: Number.isFinite(sal.r) ? sal.r : 130
     }));
   }
   if (typeof jjkTripleClashTimer !== 'undefined') {
@@ -1587,7 +1587,7 @@ net.onMessage = (msg, fromPlayerId) => {
       ix: clamp(Number(msg.ix) || 0, -1, 1),
       iy: clamp(Number(msg.iy) || 0, -1, 1),
       aim: Number(msg.aim) || 0,
-      aimDist: clamp(Number(msg.ad) || 160, 0, 320),
+      aimDist: clamp(Number(msg.ad) || 160, 0, 400),
       block: !!msg.blk,
       atkHold: !!msg.ah,
       skillHold: !!msg.skh,
