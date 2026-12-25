@@ -856,12 +856,12 @@ function updateFpSkeletonAi(e, dt) {
           e.attackOriginAngle = ang;
           e.attackType = 'ranged';
         } else if (d < 150) {
-          const flee = computeEnemySteering(e.x, e.y, e.x - Math.cos(ang) * 140, e.y - Math.sin(ang) * 140, e.moveSpeed, e.id);
+          const flee = computeSteeredVelocity(e.x, e.y, -Math.cos(ang), -Math.sin(ang), e.moveSpeed, e.id, e.strafeDir || 1, e.radius);
           e.vx = lerp(e.vx, flee.vx, 8 * dt);
           e.vy = lerp(e.vy, flee.vy, 8 * dt);
           e.stepPhase += dt * 9;
         } else if (d > wantRange || !los) {
-          const mv = computeEnemySteering(e.x, e.y, target.x, target.y, e.moveSpeed, e.id);
+          const mv = computeSteeredVelocity(e.x, e.y, Math.cos(ang), Math.sin(ang), e.moveSpeed, e.id, e.strafeDir || 1, e.radius);
           e.vx = lerp(e.vx, mv.vx, 8 * dt);
           e.vy = lerp(e.vy, mv.vy, 8 * dt);
           e.stepPhase += dt * 9;
@@ -882,7 +882,7 @@ function updateFpSkeletonAi(e, dt) {
           e.swingDir *= -1;
           e.hitTargets.clear();
         } else {
-          const mv = computeEnemySteering(e.x, e.y, target.x, target.y, e.moveSpeed, e.id);
+          const mv = computeSteeredVelocity(e.x, e.y, Math.cos(ang), Math.sin(ang), e.moveSpeed, e.id, e.strafeDir || 1, e.radius);
           e.vx = lerp(e.vx, mv.vx, 9 * dt);
           e.vy = lerp(e.vy, mv.vy, 9 * dt);
           e.stepPhase += dt * 10;
@@ -892,10 +892,11 @@ function updateFpSkeletonAi(e, dt) {
     } else {
       const dOwn = dist(e.x, e.y, owner.x, owner.y);
       if (dOwn > 95) {
-        const mv = computeEnemySteering(e.x, e.y, owner.x, owner.y, e.moveSpeed * 0.9, e.id);
+        const angOwn = Math.atan2(owner.y - e.y, owner.x - e.x);
+        const mv = computeSteeredVelocity(e.x, e.y, Math.cos(angOwn), Math.sin(angOwn), e.moveSpeed * 0.9, e.id, e.strafeDir || 1, e.radius);
         e.vx = lerp(e.vx, mv.vx, 7 * dt);
         e.vy = lerp(e.vy, mv.vy, 7 * dt);
-        e.angle = rotateToward(e.angle, Math.atan2(owner.y - e.y, owner.x - e.x), 8 * dt);
+        e.angle = rotateToward(e.angle, angOwn, 8 * dt);
         e.stepPhase += dt * 8;
       } else {
         e.vx *= Math.pow(0.12, dt);
