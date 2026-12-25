@@ -311,6 +311,7 @@ function getTrainingJjkSparBots() {
 
 function spawnTrainingJjkDomainSpars() {
   if (!isTrainingMode()) return;
+  if (typeof isJjkUnlocked === 'function' && !isJjkUnlocked()) return;
   const me = getMyPlayer();
   const myHero = me ? me.heroClass : '';
 
@@ -353,6 +354,7 @@ function spawnTrainingJjkDomainSpars() {
 
 function triggerTrainingJjkDomains() {
   if (!isTrainingMode()) return;
+  if (typeof isJjkUnlocked === 'function' && !isJjkUnlocked()) return;
   let bots = getTrainingJjkSparBots();
   if (bots.length === 0) {
     spawnTrainingJjkDomainSpars();
@@ -855,7 +857,16 @@ function renderTrainingDummySelector() {
   ui.trainingDummySelect.value = trainingState.dummyHeroId || 'guard';
 }
 
+function syncTrainingJjkBlockVisibility() {
+  const unlocked = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+  for (const id of ['training-jjk-label', 'training-jjk-box']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = unlocked ? '' : 'none';
+  }
+}
+
 function syncTrainingPanelUi() {
+  syncTrainingJjkBlockVisibility();
   if (ui.btnTrainingPassive) {
     ui.btnTrainingPassive.classList.toggle('active', trainingState.dummyMode === 'passive');
   }
