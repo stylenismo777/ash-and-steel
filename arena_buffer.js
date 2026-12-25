@@ -467,11 +467,12 @@ function stampCraterCircle(cx, cy, radius) {
 }
 
 // Универсальная детерминированная штамповка кратера/трещин/камушков от мощных атак
-// style: 'stone' | 'fire' | 'holy' | 'necro' | 'slash'
+// style: 'stone' | 'fp_shatter' | 'fire' | 'holy' | 'necro' | 'slash'
 function stampImpactCrater(cx, cy, radius = 56, style = 'stone', seed = 0) {
   const c = arenaCtx;
-  const r = clamp(radius || 56, 22, 165);
+  const r = clamp(radius || 56, 22, 195);
   const theme = currentMap && currentMap.theme ? currentMap.theme : { blockBase: 38 };
+  const baseShade = theme.blockBase || 48;
 
   impactDecalCount++;
   // Мягкое ограничение, чтобы за долгий бой арена оставалась читаемой
@@ -492,7 +493,349 @@ function stampImpactCrater(cx, cy, radius = 56, style = 'stone', seed = 0) {
   c.clip();
   c.globalAlpha = fadeMult;
 
-  // 1. Базовый отпечаток эпицентра (нагар / скол / рунический след)
+  const isFpShatter = style === 'fp_shatter';
+  const isFracturedSlab = isFpShatter || style === 'stone';
+
+  // ============================================================================
+  // ДЕТАЛИЗИРОВАННЫЙ ПРОЛОМ КАМЕННОГО ПОЛА ('fp_shatter' И УЛУЧШЕННЫЙ 'stone')
+  // ============================================================================
+  if (isFracturedSlab) {
+    // 1. Тёмный асимметричный ореол пыли, сколотого пепла и лёгкого фиолетового выжженного следа
+    const dustLobes = isFpShatter ? 4 : 3;
+    for (let l = 0; l < dustLobes; l++) {
+      const la = rnd() * TAU;
+      const off = r * (0.06 + rnd() * 0.14);
+      const lx = cx + Math.cos(la) * off;
+      const ly = cy + Math.sin(la) * off;
+      const lr = r * (0.78 + rnd() * 0.32);
+      const dg = c.createRadialGradient(lx, ly, lr * 0.08, lx, ly, lr);
+      if (isFpShatter) {
+        dg.addColorStop(0, 'rgba(10, 6, 16, 0.54)');
+        dg.addColorStop(0.45, 'rgba(32, 16, 48, 0.28)');
+        dg.addColorStop(0.78, 'rgba(58, 28, 86, 0.11)');
+        dg.addColorStop(1, 'rgba(14, 10, 18, 0)');
+      } else {
+        dg.addColorStop(0, 'rgba(10, 9, 10, 0.48)');
+        dg.addColorStop(0.5, 'rgba(22, 19, 18, 0.24)');
+        dg.addColorStop(1, 'rgba(16, 14, 14, 0)');
+      }
+      c.fillStyle = dg;
+      c.beginPath();
+      c.ellipse(lx, ly, lr, lr * (0.74 + rnd() * 0.28), rnd() * PI, 0, TAU);
+      c.fill();
+    }
+
+    // 2. Мозаика разбитых каменных плит (2–3 неправильных яруса вокруг эпицентра)
+    // Строим угловые сектора и 3 неровных радиуса колец, чтобы плиты стыковались со швами
+    const tiers = isFpShatter ? (r >= 95 ? 3 : 2) : r >= 68 ? 2 : 1;
+    const sectorCount = clamp(Math.round(r / 13) + (isFpShatter ? 3 : 1), 6, 13);
+    const sectorAngles = [];
+    let angAcc = rnd() * TAU;
+    const rawWeights = [];
+    let wSum = 0;
+    for (let i = 0; i < sectorCount; i++) {
+      const w = 0.55 + rnd() * 0.95;
+      rawWeights.push(w);
+      wSum += w;
+    }
+    for (let i = 0; i < sectorCount; i++) {
+      sectorAngles.push(angAcc);
+      angAcc += (rawWeights[i] / wSum) * TAU;
+    }
+
+    const ringRadii = []; // [tierIndex][sectorIndex]
+    const baseFracs = tiers === 3 ? [0.22, 0.48, 0.74, 0.94] : tiers === 2 ? [0.22, 0.54, 0.86] : [0.24, 0.68];
+    for (let t = 0; t <= tiers; t++) {
+      const row = [];
+      for (let i = 0; i < sectorCount; i++) {
+        const jitter = (rnd() - 0.5) * (t === 0 ? 0.1 : 0.16);
+        row.push(r * clamp(baseFracs[t] + jitter, 0.12, 1.04));
+      }
+      ringRadii.push(row);
+    }
+
+    // Рисуем плиты от внешнего яруса к внутреннему
+    for (let t = tiers - 1; t >= 0; t--) {
+      for (let i = 0; i < sectorCount; i++) {
+        // На самом внешнем ярусе часть плит пропускаем для рваного, некруглого силуэта
+        if (t === tiers - 1 && rnd() < 0.24) continue;
+
+        const nextI = (i + 1) % sectorCount;
+        const a0 = sectorAngles[i];
+        const a1 = i === sectorCount - 1 ? sectorAngles[0] + TAU : sectorAngles[nextI];
+        const aMid = (a0 + a1) * 0.5 + (rnd() - 0.5) * (a1 - a0) * 0.25;
+
+        const rIn0 = ringRadii[t][i];
+        const rIn1 = ringRadii[t][nextI];
+        const rOut0 = ringRadii[t + 1][i];
+        const rOut1 = ringRadii[t + 1][nextI];
+        const rOutMid = (rOut0 + rOut1) * 0.5 + (rnd() - 0.5) * r * 0.08;
+
+        // Лёгкий сдвиг плиты наружу от удара (образует видимые зазоры-швы)
+        const tiltPush = (tiers - t) * (isFpShatter ? 1.8 : 1.2) + rnd() * 1.4;
+        const ox = Math.cos(aMid) * tiltPush;
+        const oy = Math.sin(aMid) * tiltPush;
+
+        const p0 = { x: cx + Math.cos(a0) * rIn0 + ox, y: cy + Math.sin(a0) * rIn0 + oy };
+        const p1 = { x: cx + Math.cos(a0) * rOut0 + ox, y: cy + Math.sin(a0) * rOut0 + oy };
+        const p2 = { x: cx + Math.cos(aMid) * rOutMid + ox, y: cy + Math.sin(aMid) * rOutMid + oy };
+        const p3 = { x: cx + Math.cos(a1) * rOut1 + ox, y: cy + Math.sin(a1) * rOut1 + oy };
+        const p4 = { x: cx + Math.cos(a1) * rIn1 + ox, y: cy + Math.sin(a1) * rIn1 + oy };
+
+        // Внутренние плиты чуть темнее (просели в воронку), каждая со своим оттенком камня
+        const depthDarken = (tiers - 1 - t) * 7;
+        const sh = clamp(baseShade - depthDarken + Math.floor((rnd() - 0.42) * 24), 18, 152);
+        const rCol = isFpShatter ? clamp(sh - 2, 16, 150) : sh;
+        const gCol = isFpShatter ? clamp(sh - 5, 14, 145) : clamp(sh - 2, 16, 150);
+        const bCol = isFpShatter ? clamp(sh + 5, 20, 160) : clamp(sh - 4, 16, 148);
+
+        // Тень проседания под плитой
+        c.fillStyle = 'rgba(6, 5, 8, 0.52)';
+        c.beginPath();
+        c.moveTo(p0.x + 1.5, p0.y + 2.0);
+        c.lineTo(p1.x + 1.5, p1.y + 2.0);
+        c.lineTo(p2.x + 1.5, p2.y + 2.0);
+        c.lineTo(p3.x + 1.5, p3.y + 2.0);
+        c.lineTo(p4.x + 1.5, p4.y + 2.0);
+        c.closePath();
+        c.fill();
+
+        // Тело каменной плиты
+        c.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${(0.76 - t * 0.08).toFixed(2)})`;
+        c.beginPath();
+        c.moveTo(p0.x, p0.y);
+        c.lineTo(p1.x, p1.y);
+        c.lineTo(p2.x, p2.y);
+        c.lineTo(p3.x, p3.y);
+        c.lineTo(p4.x, p4.y);
+        c.closePath();
+        c.fill();
+
+        // Глубокий тёмный шов-разлом по контуру плиты
+        c.strokeStyle = 'rgba(7, 5, 10, 0.88)';
+        c.lineWidth = t === 0 ? 2.1 : 1.45;
+        c.lineJoin = 'round';
+        c.stroke();
+
+        // Светлая каменная фаска по верхнему/левому сколу (3D-объём просевшего пола)
+        const hiR = Math.min(245, rCol + 44);
+        const hiG = Math.min(240, gCol + 40);
+        const hiB = Math.min(248, bCol + (isFpShatter ? 48 : 34));
+        c.strokeStyle = `rgba(${hiR}, ${hiG}, ${hiB}, ${(0.34 + rnd() * 0.14).toFixed(2)})`;
+        c.lineWidth = 1.05;
+        c.beginPath();
+        c.moveTo(p0.x, p0.y);
+        c.lineTo(p1.x, p1.y);
+        c.lineTo(p2.x, p2.y);
+        c.stroke();
+      }
+    }
+
+    // 3. Глубокая центральная яма/пробой неправильной угловатой формы
+    const pitVerts = 9 + Math.floor(rnd() * 4);
+    const pitPts = [];
+    for (let i = 0; i < pitVerts; i++) {
+      const a = (i / pitVerts) * TAU + (rnd() - 0.5) * 0.24;
+      const pr = r * (0.14 + rnd() * 0.13);
+      pitPts.push({ x: cx + Math.cos(a) * pr, y: cy + Math.sin(a) * pr });
+    }
+    c.fillStyle = isFpShatter ? 'rgba(9, 4, 16, 0.92)' : 'rgba(8, 7, 8, 0.88)';
+    c.beginPath();
+    for (let i = 0; i < pitPts.length; i++) {
+      if (i === 0) c.moveTo(pitPts[i].x, pitPts[i].y);
+      else c.lineTo(pitPts[i].x, pitPts[i].y);
+    }
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(4, 3, 6, 0.95)';
+    c.lineWidth = 2.0;
+    c.stroke();
+
+    // Едва заметное тёмно-фиолетовое тление в глубине пробоя для 'fp_shatter'
+    if (isFpShatter) {
+      const emg = c.createRadialGradient(cx, cy, 1, cx, cy, r * 0.22);
+      emg.addColorStop(0, 'rgba(147, 51, 234, 0.34)');
+      emg.addColorStop(0.55, 'rgba(88, 28, 135, 0.16)');
+      emg.addColorStop(1, 'rgba(18, 6, 30, 0)');
+      c.fillStyle = emg;
+      c.beginPath();
+      c.arc(cx, cy, r * 0.22, 0, TAU);
+      c.fill();
+    }
+
+    // 4. Несимметричные ломаные трещины с ветвлениями (группами, не равномерной звездой!)
+    const clusterCount = isFpShatter ? 3 + Math.floor(rnd() * 2) : 3;
+    const crackAngles = [];
+    const baseClusterA = rnd() * TAU;
+    for (let cl = 0; cl < clusterCount; cl++) {
+      const clCenter = baseClusterA + (cl / clusterCount) * TAU + (rnd() - 0.5) * 0.72;
+      const inCluster = isFpShatter ? 2 + (rnd() < 0.55 ? 1 : 0) : 1 + (rnd() < 0.65 ? 1 : 0);
+      for (let j = 0; j < inCluster; j++) {
+        crackAngles.push(clCenter + (rnd() - 0.5) * 0.52);
+      }
+    }
+
+    const crackEdgeCol = isFpShatter
+      ? 'rgba(168, 128, 212, 0.26)'
+      : baseShade > 90
+        ? 'rgba(255, 248, 226, 0.36)'
+        : 'rgba(150, 140, 128, 0.28)';
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    for (let i = 0; i < crackAngles.length; i++) {
+      const startA = crackAngles[i];
+      const totalL = r * (0.58 + rnd() * 0.68);
+      const segs = 3 + Math.floor(rnd() * 2);
+      let px = cx + Math.cos(startA) * (r * (0.12 + rnd() * 0.08));
+      let py = cy + Math.sin(startA) * (r * (0.12 + rnd() * 0.08));
+      let a = startA + (rnd() - 0.5) * 0.22;
+      const pts = [{ x: px, y: py, a }];
+      for (let k = 0; k < segs; k++) {
+        const sl = (totalL / segs) * (0.65 + rnd() * 0.7);
+        // Резкий излом по "швам" камня
+        a += (rnd() < 0.5 ? 1 : -1) * (0.16 + rnd() * 0.42);
+        px += Math.cos(a) * sl;
+        py += Math.sin(a) * sl;
+        pts.push({ x: px, y: py, a });
+      }
+
+      // Рисуем сегмент за сегментом с затухающей толщиной (от ~3px у кратера до ~0.7px на кончике)
+      const startW = isFpShatter ? 2.6 + rnd() * 0.8 : 2.1 + rnd() * 0.7;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const frac = k / (pts.length - 1);
+        const segW = Math.max(0.7, startW * (1 - frac * 0.74));
+        const pA = pts[k];
+        const pB = pts[k + 1];
+
+        // Тёмный разлом
+        c.strokeStyle = `rgba(7, 5, 9, ${(0.92 - frac * 0.2).toFixed(2)})`;
+        c.lineWidth = segW;
+        c.beginPath();
+        c.moveTo(pA.x, pA.y);
+        c.lineTo(pB.x, pB.y);
+        c.stroke();
+
+        // Тонкая фиолетовая прожилка только у самого основания трещины для 'fp_shatter'
+        if (isFpShatter && k === 0) {
+          c.strokeStyle = 'rgba(139, 92, 246, 0.28)';
+          c.lineWidth = 0.85;
+          c.stroke();
+        }
+
+        // Светлая фаска скола рядом с трещиной
+        if (k < 2) {
+          c.strokeStyle = crackEdgeCol;
+          c.lineWidth = 0.8;
+          c.beginPath();
+          c.moveTo(pA.x + 1.1, pA.y + 1.1);
+          c.lineTo(pB.x + 1.1, pB.y + 1.1);
+          c.stroke();
+        }
+      }
+
+      // Вторичные тонкие ответвления
+      for (let k = 1; k < pts.length - 1; k++) {
+        if (rnd() > 0.62) continue;
+        const node = pts[k];
+        let ba = node.a + (rnd() < 0.5 ? 1 : -1) * (0.45 + rnd() * 0.65);
+        const bl1 = totalL * (0.16 + rnd() * 0.18);
+        const bx1 = node.x + Math.cos(ba) * bl1;
+        const by1 = node.y + Math.sin(ba) * bl1;
+        ba += (rnd() - 0.5) * 0.55;
+        const bx2 = bx1 + Math.cos(ba) * (bl1 * 0.6);
+        const by2 = by1 + Math.sin(ba) * (bl1 * 0.6);
+        c.strokeStyle = 'rgba(8, 6, 10, 0.74)';
+        c.lineWidth = 0.95;
+        c.beginPath();
+        c.moveTo(node.x, node.y);
+        c.lineTo(bx1, by1);
+        c.lineTo(bx2, by2);
+        c.stroke();
+      }
+    }
+
+    // 5. Вывернутые каменные глыбы у кромки воронки (крупные 6–10px) + средние осколки + мелкая крошка
+    const bigChunkCount = isFpShatter ? clamp(Math.round(r / 11), 6, 15) : clamp(Math.round(r / 16), 3, 9);
+    const smallChunkCount = isFpShatter ? clamp(Math.round(r / 6.5), 10, 24) : clamp(Math.round(r / 9), 6, 16);
+
+    const drawStoneChunk = (sx, sy, pw, ph, rot, shadeVal) => {
+      c.save();
+      c.translate(sx, sy);
+      c.rotate(rot);
+      // Падающая тень
+      c.fillStyle = 'rgba(5, 4, 8, 0.56)';
+      c.beginPath();
+      c.moveTo(-pw * 0.44 + 1.8, -ph * 0.48 + 2.2);
+      c.lineTo(pw * 0.52 + 1.8, -ph * 0.28 + 2.2);
+      c.lineTo(pw * 0.36 + 1.8, ph * 0.52 + 2.2);
+      c.lineTo(-pw * 0.48 + 1.8, ph * 0.34 + 2.2);
+      c.closePath();
+      c.fill();
+
+      // Основной объём камня
+      const cr = isFpShatter ? clamp(shadeVal - 2, 18, 162) : shadeVal;
+      const cg = isFpShatter ? clamp(shadeVal - 4, 16, 156) : clamp(shadeVal - 2, 18, 160);
+      const cb = isFpShatter ? clamp(shadeVal + 6, 22, 172) : clamp(shadeVal - 4, 18, 158);
+      c.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
+      c.strokeStyle = 'rgba(7, 6, 9, 0.88)';
+      c.lineWidth = 0.9;
+      c.beginPath();
+      c.moveTo(-pw * 0.46, -ph * 0.5);
+      c.lineTo(pw * 0.48, -ph * 0.34);
+      c.lineTo(pw * 0.54, ph * 0.14);
+      c.lineTo(pw * 0.28, ph * 0.5);
+      c.lineTo(-pw * 0.5, ph * 0.34);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      // Светлая грань скола на камне
+      c.strokeStyle = `rgba(${Math.min(255, cr + 52)}, ${Math.min(255, cg + 48)}, ${Math.min(255, cb + 44)}, 0.5)`;
+      c.lineWidth = 0.85;
+      c.beginPath();
+      c.moveTo(-pw * 0.42, ph * 0.18);
+      c.lineTo(-pw * 0.42, -ph * 0.42);
+      c.lineTo(pw * 0.4, -ph * 0.3);
+      c.stroke();
+      c.restore();
+    };
+
+    for (let i = 0; i < bigChunkCount; i++) {
+      const a = rnd() * TAU;
+      const distR = r * (0.28 + rnd() * 0.56);
+      const pw = 6.0 + rnd() * 4.4;
+      const ph = 4.6 + rnd() * 3.8;
+      const sh = clamp(baseShade + Math.floor((rnd() - 0.32) * 34), 24, 158);
+      drawStoneChunk(cx + Math.cos(a) * distR, cy + Math.sin(a) * distR, pw, ph, rnd() * TAU, sh);
+    }
+
+    for (let i = 0; i < smallChunkCount; i++) {
+      const a = rnd() * TAU;
+      const distR = r * (0.42 + rnd() * 0.72);
+      const pw = 2.6 + rnd() * 3.4;
+      const ph = 2.0 + rnd() * 2.8;
+      const sh = clamp(baseShade + Math.floor((rnd() - 0.35) * 36), 22, 156);
+      drawStoneChunk(cx + Math.cos(a) * distR, cy + Math.sin(a) * distR, pw, ph, rnd() * TAU, sh);
+    }
+
+    // Мелкая каменная крошка и щебень дальше от эпицентра
+    const gravelCount = isFpShatter ? clamp(Math.round(r / 3.8), 14, 38) : clamp(Math.round(r / 5.5), 8, 22);
+    for (let i = 0; i < gravelCount; i++) {
+      const a = rnd() * TAU;
+      const distR = r * (0.22 + rnd() * 1.04);
+      const gx = cx + Math.cos(a) * distR;
+      const gy = cy + Math.sin(a) * distR;
+      const sh = clamp(baseShade + Math.floor((rnd() - 0.38) * 38), 22, 154);
+      c.fillStyle = `rgba(${sh}, ${sh - 2}, ${sh - 3}, ${(0.46 + rnd() * 0.36).toFixed(2)})`;
+      c.fillRect(gx, gy, 1.4 + rnd() * 2.1, 1.3 + rnd() * 1.9);
+    }
+
+    c.restore();
+    return;
+  }
+
+  // 1. Базовый отпечаток эпицентра (нагар / скол / рунический след) для fire / holy / necro / slash
   const coreGrad = c.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
   if (style === 'fire') {
     coreGrad.addColorStop(0, 'rgba(10, 6, 5, 0.72)');
@@ -509,14 +852,10 @@ function stampImpactCrater(cx, cy, radius = 56, style = 'stone', seed = 0) {
     coreGrad.addColorStop(0.48, 'rgba(38, 16, 56, 0.42)');
     coreGrad.addColorStop(0.82, 'rgba(96, 48, 146, 0.14)');
     coreGrad.addColorStop(1, 'rgba(18, 10, 28, 0)');
-  } else if (style === 'slash') {
+  } else {
     coreGrad.addColorStop(0, 'rgba(8, 14, 16, 0.56)');
     coreGrad.addColorStop(0.55, 'rgba(26, 46, 48, 0.24)');
     coreGrad.addColorStop(1, 'rgba(10, 14, 16, 0)');
-  } else {
-    coreGrad.addColorStop(0, 'rgba(9, 8, 9, 0.66)');
-    coreGrad.addColorStop(0.5, 'rgba(22, 19, 18, 0.36)');
-    coreGrad.addColorStop(1, 'rgba(18, 16, 16, 0)');
   }
   c.fillStyle = coreGrad;
   c.beginPath();
@@ -524,7 +863,6 @@ function stampImpactCrater(cx, cy, radius = 56, style = 'stone', seed = 0) {
   c.fill();
 
   // 2. Внутренний ломаный скол плиты (кольцо трещин со светлой фаской + акценты стилей)
-  const baseShade = theme.blockBase || 48;
   if (r >= 40) {
     const ringR = r * (0.34 + rnd() * 0.1);
     const ringSegs = 12 + Math.floor(r / 14);

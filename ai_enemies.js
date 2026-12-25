@@ -417,8 +417,11 @@ function computeSteeredVelocity(fromX, fromY, targetDirX, targetDirY, speed, sel
     }
   }
 
+  const selfEnt = selfId ? enemies.find((en) => en && en.id === selfId) : null;
   for (const other of enemies) {
     if (other.id === selfId || other.state === 'dead') continue;
+    // Отталкиваемся только от союзников своей стороны, а не от врага, которого идём бить
+    if (selfEnt && !isFriendly(selfEnt, other)) continue;
     const dx = fromX - other.x;
     const dy = fromY - other.y;
     const d = Math.hypot(dx, dy);

@@ -231,10 +231,27 @@ function setTrainingDummyMode(mode) {
     dummy.name = getTrainingDummyDisplayName(trainingState.dummyHeroId, nextMode);
     dummy.state = 'idle';
     dummy.stateTimer = 0;
+    dummy.stateDuration = 0;
+    dummy.attackType = 'light';
+    dummy.blocking = false;
+    dummy.blockHoldDuration = 0;
     dummy.vx = 0;
     dummy.vy = 0;
     dummy.comboLeft = 0;
     dummy.decisionCooldown = 0.25;
+    if (dummy.hitTargets && typeof dummy.hitTargets.clear === 'function') {
+      dummy.hitTargets.clear();
+    }
+    if (dummy.isHeroDummy) {
+      dummy.botBlockTimer = 0;
+      dummy.botAttackCd = 0.5;
+      if (dummy.botInput) {
+        dummy.botInput.ix = 0;
+        dummy.botInput.iy = 0;
+        dummy.botInput.block = false;
+        dummy.botInput.atkHold = false;
+      }
+    }
     dummy.aiLabel = nextMode === 'sparring' ? 'СПАРРИНГ' : 'МАНЕКЕН';
     dummy.aiLabelTone = nextMode === 'sparring' ? 'warn' : '';
     emitText(
@@ -515,10 +532,11 @@ function switchTrainingHero(heroId) {
     window.localStorage.setItem(HERO_STORAGE_KEY, heroId);
   } catch (_err) {}
 
-  // Снимаем классовые объекты предыдущего героя
+  // Снимаем классовые объекты и суммонов предыдущего героя
   archerClones.length = 0;
   magmaWalls.length = 0;
   projectiles.length = 0;
+  enemies = enemies.filter((e) => !e || (!e.isFpSkeleton && !e.isGetoSpirit));
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
 
   const nextPlayer = createPlayer('p1', x, y, angle, null, heroId);
@@ -655,7 +673,7 @@ function updateHeroDummySparring(e, dt) {
   }
 
   let target = getMyPlayer();
-  if (e.isJjkDomainSpar) {
+  {
     let best = null;
     let bestD = Infinity;
     for (const cand of [...players, ...enemies]) {

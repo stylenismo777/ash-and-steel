@@ -22,6 +22,10 @@
     return s - Math.floor(s);
   }
 
+  function clamp(v, min, max) {
+    return v < min ? min : v > max ? max : v;
+  }
+
   function drawSoftGlow(ctx, x, y, r, c0, c1, c2) {
     if (r <= 0.5) return;
     const g = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
@@ -229,20 +233,37 @@
   // ============================================================================
   function drawFallenWings(ctx, e, gameTime, pulse) {
     const speed = Math.hypot(e.vx || 0, e.vy || 0);
-    const flapSpeed = 6.2 + Math.min(4.5, speed * 0.015);
-    let flap = Math.sin(gameTime * flapSpeed) * 0.16;
-    let spread = 1.0;
+    const speedRatio = Math.min(1, speed / 220);
+    // Постоянная величественная частота фазы (без умножения gameTime на speed, чтобы не было скачков)
+    const wingPhase = gameTime * 2.4;
+    const baseFlap = Math.sin(wingPhase) * 0.14;
+    const backSweep = -speedRatio * 0.16;
+    const baseSpread = 1.0 + speedRatio * 0.08;
 
-    if (e.state === 'active') {
-      flap = 0.28;
-      spread = 1.16;
-    } else if (e.state === 'windup') {
-      flap = -0.22;
-      spread = 0.92;
+    let flap = baseFlap + backSweep;
+    let spread = baseSpread;
+
+    if (e.state === 'windup') {
+      const wp = Math.min(1, (e.stateTimer || 0) / Math.max(0.01, e.stateDuration || 0.25));
+      const easeW = wp * wp;
+      flap = flap * (1 - easeW) + -0.24 * easeW;
+      spread = spread * (1 - easeW) + 0.94 * easeW;
+    } else if (e.state === 'active') {
+      const ap = Math.min(1, (e.stateTimer || 0) / Math.max(0.01, e.stateDuration || 0.12));
+      const easeA = 1 - Math.pow(1 - ap, 2);
+      flap = -0.24 * (1 - easeA) + 0.26 * easeA;
+      spread = 0.94 * (1 - easeA) + 1.15 * easeA;
+    } else if (e.state === 'recovery') {
+      const rp = Math.min(1, (e.stateTimer || 0) / Math.max(0.01, e.stateDuration || 0.34));
+      const easeR = 1 - Math.pow(1 - rp, 2);
+      flap = 0.26 * (1 - easeR) + (baseFlap + backSweep) * easeR;
+      spread = 1.15 * (1 - easeR) + baseSpread * easeR;
     } else if (e.state === 'fp_slam_hold') {
       const prog = Math.min(1, (e.fpSlamCharge || 0) / 0.5);
-      flap = -0.32 + Math.sin(gameTime * 36) * 0.04 * prog;
-      spread = 0.88 + prog * 0.25;
+      const easeP = 1 - Math.pow(1 - prog, 2);
+      const tremor = Math.sin(gameTime * 14) * 0.018 * prog;
+      flap = (baseFlap + backSweep) * (1 - easeP) + -0.30 * easeP + tremor;
+      spread = baseSpread * (1 - easeP) + 1.16 * easeP;
     }
 
     for (const side of [-1, 1]) {
@@ -267,7 +288,7 @@
 
       for (let i = 0; i < featherSpecs.length; i++) {
         const f = featherSpecs[i];
-        const micro = Math.sin(gameTime * flapSpeed - i * 0.35) * 0.04;
+        const micro = Math.sin(wingPhase - i * 0.42) * 0.035;
         ctx.save();
         ctx.translate(f.ox, f.oy);
         ctx.rotate(f.ang + micro);
@@ -954,63 +975,144 @@
       ctx.save();
       ctx.translate(e.x, e.y);
 
-      // Градиентная зона поражения
-      const zg = ctx.createRadialGradient(0, 0, rad * 0.1, 0, 0, rad);
-      zg.addColorStop(0, `rgba(192, 132, 252, ${(0.12 + prog * 0.22).toFixed(3)})`);
-      zg.addColorStop(0.7, `rgba(107, 33, 168, ${(0.08 + prog * 0.14).toFixed(3)})`);
-      zg.addColorStop(1, `rgba(88, 28, 135, ${(0.18 + prog * 0.24).toFixed(3)})`);
+      // Градиентная зона поражения с мягкой пульсацией
+      const telePulse = 0.5 + 0.5 * Math.sin(gt * 9.5);
+      const zg = ctx.createRadialGradient(0, 0, rad * 0.08, 0, 0, rad);
+      zg.addColorStop(0, `rgba(192, 132, 252, ${(0.1 + prog * 0.22 + telePulse * 0.04).toFixed(3)})`);
+      zg.addColorStop(0.55, `rgba(88, 28, 135, ${(0.07 + prog * 0.13).toFixed(3)})`);
+      zg.addColorStop(0.92, `rgba(59, 7, 100, ${(0.12 + prog * 0.16).toFixed(3)})`);
+      zg.addColorStop(1, `rgba(168, 85, 247, ${(0.22 + prog * 0.22).toFixed(3)})`);
       ctx.fillStyle = zg;
       ctx.beginPath();
       ctx.arc(0, 0, rad, 0, TAU);
       ctx.fill();
 
-      // Трескающаяся земля, расползающаяся по мере зарядки
-      ctx.strokeStyle = `rgba(216, 180, 254, ${(0.3 + prog * 0.55).toFixed(3)})`;
-      ctx.lineWidth = 1.4 + prog * 1.1;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU + 0.2;
-        const len = rad * (0.2 + prog * 0.72);
-        const midX = Math.cos(a + 0.08) * len * 0.55;
-        const midY = Math.sin(a + 0.08) * len * 0.55;
+      // Неравномерные зарождающиеся трещины вокруг ног Паладина (без ровной звезды)
+      const teleSeed = Math.floor((e.x || 0) * 0.17 + (e.y || 0) * 0.31);
+      const preCracks = ascended ? 9 : 7;
+      let preA = hash1(teleSeed + 1.7) * TAU;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < preCracks; i++) {
+        const h1 = hash1(teleSeed + i * 5.3 + 2.1);
+        const h2 = hash1(teleSeed + i * 11.7 + 4.9);
+        const h3 = hash1(teleSeed + i * 19.1 + 8.3);
+        preA += (TAU / preCracks) * (0.48 + h1 * 1.04);
+        const len = rad * (0.24 + h2 * 0.58) * (0.22 + prog * 0.78);
+        const r0 = 14 + h3 * 10;
+        const p1x = Math.cos(preA) * r0;
+        const p1y = Math.sin(preA) * r0;
+        const a1 = preA + (h2 - 0.5) * 0.44;
+        const p2x = p1x + Math.cos(a1) * (len * 0.48);
+        const p2y = p1y + Math.sin(a1) * (len * 0.48);
+        const a2 = a1 + (h3 - 0.5) * 0.58;
+        const p3x = p2x + Math.cos(a2) * (len * 0.52);
+        const p3y = p2y + Math.sin(a2) * (len * 0.52);
+
+        // Тёмный шов зарождающегося разлома
+        ctx.strokeStyle = `rgba(12, 5, 22, ${(0.45 + prog * 0.4).toFixed(3)})`;
+        ctx.lineWidth = 2.4 + prog * 1.6;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
-        ctx.lineTo(midX, midY);
-        ctx.lineTo(Math.cos(a - 0.05) * len, Math.sin(a - 0.05) * len);
+        ctx.moveTo(p1x, p1y);
+        ctx.lineTo(p2x, p2y);
+        ctx.lineTo(p3x, p3y);
         ctx.stroke();
+
+        // Тлеющая сиреневая жилка внутри
+        ctx.strokeStyle = `rgba(216, 180, 254, ${(0.22 + prog * 0.62).toFixed(3)})`;
+        ctx.lineWidth = 0.9 + prog * 0.9;
+        ctx.stroke();
+
+        // Мелкое ответвление на части трещин
+        if (h1 > 0.45 && prog > 0.25) {
+          const ba = a1 + (h3 > 0.5 ? 0.65 : -0.65);
+          const bl = len * 0.32 * prog;
+          ctx.strokeStyle = `rgba(192, 132, 252, ${(0.28 + prog * 0.45).toFixed(3)})`;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(p2x, p2y);
+          ctx.lineTo(p2x + Math.cos(ba) * bl, p2y + Math.sin(ba) * bl);
+          ctx.stroke();
+        }
+      }
+
+      // Стягивающиеся к центру/молоту тёмные частицы и подрагивающие камушки
+      const pullCount = ascended ? 16 : 12;
+      for (let i = 0; i < pullCount; i++) {
+        const h1 = hash1(teleSeed + 40 + i * 3.7);
+        const h2 = hash1(teleSeed + 80 + i * 7.1);
+        const cycle = (gt * (1.5 + h1 * 0.9) + h2) % 1;
+        const inv = 1 - cycle; // от края к центру
+        const ang = h1 * TAU + cycle * 0.45;
+        const distP = 18 + inv * (rad * (0.45 + h2 * 0.52));
+        const px = Math.cos(ang) * distP;
+        const py = Math.sin(ang) * distP;
+        const pAlpha = Math.sin(cycle * PI) * (0.45 + prog * 0.5);
+
+        if (i % 3 === 0) {
+          // Мелкий приподнимающийся камушек с микротенью
+          const lift = (0.3 + prog * 0.7) * (3 + cycle * 11);
+          const sz = 2.0 + h2 * 2.2;
+          ctx.fillStyle = `rgba(10, 6, 16, ${(0.45 * pAlpha).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(px, py + 1.5, sz * 1.1, sz * 0.55, 0, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = `rgba(74, 64, 88, ${(0.88 * pAlpha).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(px - sz, py - lift);
+          ctx.lineTo(px + sz * 0.6, py - lift - sz * 0.8);
+          ctx.lineTo(px + sz, py - lift + sz * 0.6);
+          ctx.lineTo(px - sz * 0.4, py - lift + sz * 0.8);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          // Втягивающаяся нить/искра тьмы
+          const tailDist = distP + 10 + prog * 8;
+          ctx.strokeStyle = i % 2 === 0
+            ? `rgba(232, 121, 249, ${(0.72 * pAlpha).toFixed(3)})`
+            : `rgba(147, 51, 234, ${(0.65 * pAlpha).toFixed(3)})`;
+          ctx.lineWidth = 1.3 + prog * 0.8;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * tailDist, Math.sin(ang) * tailDist);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+        }
       }
 
       // Расширяющееся кольцо заряда
-      ctx.strokeStyle = ascended ? `rgba(245, 208, 254, ${(0.55 + prog * 0.45).toFixed(3)})` : `rgba(216, 180, 254, ${(0.5 + prog * 0.45).toFixed(3)})`;
-      ctx.lineWidth = 2.6 + prog * 1.4;
+      ctx.strokeStyle = ascended
+        ? `rgba(245, 208, 254, ${(0.55 + prog * 0.45).toFixed(3)})`
+        : `rgba(216, 180, 254, ${(0.5 + prog * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 2.4 + prog * 1.4;
       ctx.beginPath();
       ctx.arc(0, 0, rad * prog, 0, TAU);
       ctx.stroke();
 
-      // Внешний пунктирный рунический обод + сходящиеся к центру руны
+      // Пульсирующий рунический круг (внешний пунктирный обод + сходящиеся руны)
       ctx.save();
-      ctx.rotate(gt * 1.2);
-      ctx.setLineDash([10, 7]);
-      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.55 + prog * 0.4).toFixed(3)})`;
-      ctx.lineWidth = 2.0;
+      ctx.rotate(gt * 1.15);
+      ctx.setLineDash([12, 8]);
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.48 + prog * 0.42 + telePulse * 0.08).toFixed(3)})`;
+      ctx.lineWidth = 1.9 + telePulse * 0.5;
       ctx.beginPath();
       ctx.arc(0, 0, rad, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const runeDist = rad * (1 - prog * 0.35);
-      ctx.fillStyle = `rgba(240, 171, 252, ${(0.45 + prog * 0.55).toFixed(3)})`;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU;
+      const runeDist = rad * (0.96 - prog * 0.22);
+      ctx.fillStyle = `rgba(240, 171, 252, ${(0.4 + prog * 0.55).toFixed(3)})`;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
         const rx = Math.cos(a) * runeDist;
         const ry = Math.sin(a) * runeDist;
         ctx.save();
         ctx.translate(rx, ry);
         ctx.rotate(a);
         ctx.beginPath();
-        ctx.moveTo(6, 0);
-        ctx.lineTo(0, -3.5);
-        ctx.lineTo(-6, 0);
-        ctx.lineTo(0, 3.5);
+        ctx.moveTo(6.2, 0);
+        ctx.lineTo(0, -3.2);
+        ctx.lineTo(-6.2, 0);
+        ctx.lineTo(0, 3.2);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -1033,119 +1135,304 @@
       if (fx.kind === 'fp_earth_shatter') {
         const rad = fx.radius || 165;
         const isAsc = fx.phase === 'ascend';
-        const waveP = Math.min(1, p * 2.1);
-        const curR = rad * (0.22 + 0.78 * (1 - Math.pow(1 - waveP, 2)));
 
         ctx.save();
         ctx.translate(fx.x, fx.y);
 
-        // Глубокий тёмно-фиолетовый кратер в центре
-        const cr = rad * 0.42;
-        const cg = ctx.createRadialGradient(0, 0, cr * 0.1, 0, 0, cr);
-        cg.addColorStop(0, `rgba(12, 4, 24, ${(0.88 * alpha).toFixed(3)})`);
-        cg.addColorStop(0.55, `rgba(88, 28, 135, ${(0.58 * alpha).toFixed(3)})`);
-        cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = cg;
-        ctx.beginPath();
-        ctx.arc(0, 0, cr, 0, TAU);
-        ctx.fill();
+        // ФАЗА 1 (p < 0.22): Ослепительная сиренево-белая вспышка эпицентра + тёмно-фиолетовый купол сжатия
+        if (p < 0.24) {
+          const fp = p / 0.24;
+          const flashAlpha = Math.pow(1 - fp, 1.5);
+          const domeR = rad * (0.18 + 0.58 * (1 - Math.pow(1 - fp, 3)));
 
-        // Свечение из недр кратера
-        drawSoftGlow(
-          ctx,
-          0,
-          0,
-          rad * 0.78,
-          `rgba(216, 180, 254, ${(0.38 * alpha).toFixed(3)})`,
-          `rgba(126, 34, 206, ${(0.24 * alpha).toFixed(3)})`,
-          'rgba(0, 0, 0, 0)'
-        );
-
-        // 12 ветвящихся трещин по полу с фиолетовым свечением
-        const crackCount = isAsc ? 12 : 10;
-        for (let i = 0; i < crackCount; i++) {
-          const h1 = hash1(seedBase + i * 3.1);
-          const h2 = hash1(seedBase + i * 7.7);
-          const a = (i / crackCount) * TAU + (h1 - 0.5) * 0.34;
-          const maxLen = rad * (0.68 + h2 * 0.32) * Math.min(1, p * 4.5);
-
-          const x1 = Math.cos(a) * 14;
-          const y1 = Math.sin(a) * 14;
-          const x2 = Math.cos(a + (h1 - 0.5) * 0.24) * (maxLen * 0.48);
-          const y2 = Math.sin(a + (h1 - 0.5) * 0.24) * (maxLen * 0.48);
-          const x3 = Math.cos(a - (h2 - 0.5) * 0.2) * maxLen;
-          const y3 = Math.sin(a - (h2 - 0.5) * 0.2) * maxLen;
-
-          // Тёмный разлом
-          ctx.strokeStyle = `rgba(14, 6, 26, ${(0.88 * alpha).toFixed(3)})`;
-          ctx.lineWidth = (isAsc ? 5.2 : 4.0) * alpha + 1.2;
-          ctx.lineCap = 'round';
+          // Тёмно-фиолетовый ударный купол сжатия
+          const dg = ctx.createRadialGradient(0, 0, domeR * 0.12, 0, 0, domeR);
+          dg.addColorStop(0, `rgba(253, 244, 255, ${(0.88 * flashAlpha).toFixed(3)})`);
+          dg.addColorStop(0.32, `rgba(216, 180, 254, ${(0.68 * flashAlpha).toFixed(3)})`);
+          dg.addColorStop(0.72, `rgba(88, 28, 135, ${(0.52 * flashAlpha).toFixed(3)})`);
+          dg.addColorStop(1, 'rgba(24, 6, 44, 0)');
+          ctx.fillStyle = dg;
           ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.lineTo(x3, y3);
-          ctx.stroke();
+          ctx.arc(0, 0, domeR, 0, TAU);
+          ctx.fill();
 
-          // Фиолетовая светящаяся жила внутри разлома
-          ctx.strokeStyle = isAsc
-            ? `rgba(240, 171, 252, ${(0.92 * alpha).toFixed(3)})`
-            : `rgba(192, 132, 252, ${(0.85 * alpha).toFixed(3)})`;
-          ctx.lineWidth = (isAsc ? 2.4 : 1.8) * alpha + 0.6;
-          ctx.stroke();
-
-          // Боковое ответвление трещины
-          const bAng = a + (i % 2 === 0 ? 0.48 : -0.48);
-          const bx = x2 + Math.cos(bAng) * (maxLen * 0.34);
-          const by = y2 + Math.sin(bAng) * (maxLen * 0.34);
-          ctx.strokeStyle = `rgba(168, 85, 247, ${(0.72 * alpha).toFixed(3)})`;
-          ctx.lineWidth = 1.4 * alpha + 0.5;
-          ctx.beginPath();
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(bx, by);
-          ctx.stroke();
+          // Яркая вспышка в точке удара молота
+          const coreR = rad * (0.14 + fp * 0.22);
+          drawSoftGlow(
+            ctx,
+            0,
+            0,
+            coreR,
+            `rgba(255, 255, 255, ${(0.95 * flashAlpha).toFixed(3)})`,
+            `rgba(240, 171, 252, ${(0.62 * flashAlpha).toFixed(3)})`,
+            'rgba(147, 51, 234, 0)'
+          );
         }
 
-        // Двойная ударная волна: чёрно-фиолетовая + ярко-сиреневая
-        ctx.strokeStyle = `rgba(26, 8, 46, ${(0.85 * alpha).toFixed(3)})`;
-        ctx.lineWidth = 10 * alpha + 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, curR * 0.94, 0, TAU);
-        ctx.stroke();
+        // ФАЗА 4 (p = 0..0.85): Энергетическая сеть разлома — несимметричные ломаные жилы с ветвлениями
+        if (p < 0.88) {
+          const netAlpha = p < 0.12 ? p / 0.12 : Math.max(0, 1 - (p - 0.12) / 0.76);
+          const growP = Math.min(1, p * 4.8);
+          const flashBoost = p < 0.22 ? 1 - p / 0.22 : 0;
 
-        ctx.strokeStyle = isAsc
-          ? `rgba(245, 208, 254, ${(0.95 * alpha).toFixed(3)})`
-          : `rgba(216, 180, 254, ${(0.9 * alpha).toFixed(3)})`;
-        ctx.lineWidth = 4.2 * alpha + 1.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, curR, 0, TAU);
-        ctx.stroke();
+          // Мягкое тлеющее свечение из глубины пролома
+          drawSoftGlow(
+            ctx,
+            0,
+            0,
+            rad * 0.62,
+            `rgba(192, 132, 252, ${((0.26 + flashBoost * 0.25) * netAlpha).toFixed(3)})`,
+            `rgba(88, 28, 135, ${(0.2 * netAlpha).toFixed(3)})`,
+            'rgba(0, 0, 0, 0)'
+          );
 
-        // Разлетающиеся угловатые каменные осколки
-        const rockCount = isAsc ? 16 : 12;
-        for (let i = 0; i < rockCount; i++) {
-          const h1 = hash1(seedBase + 50 + i * 2.3);
-          const h2 = hash1(seedBase + 90 + i * 4.1);
-          const a = (i / rockCount) * TAU + h1 * 0.4;
-          const flyDist = rad * (0.25 + p * (0.55 + h2 * 0.45));
-          const rx = Math.cos(a) * flyDist;
-          const ry = Math.sin(a) * flyDist - Math.sin(p * PI) * (16 + h1 * 18);
-          const rSz = (4.0 + h2 * 4.5) * (0.55 + 0.45 * alpha);
+          // Кластеры несимметричных жил (группами, не ровной звездой!)
+          const veinCount = isAsc ? 11 : 8;
+          let curA = hash1(seedBase + 1.3) * TAU;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          for (let i = 0; i < veinCount; i++) {
+            const h1 = hash1(seedBase + i * 3.7 + 0.5);
+            const h2 = hash1(seedBase + i * 8.1 + 1.9);
+            const h3 = hash1(seedBase + i * 13.3 + 4.1);
+            const h4 = hash1(seedBase + i * 21.7 + 7.7);
+            // Неравномерный шаг: иногда две жилы рядом, иногда широкий зазор
+            const gapMult = i % 3 === 0 ? 1.45 : i % 3 === 1 ? 0.55 : 1.0;
+            curA += (TAU / veinCount) * gapMult * (0.72 + h1 * 0.56);
 
-          ctx.save();
-          ctx.translate(rx, ry);
-          ctx.rotate(a + p * (4 + h1 * 5));
-          ctx.fillStyle = `rgba(38, 30, 52, ${(0.95 * alpha).toFixed(3)})`;
-          ctx.strokeStyle = `rgba(192, 132, 252, ${(0.75 * alpha).toFixed(3)})`;
-          ctx.lineWidth = 1.0;
+            const totalL = rad * (0.44 + h2 * 0.58) * growP;
+            const segs = 4;
+            let vx = Math.cos(curA) * (8 + h3 * 10);
+            let vy = Math.sin(curA) * (8 + h3 * 10);
+            let va = curA + (h1 - 0.5) * 0.25;
+            const pts = [{ x: vx, y: vy, a: va }];
+            for (let s = 0; s < segs; s++) {
+              const hs = hash1(seedBase + i * 31.1 + s * 9.7);
+              const sl = (totalL / segs) * (0.65 + hs * 0.7);
+              va += (hs - 0.5) * 0.78;
+              vx += Math.cos(va) * sl;
+              vy += Math.sin(va) * sl;
+              pts.push({ x: vx, y: vy, a: va });
+            }
+
+            // Тёмный рваный разлом с затухающей толщиной к кончику
+            for (let s = 0; s < pts.length - 1; s++) {
+              const taper = 1 - s / pts.length;
+              ctx.strokeStyle = `rgba(14, 5, 26, ${(0.88 * netAlpha).toFixed(3)})`;
+              ctx.lineWidth = (isAsc ? 5.2 : 4.2) * taper * (0.55 + 0.45 * netAlpha) + 0.8;
+              ctx.beginPath();
+              ctx.moveTo(pts[s].x, pts[s].y);
+              ctx.lineTo(pts[s + 1].x, pts[s + 1].y);
+              ctx.stroke();
+
+              // Внутренняя светящаяся фиолетово-сиреневая жила
+              ctx.strokeStyle = flashBoost > 0.35
+                ? `rgba(250, 232, 255, ${(0.95 * netAlpha).toFixed(3)})`
+                : isAsc
+                  ? `rgba(232, 121, 249, ${(0.88 * netAlpha).toFixed(3)})`
+                  : `rgba(192, 132, 252, ${(0.82 * netAlpha).toFixed(3)})`;
+              ctx.lineWidth = (isAsc ? 2.4 : 1.9) * taper * (0.5 + 0.5 * netAlpha) + 0.45;
+              ctx.stroke();
+            }
+
+            // 1–2 вторичных ветвления
+            if (h4 > 0.28 && pts.length > 2) {
+              const bNode = pts[1];
+              const bSide = h3 > 0.5 ? 1 : -1;
+              const ba1 = bNode.a + bSide * (0.48 + h1 * 0.55);
+              const bl1 = totalL * (0.22 + h2 * 0.2);
+              const bx1 = bNode.x + Math.cos(ba1) * bl1;
+              const by1 = bNode.y + Math.sin(ba1) * bl1;
+              const ba2 = ba1 + (h4 - 0.5) * 0.6;
+              const bx2 = bx1 + Math.cos(ba2) * (bl1 * 0.65);
+              const by2 = by1 + Math.sin(ba2) * (bl1 * 0.65);
+
+              ctx.strokeStyle = `rgba(16, 6, 30, ${(0.76 * netAlpha).toFixed(3)})`;
+              ctx.lineWidth = 2.0 * netAlpha + 0.6;
+              ctx.beginPath();
+              ctx.moveTo(bNode.x, bNode.y);
+              ctx.lineTo(bx1, by1);
+              ctx.lineTo(bx2, by2);
+              ctx.stroke();
+
+              ctx.strokeStyle = `rgba(192, 132, 252, ${(0.7 * netAlpha).toFixed(3)})`;
+              ctx.lineWidth = 1.0 * netAlpha + 0.35;
+              ctx.stroke();
+            }
+          }
+        }
+
+        // ФАЗА 2 (p = 0.05..0.68): Асимметричная зубчатая ударная волна + клубы пыли
+        if (p >= 0.03 && p <= 0.72) {
+          const wp = clamp((p - 0.03) / 0.65, 0, 1);
+          const easeW = 1 - Math.pow(1 - wp, 2.4);
+          const waveAlpha = Math.pow(1 - wp, 1.35);
+          const curR = rad * (0.16 + 0.88 * easeW);
+          const verts = 28;
+
+          // Многоугольный рваный фронт ударной волны
+          const polyPts = [];
+          for (let i = 0; i < verts; i++) {
+            const a = (i / verts) * TAU;
+            const jag = 0.89 + hash1(seedBase + 120 + i * 4.7) * 0.21;
+            polyPts.push({ x: Math.cos(a) * curR * jag, y: Math.sin(a) * curR * jag });
+          }
+
+          // Внешняя тёмная кайма сжатого воздуха/пыли
+          ctx.strokeStyle = `rgba(22, 8, 40, ${(0.76 * waveAlpha).toFixed(3)})`;
+          ctx.lineWidth = (isAsc ? 11 : 8.5) * waveAlpha + 1.8;
+          ctx.lineJoin = 'miter';
           ctx.beginPath();
-          ctx.moveTo(rSz, 0);
-          ctx.lineTo(rSz * 0.2, -rSz * 0.78);
-          ctx.lineTo(-rSz * 0.85, -rSz * 0.3);
-          ctx.lineTo(-rSz * 0.45, rSz * 0.72);
+          for (let i = 0; i < polyPts.length; i++) {
+            if (i === 0) ctx.moveTo(polyPts[i].x, polyPts[i].y);
+            else ctx.lineTo(polyPts[i].x, polyPts[i].y);
+          }
+          ctx.closePath();
+          ctx.stroke();
+
+          // Яркая сиреневая внутренняя кромка фронта
+          ctx.strokeStyle = isAsc
+            ? `rgba(245, 208, 254, ${(0.92 * waveAlpha).toFixed(3)})`
+            : `rgba(216, 180, 254, ${(0.86 * waveAlpha).toFixed(3)})`;
+          ctx.lineWidth = (isAsc ? 3.8 : 3.0) * waveAlpha + 0.9;
+          ctx.stroke();
+
+          // Клубы тёмно-серого и фиолетового пылевого дыма, разбегающиеся по фронту
+          const dustPuffs = isAsc ? 18 : 14;
+          for (let i = 0; i < dustPuffs; i++) {
+            const h1 = hash1(seedBase + 200 + i * 6.3);
+            const h2 = hash1(seedBase + 240 + i * 9.1);
+            const da = (i / dustPuffs) * TAU + (h1 - 0.5) * 0.35;
+            const dr = curR * (0.76 + h2 * 0.26);
+            const dx = Math.cos(da) * dr;
+            const dy = Math.sin(da) * dr;
+            const puffR = (10 + h1 * 14) * (0.65 + wp * 0.75);
+            const pa = waveAlpha * (0.36 + h2 * 0.16);
+            const pg = ctx.createRadialGradient(dx, dy, puffR * 0.1, dx, dy, puffR);
+            if (i % 3 === 0) {
+              pg.addColorStop(0, `rgba(126, 34, 206, ${(pa * 0.85).toFixed(3)})`);
+              pg.addColorStop(0.6, `rgba(59, 7, 100, ${(pa * 0.45).toFixed(3)})`);
+              pg.addColorStop(1, 'rgba(20, 8, 32, 0)');
+            } else {
+              pg.addColorStop(0, `rgba(62, 56, 70, ${(pa * 0.9).toFixed(3)})`);
+              pg.addColorStop(0.55, `rgba(34, 28, 42, ${(pa * 0.5).toFixed(3)})`);
+              pg.addColorStop(1, 'rgba(18, 14, 24, 0)');
+            }
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.arc(dx, dy, puffR, 0, TAU);
+            ctx.fill();
+          }
+        }
+
+        // ФАЗА 3 (p = 0..0.95): Подброшенные в воздух каменные глыбы и осколки с параболой высоты и тенью на земле
+        const rockCount = isAsc ? 26 : 18;
+        for (let i = 0; i < rockCount; i++) {
+          const h1 = hash1(seedBase + 310 + i * 3.1);
+          const h2 = hash1(seedBase + 360 + i * 5.7);
+          const h3 = hash1(seedBase + 410 + i * 8.9);
+          const h4 = hash1(seedBase + 460 + i * 12.3);
+
+          // Крупные глыбы (первые ~35%) летят ближе к центру и выше, мелкий щебень разлетается дальше
+          const isSlab = i < Math.round(rockCount * 0.36);
+          const lifeFrac = isSlab ? 0.92 : 0.78 + h3 * 0.2;
+          const rp = Math.min(1, p / lifeFrac);
+          if (rp >= 1) continue;
+
+          const rAlpha = rp > 0.72 ? Math.max(0, 1 - (rp - 0.72) / 0.28) : 1;
+          const ang = h1 * TAU;
+          const startDist = isSlab ? rad * (0.08 + h2 * 0.18) : rad * (0.14 + h2 * 0.26);
+          const travel = isSlab ? rad * (0.24 + h3 * 0.28) : rad * (0.48 + h3 * 0.52);
+          const groundDist = startDist + travel * (1 - Math.pow(1 - rp, 1.55));
+          const rx = Math.cos(ang) * groundDist;
+          const ryGround = Math.sin(ang) * groundDist;
+
+          // Настоящая парабола высоты: 4 * t * (1 - t), с небольшим отскоком в конце
+          const peakH = isSlab ? 28 + h4 * 26 : 16 + h4 * 22;
+          let height = 4 * rp * (1 - rp) * peakH;
+          if (rp > 0.82) {
+            const bp = (rp - 0.82) / 0.18;
+            height = Math.max(height, 4 * bp * (1 - bp) * (peakH * 0.18));
+          }
+          const rSz = isSlab ? 5.6 + h4 * 4.8 : 2.6 + h4 * 3.0;
+
+          // 1) Контактная тень на полу (уменьшается и бледнеет с высотой)
+          const hRatio = Math.min(1, height / 52);
+          const shAlpha = (0.52 - hRatio * 0.28) * rAlpha;
+          const shScale = 1 - hRatio * 0.35;
+          ctx.fillStyle = `rgba(6, 4, 10, ${shAlpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(rx + 2, ryGround + 2.5, rSz * 1.05 * shScale, rSz * 0.56 * shScale, ang * 0.3, 0, TAU);
+          ctx.fill();
+
+          // 2) Вращающийся кусок камня в воздухе на (rx, ryGround - height)
+          ctx.save();
+          ctx.translate(rx, ryGround - height);
+          ctx.rotate(ang + rp * (isSlab ? 3.2 + h1 * 2.5 : 6.0 + h1 * 5.0) * (i % 2 === 0 ? 1 : -1));
+
+          const shade = Math.round(44 + h2 * 34);
+          ctx.fillStyle = `rgba(${shade}, ${shade - 4}, ${shade + 8}, ${(0.96 * rAlpha).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(14, 10, 20, ${(0.9 * rAlpha).toFixed(3)})`;
+          ctx.lineWidth = isSlab ? 1.25 : 0.9;
+          ctx.beginPath();
+          ctx.moveTo(rSz, -rSz * 0.15);
+          ctx.lineTo(rSz * 0.28, -rSz * 0.85);
+          ctx.lineTo(-rSz * 0.88, -rSz * 0.36);
+          ctx.lineTo(-rSz * 0.55, rSz * 0.72);
+          ctx.lineTo(rSz * 0.48, rSz * 0.62);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+
+          // Светлая верхняя грань камня
+          ctx.fillStyle = `rgba(${Math.min(220, shade + 48)}, ${Math.min(215, shade + 44)}, ${Math.min(225, shade + 52)}, ${(0.42 * rAlpha).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(rSz * 0.85, -rSz * 0.14);
+          ctx.lineTo(rSz * 0.24, -rSz * 0.74);
+          ctx.lineTo(-rSz * 0.68, -rSz * 0.3);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+
+          // Фиолетовый отсвет разлома на нижней кромке камня (ярче в начале удара)
+          const glowEdge = Math.max(0, 1 - rp * 1.25);
+          if (glowEdge > 0.05) {
+            ctx.strokeStyle = isAsc
+              ? `rgba(240, 171, 252, ${(0.88 * glowEdge * rAlpha).toFixed(3)})`
+              : `rgba(192, 132, 252, ${(0.78 * glowEdge * rAlpha).toFixed(3)})`;
+            ctx.lineWidth = isSlab ? 1.5 : 1.0;
+            ctx.beginPath();
+            ctx.moveTo(-rSz * 0.52, rSz * 0.68);
+            ctx.lineTo(rSz * 0.45, rSz * 0.58);
+            ctx.lineTo(rSz * 0.92, -rSz * 0.1);
+            ctx.stroke();
+          }
           ctx.restore();
+        }
+
+        // ФАЗА 5 (p = 0.15..1.0): Поднимающиеся тёмные искры и пепел на фазе затухания
+        if (p > 0.12) {
+          const ep = (p - 0.12) / 0.88;
+          const emberCount = isAsc ? 18 : 12;
+          for (let i = 0; i < emberCount; i++) {
+            const h1 = hash1(seedBase + 520 + i * 4.3);
+            const h2 = hash1(seedBase + 560 + i * 7.9);
+            const h3 = hash1(seedBase + 600 + i * 11.1);
+            const ang = h1 * TAU;
+            const dR = rad * (0.12 + h2 * 0.78);
+            const ex = Math.cos(ang) * dR + Math.sin(ep * 6 + i) * 7;
+            const ey = Math.sin(ang) * dR - ep * (24 + h3 * 34);
+            const ea = Math.sin(ep * PI) * (0.75 + h1 * 0.25);
+            const eSz = (1.5 + h3 * 2.1) * (1 - ep * 0.45);
+            ctx.fillStyle = i % 3 === 0
+              ? `rgba(240, 171, 252, ${ea.toFixed(3)})`
+              : i % 3 === 1
+                ? `rgba(168, 85, 247, ${(ea * 0.88).toFixed(3)})`
+                : `rgba(54, 42, 68, ${(ea * 0.82).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(ex, ey, eSz, 0, TAU);
+            ctx.fill();
+          }
         }
 
         ctx.restore();

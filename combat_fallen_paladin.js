@@ -377,16 +377,9 @@ function triggerFallenPaladinEarthSlam(p) {
   p.vx *= 0.25;
   p.vy *= 0.25;
 
-  // Декали разрушения ландшафта + кратер + трещины
+  // Декаль мощного проработанного кратера на полу (без звёздочки из трещин)
   if (typeof emitImpactCrater === 'function') {
-    emitImpactCrater(p.x, p.y, Math.round(slamRadius * 0.62), 'stone');
-  }
-  if (typeof emitGroundCrack === 'function') {
-    for (let i = 0; i < 6; i++) {
-      const ca = (i / 6) * TAU + (Math.random() - 0.5) * 0.32;
-      const len = slamRadius * (0.72 + Math.random() * 0.28);
-      emitGroundCrack(p.x, p.y, p.x + Math.cos(ca) * len, p.y + Math.sin(ca) * len, ascended ? 4.2 : 3.2);
-    }
+    emitImpactCrater(p.x, p.y, Math.round(slamRadius * (ascended ? 0.78 : 0.72)), 'fp_shatter');
   }
 
   // Разрушаем ближние каменные колонны в радиусе удара
@@ -414,8 +407,8 @@ function triggerFallenPaladinEarthSlam(p) {
       y: p.y,
       angle: p.angle,
       radius: slamRadius,
-      timer: 0.72,
-      maxTimer: 0.72,
+      timer: 0.95,
+      maxTimer: 0.95,
       color: ascended ? '#c084fc' : '#9333ea'
     });
   }
@@ -774,6 +767,8 @@ function updateFpSkeletonAi(e, dt) {
     return;
   }
 
+  e.stateTimer += dt;
+
   if (e.state === 'stagger') {
     e.vx *= Math.pow(0.08, dt);
     e.vy *= Math.pow(0.08, dt);
@@ -799,6 +794,10 @@ function updateFpSkeletonAi(e, dt) {
     }
     if (e.stateTimer >= e.stateDuration) {
       if (isArcher) {
+        if (target && target.state !== 'dead') {
+          e.angle = Math.atan2(target.y - e.y, target.x - e.x);
+          e.attackOriginAngle = e.angle;
+        }
         const ang = e.attackOriginAngle;
         const sx = e.x + Math.cos(ang) * (e.radius + 10);
         const sy = e.y + Math.sin(ang) * (e.radius + 10);
@@ -815,6 +814,16 @@ function updateFpSkeletonAi(e, dt) {
         e.hitTargets.clear();
         e.vx = Math.cos(e.attackOriginAngle) * 145;
         e.vy = Math.sin(e.attackOriginAngle) * 145;
+        emitSlash(
+          e.x,
+          e.y,
+          e.attackOriginAngle,
+          e.attackArc || 1.5,
+          e.swingDir || 1,
+          e.attackReach || 70,
+          'rgba(168, 85, 247, 0.72)',
+          0.2
+        );
         emitSfx('swing');
       }
     }
