@@ -353,6 +353,7 @@ function spawnTrainingJjkDomainSpars() {
   enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit && !e.isFpSkeleton));
   projectiles.length = 0;
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+  if (typeof clearArenaFractures === 'function') clearArenaFractures();
 
   const spots = [
     { x: WORLD_W * 0.5, y: WORLD_H * 0.28 },
@@ -443,6 +444,7 @@ function resetTrainingJjkSpars() {
   enemies = enemies.filter((e) => !e || (!e.isTrainingDummy && !e.isJjkDomainSpar && !e.isGetoSpirit && !e.isFpSkeleton));
   projectiles.length = 0;
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
+  if (typeof clearArenaFractures === 'function') clearArenaFractures();
 
   const dummy = createTrainingDummy();
   enemies.push(dummy);
@@ -517,6 +519,9 @@ function resetTrainingCooldownsAndVitals() {
     clearEntityDebuffsForTraining(dummy);
   }
 
+  if (typeof clearArenaFractures === 'function') {
+    clearArenaFractures();
+  }
   resetTrainingMetrics();
   emitSfx('potion');
   syncHud();

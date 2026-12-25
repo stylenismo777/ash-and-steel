@@ -81,6 +81,10 @@ function updateEffects(dt) {
     fireRings[i].life -= dt;
     if (fireRings[i].life <= 0) fireRings.splice(i, 1);
   }
+
+  if (typeof updateArenaFractures === 'function') {
+    updateArenaFractures(dt);
+  }
 }
 
 // ============================================================================
@@ -172,64 +176,174 @@ function drawFireRings() {
   for (const r of fireRings) {
     const prog = 1 - clamp(r.life / Math.max(0.01, r.maxLife), 0, 1);
     const alpha = clamp(r.life / Math.max(0.01, r.maxLife), 0, 1);
-    const curRad = lerp(12, r.maxRadius, prog);
+    const ease = 1 - Math.pow(1 - prog, 2.2);
+    const curRad = lerp(12, r.maxRadius, ease);
     const isDemon = r.theme === 'demon';
     const isRedDemon = r.theme === 'red_demon';
+    const seed = Math.abs(Math.round((r.x || 0) * 19.3 + (r.y || 0) * 31.7 + (r.maxRadius || 80) * 7.1));
+    const hash = (n) => {
+      const s = Math.sin((seed + n) * 127.1 + 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    };
+
     ctx.save();
     ctx.translate(r.x, r.y);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const outerCol = isDemon
-      ? `rgba(217, 30, 72, ${(alpha * 0.72).toFixed(3)})`
-      : isRedDemon
-        ? `rgba(232, 88, 50, ${(alpha * 0.78).toFixed(3)})`
-        : `rgba(255, 74, 28, ${(alpha * 0.74).toFixed(3)})`;
-    const midCol = isDemon
-      ? `rgba(255, 110, 43, ${(alpha * 0.88).toFixed(3)})`
-      : isRedDemon
-        ? `rgba(255, 174, 48, ${(alpha * 0.9).toFixed(3)})`
-        : `rgba(255, 174, 48, ${(alpha * 0.88).toFixed(3)})`;
-    const coreCol = isDemon
-      ? `rgba(255, 240, 168, ${(alpha * 0.92).toFixed(3)})`
-      : isRedDemon
-        ? `rgba(255, 249, 204, ${(alpha * 0.95).toFixed(3)})`
-        : `rgba(255, 247, 189, ${(alpha * 0.92).toFixed(3)})`;
-    const fillInner = isDemon
-      ? `rgba(180, 18, 62, ${(alpha * 0.14).toFixed(3)})`
-      : isRedDemon
-        ? `rgba(181, 41, 29, ${(alpha * 0.16).toFixed(3)})`
-        : `rgba(140, 22, 12, ${(alpha * 0.14).toFixed(3)})`;
+    const outerRgb = isDemon ? '217, 30, 72' : isRedDemon ? '232, 88, 50' : '255, 74, 28';
+    const midRgb = isDemon ? '255, 110, 43' : '255, 174, 48';
+    const coreRgb = isDemon ? '255, 240, 168' : isRedDemon ? '255, 249, 204' : '255, 247, 189';
+    const smokeRgb = isDemon ? '34, 14, 26' : isRedDemon ? '36, 16, 16' : '32, 26, 24';
 
-    // Мягкая внутренняя ударная волна (радиальный градиент без shadowBlur)
-    const g = ctx.createRadialGradient(0, 0, Math.max(1, curRad * 0.45), 0, 0, Math.max(2, curRad));
-    g.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    g.addColorStop(0.76, fillInner);
-    g.addColorStop(1, outerCol);
-    ctx.fillStyle = g;
+    // 1. Горячее бело-жёлтое ядро в начале взрыва (prog < 0.25)
+    if (prog < 0.25) {
+      const fp = prog / 0.25;
+      const coreAlpha = Math.pow(1 - fp, 1.35);
+      const coreR = Math.max(10, r.maxRadius * (0.16 + 0.34 * (1 - Math.pow(1 - fp, 2))));
+      const cg = ctx.createRadialGradient(0, 0, coreR * 0.06, 0, 0, coreR);
+      cg.addColorStop(0, `rgba(255, 255, 246, ${(0.96 * coreAlpha).toFixed(3)})`);
+      cg.addColorStop(0.35, `rgba(${coreRgb}, ${(0.82 * coreAlpha).toFixed(3)})`);
+      cg.addColorStop(0.7, `rgba(${midRgb}, ${(0.45 * coreAlpha).toFixed(3)})`);
+      cg.addColorStop(1, `rgba(${outerRgb}, 0)`);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR, 0, TAU);
+      ctx.fill();
+    }
+
+    // 2. Клубы тёмного дыма и пепла позади ударной волны
+    const smokeCount = clamp(Math.round(r.maxRadius / 13), 8, 14);
+    for (let i = 0; i < smokeCount; i++) {
+      const h1 = hash(i * 5.7 + 1.3);
+      const h2 = hash(i * 9.1 + 3.7);
+      const sa = (i / smokeCount) * TAU + (h1 - 0.5) * 0.32;
+      const sr = curRad * (0.64 + h2 * 0.24);
+      const sx = Math.cos(sa) * sr;
+      const sy = Math.sin(sa) * sr;
+      const puffR = (9 + h1 * 13) * (0.55 + prog * 0.85);
+      const pa = Math.pow(alpha, 1.1) * (0.34 + h2 * 0.16);
+      const pg = ctx.createRadialGradient(sx, sy, puffR * 0.1, sx, sy, puffR);
+      pg.addColorStop(0, `rgba(${smokeRgb}, ${(pa * 0.92).toFixed(3)})`);
+      pg.addColorStop(0.6, `rgba(18, 14, 16, ${(pa * 0.48).toFixed(3)})`);
+      pg.addColorStop(1, 'rgba(12, 10, 12, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(sx, sy, puffR, 0, TAU);
+      ctx.fill();
+    }
+
+    // 3. Мягкое внутреннее тепловое свечение ударной волны
+    const innerG = ctx.createRadialGradient(0, 0, Math.max(1, curRad * 0.42), 0, 0, Math.max(2, curRad * 1.04));
+    innerG.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    innerG.addColorStop(0.72, `rgba(${outerRgb}, ${(alpha * 0.16).toFixed(3)})`);
+    innerG.addColorStop(0.95, `rgba(${midRgb}, ${(alpha * 0.32).toFixed(3)})`);
+    innerG.addColorStop(1, `rgba(${outerRgb}, 0)`);
+    ctx.fillStyle = innerG;
     ctx.beginPath();
-    ctx.arc(0, 0, curRad, 0, TAU);
+    ctx.arc(0, 0, curRad * 1.04, 0, TAU);
     ctx.fill();
 
+    // 4. Рваный многоугольный огненный фронт с языками пламени
+    const verts = 26;
+    const polyPts = [];
+    for (let i = 0; i < verts; i++) {
+      const a = (i / verts) * TAU;
+      const h1 = hash(40 + i * 3.9);
+      const h2 = hash(90 + i * 7.3);
+      const flutter = Math.sin(prog * 14 + i * 1.7) * 0.035;
+      const spike = i % 3 === 0 ? 0.08 * h2 : 0;
+      const rr = curRad * (0.9 + h1 * 0.16 + spike + flutter);
+      polyPts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr, a, rr, h1, h2 });
+    }
+
+    const traceFront = () => {
+      ctx.beginPath();
+      for (let i = 0; i < polyPts.length; i++) {
+        if (i === 0) ctx.moveTo(polyPts[i].x, polyPts[i].y);
+        else ctx.lineTo(polyPts[i].x, polyPts[i].y);
+      }
+      ctx.closePath();
+    };
+
     // Тёмная угольная подложка ударной кромки
-    ctx.strokeStyle = `rgba(18, 14, 16, ${(alpha * 0.55).toFixed(3)})`;
-    ctx.lineWidth = 10 * alpha + 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, curRad, 0, TAU);
+    traceFront();
+    ctx.strokeStyle = `rgba(18, 12, 14, ${(alpha * 0.62).toFixed(3)})`;
+    ctx.lineWidth = 10.5 * alpha + 3.2;
     ctx.stroke();
 
-    // Основной огненный обод + раскалённое ядро
-    ctx.strokeStyle = midCol;
-    ctx.lineWidth = 6 * alpha + 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, curRad, 0, TAU);
+    // Внешний алый/оранжевый огненный фронт
+    traceFront();
+    ctx.strokeStyle = `rgba(${outerRgb}, ${(alpha * 0.84).toFixed(3)})`;
+    ctx.lineWidth = 7.4 * alpha + 2.2;
     ctx.stroke();
 
-    ctx.strokeStyle = coreCol;
-    ctx.lineWidth = 2.4 * alpha + 0.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, curRad, 0, TAU);
+    // Средний жаркий огненный слой
+    traceFront();
+    ctx.strokeStyle = `rgba(${midRgb}, ${(alpha * 0.92).toFixed(3)})`;
+    ctx.lineWidth = 4.4 * alpha + 1.3;
     ctx.stroke();
+
+    // Тонкая раскалённая бело-жёлтая кромка
+    traceFront();
+    ctx.strokeStyle = `rgba(${coreRgb}, ${(alpha * 0.96).toFixed(3)})`;
+    ctx.lineWidth = 2.0 * alpha + 0.65;
+    ctx.stroke();
+
+    // Вырывающиеся наружу острые языки пламени
+    const tongueStep = 3;
+    for (let i = 0; i < polyPts.length; i += tongueStep) {
+      const pt = polyPts[i];
+      const flameLen = (8 + pt.h2 * 14) * (0.45 + alpha * 0.55);
+      const halfW = (3.4 + pt.h1 * 2.8) * (0.4 + alpha * 0.6);
+      const ca = Math.cos(pt.a);
+      const sa = Math.sin(pt.a);
+      const px = -sa;
+      const py = ca;
+      const tipX = pt.x + ca * flameLen;
+      const tipY = pt.y + sa * flameLen;
+
+      ctx.fillStyle = `rgba(${outerRgb}, ${(alpha * 0.78).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(pt.x + px * halfW, pt.y + py * halfW);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(pt.x - px * halfW, pt.y - py * halfW);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(${coreRgb}, ${(alpha * 0.82).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(pt.x + px * halfW * 0.45, pt.y + py * halfW * 0.45);
+      ctx.lineTo(pt.x + ca * flameLen * 0.58, pt.y + sa * flameLen * 0.58);
+      ctx.lineTo(pt.x - px * halfW * 0.45, pt.y - py * halfW * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 5. Искры, летящие по касательной от ударного фронта
+    const sparkCount = clamp(Math.round(r.maxRadius / 10), 10, 16);
+    for (let i = 0; i < sparkCount; i++) {
+      const h1 = hash(160 + i * 4.7);
+      const h2 = hash(210 + i * 8.3);
+      const spinSign = i % 2 === 0 ? 1 : -1;
+      const baseA = (i / sparkCount) * TAU + h1 * 0.5;
+      const tangShift = spinSign * (0.28 + h2 * 0.35) * prog;
+      const sa = baseA + tangShift;
+      const sr = curRad * (0.86 + h2 * 0.24) + prog * (10 + h1 * 18);
+      const sx = Math.cos(sa) * sr;
+      const sy = Math.sin(sa) * sr;
+      const moveA = sa + spinSign * 0.62;
+      const tailL = (5.5 + h1 * 7.5) * (0.35 + alpha * 0.65);
+
+      ctx.strokeStyle = i % 3 === 0
+        ? `rgba(${coreRgb}, ${(alpha * 0.95).toFixed(3)})`
+        : `rgba(${midRgb}, ${(alpha * 0.88).toFixed(3)})`;
+      ctx.lineWidth = 1.1 + h2 * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - Math.cos(moveA) * tailL, sy - Math.sin(moveA) * tailL);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -3546,6 +3660,9 @@ function render() {
   ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
   ctx.drawImage(arenaBuffer, 0, 0);
+  if (typeof drawArenaFractures === 'function') {
+    drawArenaFractures(ctx);
+  }
   drawTopDoorway();
   drawBraziers();
   drawFireZones();

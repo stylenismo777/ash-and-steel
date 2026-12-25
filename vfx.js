@@ -475,57 +475,108 @@
     }
   }
 
-  // 4. Улучшенные частицы (объёмные каменные осколки с тенью, светящиеся искры-штрихи и мягкие угли)
+  // 4. Улучшенные частицы (объёмные каменные осколки под палитру арены с тенью, светящиеся искры-штрихи и мягкие угли)
   function drawParticles(ctx, particles) {
     ctx.save();
+    const floorPal = typeof getArenaFloorPalette === 'function' ? getArenaFloorPalette() : null;
+    const arenaStoneColor = floorPal && floorPal.baseRgb
+      ? `rgb(${floorPal.baseRgb[0]}, ${floorPal.baseRgb[1]}, ${floorPal.baseRgb[2]})`
+      : '#6e645b';
+    const arenaLightColor = floorPal && floorPal.lightRgb
+      ? `rgba(${floorPal.lightRgb[0]}, ${floorPal.lightRgb[1]}, ${floorPal.lightRgb[2]}, 0.44)`
+      : 'rgba(255, 246, 232, 0.3)';
+    const arenaDarkColor = floorPal && floorPal.darkRgb
+      ? `rgba(${floorPal.darkRgb[0]}, ${floorPal.darkRgb[1]}, ${floorPal.darkRgb[2]}, 0.9)`
+      : 'rgba(8, 7, 9, 0.9)';
+
     for (const p of particles) {
       const alpha = clamp(p.life / Math.max(0.01, p.maxLife), 0, 1);
       if (p.isDebris) {
-        const z = p.z || 0;
+        const z = Math.max(0, p.z || 0);
         const fade = alpha < 0.28 ? alpha / 0.28 : 1;
         const sz = p.size || 4;
-        // Мягкая контактная тень на полу, уменьшающаяся с высотой z
-        const shScale = clamp(1 - z / 92, 0.36, 1);
-        ctx.globalAlpha = fade * (0.44 * shScale);
+        // Физичная контактная тень на земле под летящим камнем (смещается и сужается с высотой z)
+        const shScale = clamp(1 - z / 96, 0.32, 1);
+        const shAlpha = fade * (0.48 * shScale);
+        ctx.globalAlpha = shAlpha;
         ctx.fillStyle = '#060507';
         ctx.beginPath();
-        ctx.ellipse(p.x + 1.6, p.y + 2.2, sz * 0.78 * shScale, sz * 0.46 * shScale, 0, 0, TAU);
+        ctx.ellipse(p.x + 1.5 + z * 0.08, p.y + 2.2, sz * 0.84 * shScale, sz * 0.46 * shScale, 0, 0, TAU);
         ctx.fill();
 
-        // Объёмный вращающийся сколотый камень на высоте z
+        // Определяем цвет камня: стандартные каменные цвета адаптируются под палитру текущей арены
+        const isGenericStone =
+          !p.color ||
+          p.color === '#6e645b' ||
+          p.color === '#7a726a' ||
+          p.color === '#5c524a' ||
+          p.color === '#6b645c';
+        let bodyColor = p.color || arenaStoneColor;
+        if (isGenericStone && floorPal && floorPal.baseRgb) {
+          const vShift = Math.round(((Math.floor((p.maxLife || 0.5) * 97) % 5) - 2) * 8);
+          const r = clamp(floorPal.baseRgb[0] + vShift, 0, 255);
+          const g = clamp(floorPal.baseRgb[1] + vShift, 0, 255);
+          const b = clamp(floorPal.baseRgb[2] + vShift, 0, 255);
+          bodyColor = `rgb(${r}, ${g}, ${b})`;
+        }
+
+        // 4 варианта угловатой 4-5-угольной геометрии осколка (детерминированно от maxLife)
+        const shapeVariant = Math.abs(Math.floor((p.maxLife || 0.5) * 137)) % 4;
         ctx.save();
         ctx.globalAlpha = fade;
         ctx.translate(p.x, p.y - z);
         ctx.rotate(p.rot || 0);
-        ctx.fillStyle = p.color || '#6e645b';
-        ctx.strokeStyle = 'rgba(8, 7, 9, 0.9)';
+        ctx.fillStyle = bodyColor;
+        ctx.strokeStyle = arenaDarkColor;
         ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.moveTo(-sz * 0.68, -sz * 0.38);
-        ctx.lineTo(-sz * 0.12, -sz * 0.66);
-        ctx.lineTo(sz * 0.62, -sz * 0.42);
-        ctx.lineTo(sz * 0.74, sz * 0.36);
-        ctx.lineTo(-sz * 0.36, sz * 0.64);
+        if (shapeVariant === 0) {
+          // 5-угольная глыба
+          ctx.moveTo(-sz * 0.72, -sz * 0.34);
+          ctx.lineTo(-sz * 0.12, -sz * 0.72);
+          ctx.lineTo(sz * 0.66, -sz * 0.42);
+          ctx.lineTo(sz * 0.74, sz * 0.38);
+          ctx.lineTo(-sz * 0.38, sz * 0.64);
+        } else if (shapeVariant === 1) {
+          // Угловатый острый клин-четырёхугольник
+          ctx.moveTo(-sz * 0.78, -sz * 0.16);
+          ctx.lineTo(sz * 0.18, -sz * 0.68);
+          ctx.lineTo(sz * 0.76, sz * 0.14);
+          ctx.lineTo(-sz * 0.22, sz * 0.62);
+        } else if (shapeVariant === 2) {
+          // Плоский скол плитки
+          ctx.moveTo(-sz * 0.64, -sz * 0.52);
+          ctx.lineTo(sz * 0.54, -sz * 0.46);
+          ctx.lineTo(sz * 0.72, sz * 0.28);
+          ctx.lineTo(sz * 0.08, sz * 0.58);
+          ctx.lineTo(-sz * 0.68, sz * 0.32);
+        } else {
+          // Асимметричный обломок
+          ctx.moveTo(-sz * 0.58, -sz * 0.58);
+          ctx.lineTo(sz * 0.42, -sz * 0.38);
+          ctx.lineTo(sz * 0.66, sz * 0.46);
+          ctx.lineTo(-sz * 0.52, sz * 0.52);
+        }
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Светлая грань скола (сверху-слева)
-        ctx.fillStyle = 'rgba(255, 246, 232, 0.28)';
+        // Светлая грань скола в тонах арены (сверху-слева)
+        ctx.fillStyle = isGenericStone ? arenaLightColor : 'rgba(255, 246, 232, 0.3)';
         ctx.beginPath();
         ctx.moveTo(-sz * 0.56, -sz * 0.32);
-        ctx.lineTo(-sz * 0.1, -sz * 0.55);
-        ctx.lineTo(sz * 0.46, -sz * 0.34);
-        ctx.lineTo(0, 0.05 * sz);
+        ctx.lineTo(-sz * 0.08, -sz * 0.56);
+        ctx.lineTo(sz * 0.44, -sz * 0.32);
+        ctx.lineTo(0, 0.04 * sz);
         ctx.closePath();
         ctx.fill();
 
         // Тёмная теневая грань (снизу-справа)
-        ctx.fillStyle = 'rgba(10, 8, 12, 0.34)';
+        ctx.fillStyle = 'rgba(10, 8, 12, 0.36)';
         ctx.beginPath();
-        ctx.moveTo(0, 0.05 * sz);
-        ctx.lineTo(sz * 0.62, sz * 0.3);
-        ctx.lineTo(-sz * 0.32, sz * 0.54);
+        ctx.moveTo(0, 0.04 * sz);
+        ctx.lineTo(sz * 0.58, sz * 0.32);
+        ctx.lineTo(-sz * 0.34, sz * 0.52);
         ctx.closePath();
         ctx.fill();
         ctx.restore();

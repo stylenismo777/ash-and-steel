@@ -960,6 +960,11 @@
   // ============================================================================
   function drawWorldEffects(ctx, gameTime) {
     const gt = gameTime || 0;
+    const floorPal = typeof getArenaFloorPalette === 'function' ? getArenaFloorPalette() : null;
+    const fpBase = floorPal && floorPal.baseRgb ? floorPal.baseRgb : [62, 56, 70];
+    const fpLight = floorPal && floorPal.lightRgb ? floorPal.lightRgb : [112, 104, 124];
+    const fpDark = floorPal && floorPal.darkRgb ? floorPal.darkRgb : [14, 10, 20];
+    const fpDust = floorPal && floorPal.dustRgb ? floorPal.dustRgb : [74, 66, 84];
 
     // 1. Телеграфия радиуса Раскола Земли при удержании ЛКМ
     const all = [...(typeof players !== 'undefined' ? players : []), ...(typeof enemies !== 'undefined' ? enemies : [])];
@@ -1057,7 +1062,9 @@
           ctx.beginPath();
           ctx.ellipse(px, py + 1.5, sz * 1.1, sz * 0.55, 0, 0, TAU);
           ctx.fill();
-          ctx.fillStyle = `rgba(74, 64, 88, ${(0.88 * pAlpha).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${fpBase[0]}, ${fpBase[1]}, ${fpBase[2]}, ${(0.92 * pAlpha).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${fpDark[0]}, ${fpDark[1]}, ${fpDark[2]}, ${(0.82 * pAlpha).toFixed(3)})`;
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.moveTo(px - sz, py - lift);
           ctx.lineTo(px + sz * 0.6, py - lift - sz * 0.8);
@@ -1065,6 +1072,7 @@
           ctx.lineTo(px - sz * 0.4, py - lift + sz * 0.8);
           ctx.closePath();
           ctx.fill();
+          ctx.stroke();
         } else {
           // Втягивающаяся нить/искра тьмы
           const tailDist = distP + 10 + prog * 8;
@@ -1169,20 +1177,21 @@
           );
         }
 
-        // ФАЗА 4 (p = 0..0.85): Энергетическая сеть разлома — несимметричные ломаные жилы с ветвлениями
-        if (p < 0.88) {
-          const netAlpha = p < 0.12 ? p / 0.12 : Math.max(0, 1 - (p - 0.12) / 0.76);
+        // ФАЗА 4 (p = 0..1.0): Энергетическая сеть разлома — плавно оседает в пролом arenaFractures без резкого шва
+        if (p < 0.98) {
+          const rawNet = p < 0.12 ? p / 0.12 : Math.max(0, 1 - (p - 0.12) / 0.86);
+          const netAlpha = rawNet * rawNet; // плавное экспоненциальное затухание в статичный пролом
           const growP = Math.min(1, p * 4.8);
           const flashBoost = p < 0.22 ? 1 - p / 0.22 : 0;
 
-          // Мягкое тлеющее свечение из глубины пролома
+          // Мягкое тлеющее свечение из глубины пролома (в тон акцента fp_shatter в arenaFractures)
           drawSoftGlow(
             ctx,
             0,
             0,
-            rad * 0.62,
-            `rgba(192, 132, 252, ${((0.26 + flashBoost * 0.25) * netAlpha).toFixed(3)})`,
-            `rgba(88, 28, 135, ${(0.2 * netAlpha).toFixed(3)})`,
+            rad * 0.56,
+            `rgba(176, 108, 248, ${((0.24 + flashBoost * 0.24) * netAlpha).toFixed(3)})`,
+            `rgba(122, 48, 198, ${(0.18 * netAlpha).toFixed(3)})`,
             'rgba(0, 0, 0, 0)'
           );
 
@@ -1314,9 +1323,9 @@
               pg.addColorStop(0.6, `rgba(59, 7, 100, ${(pa * 0.45).toFixed(3)})`);
               pg.addColorStop(1, 'rgba(20, 8, 32, 0)');
             } else {
-              pg.addColorStop(0, `rgba(62, 56, 70, ${(pa * 0.9).toFixed(3)})`);
-              pg.addColorStop(0.55, `rgba(34, 28, 42, ${(pa * 0.5).toFixed(3)})`);
-              pg.addColorStop(1, 'rgba(18, 14, 24, 0)');
+              pg.addColorStop(0, `rgba(${fpDust[0]}, ${fpDust[1]}, ${fpDust[2]}, ${(pa * 0.92).toFixed(3)})`);
+              pg.addColorStop(0.55, `rgba(${fpBase[0]}, ${fpBase[1]}, ${fpBase[2]}, ${(pa * 0.52).toFixed(3)})`);
+              pg.addColorStop(1, `rgba(${fpDark[0]}, ${fpDark[1]}, ${fpDark[2]}, 0)`);
             }
             ctx.fillStyle = pg;
             ctx.beginPath();
@@ -1370,9 +1379,12 @@
           ctx.translate(rx, ryGround - height);
           ctx.rotate(ang + rp * (isSlab ? 3.2 + h1 * 2.5 : 6.0 + h1 * 5.0) * (i % 2 === 0 ? 1 : -1));
 
-          const shade = Math.round(44 + h2 * 34);
-          ctx.fillStyle = `rgba(${shade}, ${shade - 4}, ${shade + 8}, ${(0.96 * rAlpha).toFixed(3)})`;
-          ctx.strokeStyle = `rgba(14, 10, 20, ${(0.9 * rAlpha).toFixed(3)})`;
+          const dShade = Math.round((h2 - 0.42) * 32);
+          const rR = clamp(fpBase[0] + dShade, 0, 255);
+          const rG = clamp(fpBase[1] + dShade, 0, 255);
+          const rB = clamp(fpBase[2] + dShade, 0, 255);
+          ctx.fillStyle = `rgba(${rR}, ${rG}, ${rB}, ${(0.96 * rAlpha).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${fpDark[0]}, ${fpDark[1]}, ${fpDark[2]}, ${(0.92 * rAlpha).toFixed(3)})`;
           ctx.lineWidth = isSlab ? 1.25 : 0.9;
           ctx.beginPath();
           ctx.moveTo(rSz, -rSz * 0.15);
@@ -1384,8 +1396,8 @@
           ctx.fill();
           ctx.stroke();
 
-          // Светлая верхняя грань камня
-          ctx.fillStyle = `rgba(${Math.min(220, shade + 48)}, ${Math.min(215, shade + 44)}, ${Math.min(225, shade + 52)}, ${(0.42 * rAlpha).toFixed(3)})`;
+          // Светлая верхняя грань камня в палитре арены
+          ctx.fillStyle = `rgba(${fpLight[0]}, ${fpLight[1]}, ${fpLight[2]}, ${(0.48 * rAlpha).toFixed(3)})`;
           ctx.beginPath();
           ctx.moveTo(rSz * 0.85, -rSz * 0.14);
           ctx.lineTo(rSz * 0.24, -rSz * 0.74);
