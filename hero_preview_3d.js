@@ -9,6 +9,10 @@
   const waxiddFaceImg = new Image();
   waxiddFaceImg.src = 'assets/waxidd_face.jpg';
 
+  // Предзагрузка фото лица для 360°-модели Stylenismo (секретный герой «Свои герои»)
+  const stylenismoFaceImg = new Image();
+  stylenismoFaceImg.src = 'assets/stylenismo_face.jpg';
+
   // ============================================================================
   // ДЕТАЛИЗИРОВАННЫЙ 2.5D-РЕНДЕР СТОЯЧЕЙ МОДЕЛЬКИ ГЕРОЯ (ЧЕСТНАЯ 3D-ПРОЕКЦИЯ 360°)
   // ============================================================================
@@ -40,7 +44,8 @@
       yuta: { bg: 'rgba(116, 46, 112, 0.34)', glow: 'rgba(244, 114, 182, 0.58)', spark: '249, 168, 212' },
       geto: { bg: 'rgba(66, 24, 108, 0.38)', glow: 'rgba(168, 85, 247, 0.60)', spark: '216, 180, 254' },
       fallen_paladin: { bg: 'rgba(72, 18, 116, 0.40)', glow: 'rgba(168, 85, 247, 0.64)', spark: '232, 121, 249' },
-      waxidd: { bg: 'rgba(138, 34, 18, 0.38)', glow: 'rgba(255, 102, 42, 0.62)', spark: '255, 148, 72' }
+      waxidd: { bg: 'rgba(138, 34, 18, 0.38)', glow: 'rgba(255, 102, 42, 0.62)', spark: '255, 148, 72' },
+      stylenismo: { bg: 'rgba(84, 24, 146, 0.42)', glow: 'rgba(192, 132, 252, 0.68)', spark: '216, 180, 254' }
     };
     const aura = auraMap[hero.id] || auraMap.knight;
 
@@ -96,7 +101,9 @@
                     ? 1.08
                     : hero.id === 'waxidd'
                       ? 1.03
-                      : isBerserkerHero
+                      : hero.id === 'stylenismo'
+                        ? 1.04
+                        : isBerserkerHero
                   ? 1.09
                   : isAssassinHero
                     ? 0.94
@@ -268,6 +275,12 @@
     // 360°-модель Waxidd (секретная группа «Свои герои») с реальным фото лица и пороховой бочкой
     if (hero.id === 'waxidd') {
       drawWaxiddFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj);
+      return;
+    }
+
+    // 360°-модель Stylenismo (секретная группа «Свои герои») — Повелитель Гравитации с левитацией и реальным фото лица
+    if (hero.id === 'stylenismo') {
+      drawStylenismoFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj);
       return;
     }
 
@@ -10224,6 +10237,988 @@
             : `rgba(220, 38, 38, ${a.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(sx, sy, (1.6 + (i % 2) * 1.1) * scale, 0, _TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // 360°-МОДЕЛЬ «STYLENISMO» (ПОВЕЛИТЕЛЬ ГРАВИТАЦИИ, 0 ctx.shadowBlur)
+  // Левитация над гравитационной воронкой искажения с парящими крошками,
+  // реальное фото лица (assets/stylenismo_face.jpg) без шлема в обрамлении
+  // растрёпанной русой причёски, рунический нимб сингулярности, длинный
+  // обсидиановый плащ-пальто с серебряно-фиолетовой вышивкой и аметистовой
+  // подкладкой, мини-чёрная дыра в правой ладони, поток грави-колец в левой
+  // и 4 огранённых обсидиановых осколка-монолита на 3D-орбитах с Z-сортировкой.
+  // ============================================================================
+  function drawStylenismoFullBody(ctx, cx, baseY, scale, yaw, sinY, cosY, time, proj) {
+    const _PI = Math.PI;
+    const _TAU = _PI * 2;
+    const INK = '#0c0514';
+
+    // Плавная левитация всей фигуры над пьедесталом
+    const hoverY = Math.sin(time * 2.2) * 6.5 - 12;
+    const sway = Math.sin(time * 1.45) * 2.4;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3.6);
+    const pulse2 = 0.5 + 0.5 * Math.sin(time * 6.2 + 1.1);
+
+    // Опорные высоты скелета с учётом левитации
+    const footY = -6 + hoverY;
+    const hipY = -66 + hoverY;
+    const chestY = -124 + hoverY;
+    const headY = -164 + hoverY;
+    const halfW = (rx, rz) => Math.hypot(rx * cosY, rz * sinY) * scale;
+
+    const drawGlow = (x, y, r, c0, c1, c2) => {
+      if (r <= 0.5) return;
+      const g = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
+      g.addColorStop(0, c0);
+      g.addColorStop(0.55, c1);
+      g.addColorStop(1, c2 || 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, _TAU);
+      ctx.fill();
+    };
+
+    const drawSegment = (p1, p2, w1, w2, fill, stroke, lw = 1.6) => {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke || INK;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p1.x + nx * w1, p1.y + ny * w1);
+      ctx.lineTo(p2.x + nx * w2, p2.y + ny * w2);
+      ctx.lineTo(p2.x - nx * w2, p2.y - ny * w2);
+      ctx.lineTo(p1.x - nx * w1, p1.y - ny * w1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+
+    // 0. ГРАВИТАЦИОННАЯ ВОРОНКА ИСКАЖЕНИЯ ПОД НОГАМИ НА ПЬЕДЕСТАЛЕ + ПОДНИМАЮЩИЕСЯ КРОШКИ
+    ctx.save();
+    // Общее аметистовое сияние за парящим силуэтом
+    drawGlow(
+      cx,
+      baseY - (112 - hoverY * 0.4) * scale,
+      108 * scale + pulse * 10,
+      `rgba(168, 85, 247, ${(0.20 + pulse * 0.08).toFixed(3)})`,
+      `rgba(88, 28, 135, ${(0.15 + pulse2 * 0.06).toFixed(3)})`,
+      'rgba(0, 0, 0, 0)'
+    );
+
+    // Тёмное гравитационное ядро воронки на пьедестале
+    const vortexG = ctx.createRadialGradient(cx, baseY + 4, 3, cx, baseY + 4, 68 * scale);
+    vortexG.addColorStop(0, 'rgba(10, 3, 22, 0.94)');
+    vortexG.addColorStop(0.32, 'rgba(76, 29, 149, 0.56)');
+    vortexG.addColorStop(0.68, 'rgba(147, 51, 234, 0.24)');
+    vortexG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = vortexG;
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY + 4, 68 * scale, 17 * scale, 0, 0, _TAU);
+    ctx.fill();
+
+    // 3 концентрических фиолетово-аметистовых кольца, затягивающихся к центру воронки
+    for (let k = 0; k < 3; k++) {
+      const ph = (time * 0.85 + k / 3) % 1;
+      const rx = (66 - ph * 54) * scale;
+      const ry = (16.5 - ph * 13.5) * scale;
+      const alpha = Math.sin(ph * _PI) * 0.78;
+      ctx.strokeStyle =
+        k === 0
+          ? `rgba(232, 121, 249, ${alpha.toFixed(3)})`
+          : `rgba(192, 132, 252, ${(alpha * 0.85).toFixed(3)})`;
+      ctx.lineWidth = (2.1 - ph * 0.9) * scale;
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 4, Math.max(2, rx), Math.max(1, ry), 0, 0, _TAU);
+      ctx.stroke();
+    }
+
+    // Вращающиеся спиральные дуги искажения в воронке
+    for (let s = 0; s < 4; s++) {
+      const a0 = time * 1.9 + s * (_PI * 0.5);
+      ctx.strokeStyle = `rgba(216, 180, 254, ${(0.34 + pulse * 0.24).toFixed(3)})`;
+      ctx.lineWidth = 1.4 * scale;
+      ctx.beginPath();
+      for (let st = 0; st <= 10; st++) {
+        const u = st / 10;
+        const ang = a0 + u * 1.45;
+        const r = (58 - u * 44) * scale;
+        const vx = cx + Math.cos(ang) * r;
+        const vy = baseY + 4 + Math.sin(ang) * r * 0.25;
+        if (st === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+    }
+
+    // Поднимающиеся вверх мелкие каменные крошки из гравитационной воронки
+    for (let i = 0; i < 10; i++) {
+      const ph = (time * (0.42 + (i % 3) * 0.14) + i * 0.19) % 1;
+      const ang = time * 1.35 + i * 1.7 + ph * 2.2;
+      const rad = (44 - ph * 16 + (i % 3) * 7) * scale;
+      const px = cx + Math.cos(ang) * rad;
+      const py = baseY + 2 - ph * 96 * scale + Math.sin(ang) * 7 * scale;
+      const alpha = Math.sin(ph * _PI) * 0.88;
+      const sz = (1.9 + (i % 3) * 0.95) * scale;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(time * 2.4 + i);
+      ctx.fillStyle = i % 2 === 0 ? `rgba(54, 34, 82, ${alpha.toFixed(3)})` : `rgba(88, 52, 128, ${alpha.toFixed(3)})`;
+      ctx.strokeStyle = `rgba(216, 180, 254, ${(alpha * 0.72).toFixed(3)})`;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0, -sz);
+      ctx.lineTo(sz * 0.85, -sz * 0.15);
+      ctx.lineTo(sz * 0.45, sz * 0.85);
+      ctx.lineTo(-sz * 0.75, sz * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 1. ТОНКИЙ НАКЛОННЫЙ РУНИЧЕСКИЙ НИМБ-КОЛЬЦО СИНГУЛЯРНОСТИ ЗА ГОЛОВОЙ
+    const drawSingularityHalo = () => {
+      const hc = proj(sway * 0.34, headY - 6, -8);
+      const rx = 31 * scale;
+      const ry = 10.5 * scale;
+      const tilt = -0.24 + Math.sin(time * 1.4) * 0.06;
+
+      ctx.save();
+      ctx.translate(hc.x, hc.y);
+      ctx.rotate(tilt);
+
+      // Мягкое фиолетовое свечение вокруг нимба
+      drawGlow(0, 0, 34 * scale, 'rgba(192, 132, 252, 0.24)', 'rgba(126, 34, 206, 0.12)', 'rgba(0, 0, 0, 0)');
+
+      // Внешнее тонкое аметистовое кольцо
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.62 + pulse * 0.28).toFixed(3)})`;
+      ctx.lineWidth = 1.9 * scale;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, _TAU);
+      ctx.stroke();
+
+      // Внутреннее пунктирное руническое кольцо
+      ctx.strokeStyle = `rgba(245, 208, 254, ${(0.72 + pulse2 * 0.22).toFixed(3)})`;
+      ctx.lineWidth = 1.15 * scale;
+      ctx.setLineDash([4 * scale, 5 * scale]);
+      ctx.lineDashOffset = -time * 18;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 0.84, ry * 0.84, 0, 0, _TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4 сияющие рунические точки-узлы, бегущие по кольцу
+      for (let k = 0; k < 4; k++) {
+        const a = time * 1.55 + k * (_PI * 0.5);
+        const ux = Math.cos(a) * rx;
+        const uy = Math.sin(a) * ry;
+        ctx.fillStyle = '#fdf4ff';
+        ctx.beginPath();
+        ctx.arc(ux, uy, (1.9 + (k % 2) * 0.6) * scale, 0, _TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    // 2. ДЛИННЫЙ ОБСИДИАНОВЫЙ ПЛАЩ-ПАЛЬТО ПОВЕЛИТЕЛЯ ГРАВИТАЦИИ (ПЛАВНАЯ ВОЛНА В НЕВЕСОМОСТИ)
+    const drawGravityCoat = () => {
+      const wave1 = Math.sin(time * 2.1) * 4.2;
+      const wave2 = Math.cos(time * 1.7 + 0.8) * 3.2;
+      const shL = proj(-23 + sway * 0.3, chestY - 4, -10);
+      const shR = proj(23 + sway * 0.3, chestY - 4, -10);
+      const midL = proj(-26 + wave1 * 0.3, hipY + 8, -16);
+      const midR = proj(26 + wave1 * 0.3, hipY + 8, -16);
+      const hemL = proj(-34 + wave1 * 0.65, footY - 2 + wave2 * 0.4, -22);
+      const hemML = proj(-13 + wave1 * 0.82, footY + 6 + wave2 * 0.55, -25);
+      const hemM = proj(0 + wave1 * 0.9, footY - 4 - wave2 * 0.35, -26);
+      const hemMR = proj(14 + wave1 * 0.78, footY + 6 + wave2 * 0.5, -25);
+      const hemR = proj(33 + wave1 * 0.6, footY - 2 - wave2 * 0.4, -21);
+
+      ctx.save();
+      // Сияющая аметистовая подкладка плаща
+      const linG = ctx.createLinearGradient(cx, shL.y, cx, hemML.y);
+      linG.addColorStop(0, '#3b0764');
+      linG.addColorStop(0.55, '#6b21a8');
+      linG.addColorStop(1, '#a855f7');
+      ctx.fillStyle = linG;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(shL.x - 1.5 * scale, shL.y + 2 * scale);
+      ctx.lineTo(shR.x + 1.5 * scale, shR.y + 2 * scale);
+      ctx.quadraticCurveTo(midR.x + 2.5 * scale, midR.y + 3 * scale, hemR.x + 2.5 * scale, hemR.y + 3.5 * scale);
+      ctx.lineTo(hemMR.x, hemMR.y + 4 * scale);
+      ctx.lineTo(hemM.x, hemM.y + 3.5 * scale);
+      ctx.lineTo(hemML.x, hemML.y + 4 * scale);
+      ctx.lineTo(hemL.x - 2.5 * scale, hemL.y + 3.5 * scale);
+      ctx.quadraticCurveTo(midL.x - 2.5 * scale, midL.y + 3 * scale, shL.x - 1.5 * scale, shL.y + 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Основное обсидиановое полотно плаща-пальто
+      const coatG = ctx.createLinearGradient(cx, shL.y, cx, hemML.y);
+      coatG.addColorStop(0, '#1e1033');
+      coatG.addColorStop(0.45, '#120820');
+      coatG.addColorStop(1, '#080310');
+      ctx.fillStyle = coatG;
+      ctx.strokeStyle = '#9333ea';
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      ctx.moveTo(shL.x, shL.y);
+      ctx.lineTo(shR.x, shR.y);
+      ctx.quadraticCurveTo(midR.x, midR.y, hemR.x, hemR.y);
+      ctx.lineTo(hemMR.x, hemMR.y);
+      ctx.lineTo(hemM.x, hemM.y);
+      ctx.lineTo(hemML.x, hemML.y);
+      ctx.lineTo(hemL.x, hemL.y);
+      ctx.quadraticCurveTo(midL.x, midL.y, shL.x, shL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Геометрическая серебряно-фиолетовая вышивка по полотну и подолу
+      ctx.strokeStyle = `rgba(216, 180, 254, ${(0.55 + pulse * 0.25).toFixed(3)})`;
+      ctx.lineWidth = 1.15 * scale;
+      for (const f of [0.22, 0.5, 0.78]) {
+        const sx = shL.x + (shR.x - shL.x) * f;
+        const sy = shL.y + (shR.y - shL.y) * f + 10 * scale;
+        const ex = hemL.x + (hemR.x - hemL.x) * f;
+        const ey = hemL.y + (hemR.y - hemL.y) * f - 8 * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        // Ромб вышивки в нижней трети
+        const rx = sx + (ex - sx) * 0.74;
+        const ry = sy + (ey - sy) * 0.74;
+        ctx.fillStyle = '#e9d5ff';
+        ctx.beginPath();
+        ctx.moveTo(rx, ry - 4.2 * scale);
+        ctx.lineTo(rx + 3.0 * scale, ry);
+        ctx.lineTo(rx, ry + 4.2 * scale);
+        ctx.lineTo(rx - 3.0 * scale, ry);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Серебряно-фиолетовая окантовка по краю подола
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.6 * scale;
+      ctx.beginPath();
+      ctx.moveTo(hemL.x, hemL.y);
+      ctx.lineTo(hemML.x, hemML.y);
+      ctx.lineTo(hemM.x, hemM.y);
+      ctx.lineTo(hemMR.x, hemMR.y);
+      ctx.lineTo(hemR.x, hemR.y);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 3. НОГИ В ПАРЯЩЕЙ ПОЗЕ (ЛЕВИТАЦИЯ) И ОБСИДИАНОВЫЕ САПОГИ
+    const drawLeg = (side) => {
+      const liftOffset = side === 1 ? -4 : 2;
+      const hip = proj(side * 10.5 + sway * 0.14, hipY, 0);
+      const knee = proj(side * 12 + sway * 0.1, hipY + 30 + liftOffset * 0.5, 4);
+      const ankle = proj(side * 12.5 + sway * 0.08, footY + 1 + liftOffset, 1);
+      const toe = proj(side * 13.5 + sway * 0.06, footY + 7 + liftOffset, 13);
+
+      ctx.save();
+      drawSegment(hip, knee, 8.6 * scale, 7.2 * scale, '#190c29', INK, 1.7);
+      drawSegment(knee, ankle, 7.4 * scale, 6.2 * scale, '#12081e', '#581c87', 1.6);
+
+      // Серебряно-фиолетовая грави-пряжка на колене
+      ctx.fillStyle = '#2e1650';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(knee.x, knee.y - 5.2 * scale);
+      ctx.lineTo(knee.x + 4.4 * scale, knee.y);
+      ctx.lineTo(knee.x, knee.y + 5.2 * scale);
+      ctx.lineTo(knee.x - 4.4 * scale, knee.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Вытянутый носок сапога (естественная поза парения)
+      drawSegment(ankle, toe, 6.4 * scale, 4.4 * scale, '#0f071a', '#7e22ce', 1.5);
+      // Лёгкий аметистовый отблеск под подошвой
+      drawGlow(toe.x, toe.y + 3 * scale, 8 * scale, 'rgba(192, 132, 252, 0.35)', 'rgba(88, 28, 135, 0.12)', 'rgba(0, 0, 0, 0)');
+      ctx.restore();
+    };
+
+    // 4. ТОРС: ОБСИДИАНОВЫЙ КАМЗОЛ-ПАЛЬТО С СЕРЕБРЯНО-ФИОЛЕТОВОЙ ВЫШИВКОЙ И ВЫСОКИМ ВОРОТНИКОМ
+    const drawTorso = () => {
+      const shL = proj(-22.5 + sway * 0.3, chestY - 2, 0);
+      const shR = proj(22.5 + sway * 0.3, chestY - 2, 0);
+      const wL = proj(-15 + sway * 0.15, hipY + 4, 0);
+      const wR = proj(15 + sway * 0.15, hipY + 4, 0);
+
+      ctx.save();
+      const tg = ctx.createLinearGradient(shL.x, shL.y, shR.x, wR.y);
+      tg.addColorStop(0, '#0e0619');
+      tg.addColorStop(0.32, '#22103c');
+      tg.addColorStop(0.68, '#2d154f');
+      tg.addColorStop(1, '#0b0514');
+      ctx.fillStyle = tg;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.0;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(shL.x, shL.y);
+      ctx.lineTo(shR.x, shR.y);
+      ctx.lineTo(wR.x, wR.y);
+      ctx.lineTo(wL.x, wL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Передние разлетающиеся полы длинного пальто (видны спереди и сбоку)
+      const frontWave = Math.sin(time * 2.2 + 0.5) * 3.8;
+      for (const side of [-1, 1]) {
+        const fTopIn = proj(side * 5 + sway * 0.15, hipY + 2, 9);
+        const fTopOut = proj(side * 16 + sway * 0.15, hipY + 2, 4);
+        const fBotOut = proj(side * 27 + frontWave * 0.5, footY + 2, 2);
+        const fBotIn = proj(side * 12 + frontWave * 0.4, footY - 4, 10);
+
+        ctx.fillStyle = '#140924';
+        ctx.strokeStyle = '#9333ea';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(fTopIn.x, fTopIn.y);
+        ctx.lineTo(fTopOut.x, fTopOut.y);
+        ctx.lineTo(fBotOut.x, fBotOut.y);
+        ctx.lineTo(fBotIn.x, fBotIn.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Спереди: геометрическая серебряно-фиолетовая вышивка, V-образный лацкан и грави-пряжка пояса
+      if (cosY > -0.25) {
+        const vis = Math.max(0.28, cosY);
+        const collarC = proj(sway * 0.3, chestY + 6, 10.5);
+        const waistC = proj(sway * 0.16, hipY + 1, 11);
+
+        // Лацканы с аметистовой отделкой
+        for (const side of [-1, 1]) {
+          const lapTop = proj(side * 13 + sway * 0.3, chestY - 2, 8.5);
+          const lapMid = proj(side * 7.5 + sway * 0.22, chestY + 26, 10.2);
+          ctx.strokeStyle = '#d8b4fe';
+          ctx.lineWidth = 2.1 * scale;
+          ctx.beginPath();
+          ctx.moveTo(lapTop.x, lapTop.y);
+          ctx.lineTo(lapMid.x, lapMid.y);
+          ctx.lineTo(waistC.x, waistC.y);
+          ctx.stroke();
+        }
+
+        // Вертикальный геометрический рунический орнамент по центру груди
+        ctx.strokeStyle = `rgba(232, 121, 249, ${(0.72 + pulse * 0.24).toFixed(3)})`;
+        ctx.lineWidth = 1.45 * scale;
+        ctx.beginPath();
+        ctx.moveTo(collarC.x, collarC.y);
+        ctx.lineTo(waistC.x, waistC.y);
+        ctx.stroke();
+
+        // Геометрический ромб сингулярности на груди
+        const chestMid = proj(sway * 0.24, chestY + 22, 11.2);
+        ctx.fillStyle = '#090312';
+        ctx.strokeStyle = '#e9d5ff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(chestMid.x, chestMid.y - 7.5 * scale);
+        ctx.lineTo(chestMid.x + 6.2 * scale * vis, chestMid.y);
+        ctx.lineTo(chestMid.x, chestMid.y + 7.5 * scale);
+        ctx.lineTo(chestMid.x - 6.2 * scale * vis, chestMid.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        drawGlow(chestMid.x, chestMid.y, 9 * scale, 'rgba(232, 121, 249, 0.72)', 'rgba(126, 34, 206, 0.25)', 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = '#fdf4ff';
+        ctx.beginPath();
+        ctx.arc(chestMid.x, chestMid.y, 2.2 * scale, 0, _TAU);
+        ctx.fill();
+
+        // Пояс с серебряно-фиолетовой пряжкой
+        const beltL = proj(-15.5 + sway * 0.15, hipY + 1, 8);
+        const beltR = proj(15.5 + sway * 0.15, hipY + 1, 8);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 7.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(beltL.x, beltL.y);
+        ctx.lineTo(beltR.x, beltR.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#4c1d95';
+        ctx.lineWidth = 4.2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(beltL.x, beltL.y);
+        ctx.lineTo(beltR.x, beltR.y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e9d5ff';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(waistC.x, waistC.y - 5.2 * scale);
+        ctx.lineTo(waistC.x + 5.5 * scale * vis, waistC.y);
+        ctx.lineTo(waistC.x, waistC.y + 5.2 * scale);
+        ctx.lineTo(waistC.x - 5.5 * scale * vis, waistC.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Структурированные обсидиановые наплечники с серебряно-фиолетовыми рунами
+      for (const side of [-1, 1]) {
+        const p = proj(side * 24 + sway * 0.3, chestY + 1, 0);
+        const pg = ctx.createRadialGradient(p.x - side * 2 * scale, p.y - 3 * scale, 1.5, p.x, p.y, 14 * scale);
+        pg.addColorStop(0, '#4c1d95');
+        pg.addColorStop(0.55, '#1e0f36');
+        pg.addColorStop(1, '#0a0412');
+        ctx.fillStyle = pg;
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 1 * scale, 10.6 * scale, 7.8 * scale, side * 0.24, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Светящаяся руническая линия по наплечнику
+        ctx.strokeStyle = '#f0abfc';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x - side * 5.2 * scale, p.y - 1.5 * scale);
+        ctx.lineTo(p.x + side * 4.2 * scale, p.y + 2.5 * scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // 5. РУКИ В ТЁМНЫХ ГРАВИТАЦИОННЫХ НАРУЧАХ/ПЕРЧАТКАХ:
+    //    СПРАВА — ВРАЩАЮЩАЯСЯ МИНИ-ЧЁРНАЯ ДЫРА (СИНГУЛЯРНОСТЬ)
+    //    СЛЕВА — ЖИВОЙ ПОТОК ФИОЛЕТОВЫХ ГРАВИТАЦИОННЫХ КОЛЕЦ
+    const drawArm = (isRight) => {
+      const side = isRight ? 1 : -1;
+      const sh = proj(side * 23 + sway * 0.3, chestY + 3, 0);
+      const elb = proj(side * 32 + sway * 0.24, chestY + 26, isRight ? 10 : 6);
+      const hand = proj(
+        side * (isRight ? 31 : 34) + sway * 0.2,
+        chestY + (isRight ? 36 : 42) + Math.sin(time * 2.5 + side) * 2.6,
+        isRight ? 26 : 18
+      );
+
+      ctx.save();
+      // Рукав пальто
+      drawSegment(sh, elb, 6.8 * scale, 5.8 * scale, '#170a29', INK, 1.6);
+      // Гравитационный наруч с фиолетовыми руническими каналами
+      drawSegment(elb, hand, 6.2 * scale, 5.2 * scale, '#120720', '#9333ea', 1.45);
+
+      // Светящийся рунический канал вдоль наруча
+      ctx.strokeStyle = `rgba(232, 121, 249, ${(0.68 + pulse * 0.3).toFixed(3)})`;
+      ctx.lineWidth = 1.5 * scale;
+      ctx.beginPath();
+      ctx.moveTo(elb.x + (hand.x - elb.x) * 0.22, elb.y + (hand.y - elb.y) * 0.22);
+      ctx.lineTo(elb.x + (hand.x - elb.x) * 0.84, elb.y + (hand.y - elb.y) * 0.84);
+      ctx.stroke();
+
+      // Тёмная гравитационная перчатка
+      ctx.fillStyle = '#0f061c';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 5.8 * scale, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f5d0fe';
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 1.9 * scale, 0, _TAU);
+      ctx.fill();
+
+      if (isRight) {
+        // ПРАВАЯ ЛАДОНЬ: ВРАЩАЮЩАЯСЯ МИНИ-ЧЁРНАЯ ДЫРА (СИНГУЛЯРНОСТЬ) С АККРЕЦИОННЫМ ДИСКОМ!
+        const bhX = hand.x + side * 2 * scale;
+        const bhY = hand.y - 17 * scale + Math.sin(time * 3.8) * 1.8 * scale;
+        const bhR = 9.2 * scale;
+
+        // Внешнее фиолетово-сиреневое искажение света
+        drawGlow(
+          bhX,
+          bhY,
+          bhR * 3.1,
+          'rgba(232, 121, 249, 0.65)',
+          'rgba(126, 34, 206, 0.34)',
+          'rgba(0, 0, 0, 0)'
+        );
+
+        // Задняя дуга ярко-сиреневого аккреционного диска
+        ctx.save();
+        ctx.translate(bhX, bhY);
+        ctx.rotate(-0.34 + Math.sin(time * 1.6) * 0.1);
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
+        ctx.lineWidth = 3.2 * scale;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, bhR * 2.15, bhR * 0.62, 0, _PI, _TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fdf4ff';
+        ctx.lineWidth = 1.3 * scale;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, bhR * 1.95, bhR * 0.52, 0, _PI, _TAU);
+        ctx.stroke();
+        ctx.restore();
+
+        // Угольно-чёрное ядро сингулярности + ослепительный горизонт событий
+        ctx.fillStyle = '#05010a';
+        ctx.strokeStyle = '#f5d0fe';
+        ctx.lineWidth = 2.0 * scale;
+        ctx.beginPath();
+        ctx.arc(bhX, bhY, bhR, 0, _TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        // Внутренняя фиолетовая корона горизонта
+        ctx.strokeStyle = `rgba(192, 132, 252, ${(0.75 + pulse2 * 0.25).toFixed(3)})`;
+        ctx.lineWidth = 1.15 * scale;
+        ctx.beginPath();
+        ctx.arc(bhX, bhY, bhR * 1.16, time * 4, time * 4 + _PI * 1.35);
+        ctx.stroke();
+
+        // Передняя яркая дуга аккреционного диска (перекрывает чёрное ядро!)
+        ctx.save();
+        ctx.translate(bhX, bhY);
+        ctx.rotate(-0.34 + Math.sin(time * 1.6) * 0.1);
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 3.6 * scale;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, bhR * 2.15, bhR * 0.62, 0, 0, _PI);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5 * scale;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, bhR * 1.92, bhR * 0.5, 0, 0.15, _PI - 0.15);
+        ctx.stroke();
+        ctx.restore();
+
+        // Затягивающиеся в чёрную дыру световые искры
+        for (let i = 0; i < 6; i++) {
+          const ph = (time * 1.65 + i / 6) % 1;
+          const a = time * 4.5 + i * (_TAU / 6) + ph * 2.4;
+          const distS = (1 - ph) * bhR * 2.55 + bhR * 0.9;
+          const sx = bhX + Math.cos(a) * distS;
+          const sy = bhY + Math.sin(a) * distS * 0.65;
+          ctx.fillStyle = `rgba(245, 208, 254, ${(Math.sin(ph * _PI) * 0.95).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (1.6 - ph * 0.7) * scale, 0, _TAU);
+          ctx.fill();
+        }
+      } else {
+        // ЛЕВАЯ РУКА: ЖИВОЙ ПОТОК ФИОЛЕТОВЫХ ГРАВИТАЦИОННЫХ КОЛЕЦ
+        const gx = hand.x;
+        const gy = hand.y - 4 * scale;
+        drawGlow(gx, gy, 24 * scale, 'rgba(192, 132, 252, 0.52)', 'rgba(107, 33, 168, 0.24)', 'rgba(0, 0, 0, 0)');
+
+        for (let k = 0; k < 3; k++) {
+          const ph = (time * 1.35 + k / 3) % 1;
+          const rx = (11 + k * 4.5 + Math.sin(time * 3 + k) * 1.8) * scale;
+          const ry = (5.2 + k * 1.8) * scale;
+          const rot = time * (2.2 - k * 0.55) * (k % 2 === 0 ? 1 : -1) + k * 0.9;
+          const offY = (k - 1) * 7.5 * scale - ph * 5 * scale;
+
+          ctx.save();
+          ctx.translate(gx, gy + offY);
+          ctx.rotate(rot);
+          ctx.strokeStyle =
+            k === 1
+              ? `rgba(245, 208, 254, ${(0.78 + pulse * 0.2).toFixed(3)})`
+              : `rgba(192, 132, 252, ${(0.64 + pulse2 * 0.25).toFixed(3)})`;
+          ctx.lineWidth = (2.1 - k * 0.35) * scale;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, _TAU);
+          ctx.stroke();
+
+          // Искра на кольце
+          const sa = time * 4.8 + k * 2.1;
+          ctx.fillStyle = '#fdf4ff';
+          ctx.beginPath();
+          ctx.arc(Math.cos(sa) * rx, Math.sin(sa) * ry, 1.8 * scale, 0, _TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    };
+
+    // 6. ГОЛОВА STYLENISMO: ВЫСОКИЙ ВОРОТНИК МАНТИИ, РЕАЛЬНОЕ ФОТО ЛИЦА БЕЗ ШЛЕМА,
+    //    ПЫШНАЯ РАСТРЁПАННАЯ РУСАЯ ПРИЧЁСКА И ДЕЛИКАТНЫЙ ФИОЛЕТОВЫЙ КОНТРОВОЙ СВЕТ!
+    const drawHead = () => {
+      const hc = proj(sway * 0.34, headY, 2);
+      const hr = 18.4 * scale;
+      const headW = halfW(17.6, 17.0);
+      const hairWave = Math.sin(time * 2.4) * 1.4 * scale;
+
+      ctx.save();
+
+      // Шея и высокий стоячий обсидиановый воротник плаща
+      const neckBot = proj(sway * 0.32, chestY - 2, 1);
+      drawSegment(neckBot, hc, 10.6 * scale, 8.6 * scale, '#160a26', INK, 1.5);
+
+      // Высокий воротник с аметистовой подкладкой
+      const colL = proj(-16 + sway * 0.32, chestY - 12, -6);
+      const colR = proj(16 + sway * 0.32, chestY - 12, -6);
+      const colBL = proj(-13 + sway * 0.3, chestY + 2, -2);
+      const colBR = proj(13 + sway * 0.3, chestY + 2, -2);
+      ctx.fillStyle = '#150826';
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(colL.x, colL.y);
+      ctx.quadraticCurveTo(hc.x, colL.y - 6 * scale, colR.x, colR.y);
+      ctx.lineTo(colBR.x, colBR.y);
+      ctx.lineTo(colBL.x, colBL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Базовый объём головы / пышной русой причёски сзади
+      const hairBaseG = ctx.createRadialGradient(hc.x - 3 * scale, hc.y - 7 * scale, 2, hc.x, hc.y, hr * 1.28);
+      hairBaseG.addColorStop(0, '#9e8152');
+      hairBaseG.addColorStop(0.55, '#6e5632');
+      hairBaseG.addColorStop(1, '#332514');
+      ctx.fillStyle = hairBaseG;
+      ctx.strokeStyle = '#1c130a';
+      ctx.lineWidth = 1.65;
+      ctx.beginPath();
+      ctx.ellipse(hc.x, hc.y - 2.2 * scale, headW * 1.14, hr * 1.14, 0, 0, _TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // Хелпер для рисования растрёпанной русой пряди волос
+      const drawHairSpike = (x0, y0, tx, ty, w, fill, stroke) => {
+        const dx = tx - x0;
+        const dy = ty - y0;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * w;
+        const ny = (dx / len) * w;
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke || '#261b0e';
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(x0 + nx, y0 + ny);
+        ctx.quadraticCurveTo((x0 + tx) * 0.5 + nx * 0.55, (y0 + ty) * 0.5 + ny * 0.55, tx, ty);
+        ctx.quadraticCurveTo((x0 + tx) * 0.5 - nx * 0.55, (y0 + ty) * 0.5 - ny * 0.55, x0 - nx, y0 - ny);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      };
+
+      // Внешние растрёпанные пряди шевелюры по бокам и на макушке (видны со всех 360°!)
+      const topSpikes = [
+        [-0.95, -0.35, -1.36, -0.62, 4.2, '#7d643c'],
+        [-0.75, -0.78, -1.12, -1.24, 4.6, '#967a4b'],
+        [-0.36, -0.96, -0.52, -1.46, 5.0, '#aa8d5c'],
+        [0.05, -1.0, 0.08, -1.52, 5.0, '#9e8152'],
+        [0.44, -0.94, 0.66, -1.42, 4.8, '#8b7045'],
+        [0.80, -0.72, 1.18, -1.16, 4.5, '#735b36'],
+        [0.98, -0.30, 1.38, -0.52, 4.2, '#644e2e'],
+        [-0.98, 0.12, -1.32, 0.34, 3.8, '#5a4628'],
+        [0.98, 0.14, 1.32, 0.38, 3.8, '#5a4628']
+      ];
+      for (let i = 0; i < topSpikes.length; i++) {
+        const [bx, by, tx, ty, w, c] = topSpikes[i];
+        const wv = hairWave * (i % 2 === 0 ? 1 : -0.75);
+        drawHairSpike(
+          hc.x + bx * headW * 0.92,
+          hc.y + by * hr * 0.95,
+          hc.x + tx * headW + wv,
+          hc.y + ty * hr + Math.abs(wv) * 0.35,
+          w * scale,
+          c
+        );
+      }
+
+      // Честная 360°-перспектива лица: faceCos > 0.12 -> реальное фото лица; <= 0.12 -> пышный русый затылок
+      const faceCos = cosY;
+      if (faceCos > 0.12) {
+        const faceScaleX = faceCos;
+        const facePt = proj(sway * 0.34, headY + 1.6, 8.2);
+        const fw = 15.6 * scale * faceScaleX;
+        const fh = 18.4 * scale;
+
+        // Анатомическая овальная маска лица
+        const traceFaceMask = () => {
+          ctx.beginPath();
+          ctx.moveTo(facePt.x, facePt.y - fh * 0.92);
+          ctx.bezierCurveTo(
+            facePt.x + fw * 0.94, facePt.y - fh * 0.88,
+            facePt.x + fw * 1.04, facePt.y - fh * 0.14,
+            facePt.x + fw * 0.84, facePt.y + fh * 0.38
+          );
+          ctx.bezierCurveTo(
+            facePt.x + fw * 0.64, facePt.y + fh * 0.80,
+            facePt.x + fw * 0.28, facePt.y + fh * 0.98,
+            facePt.x, facePt.y + fh * 1.00
+          );
+          ctx.bezierCurveTo(
+            facePt.x - fw * 0.28, facePt.y + fh * 0.98,
+            facePt.x - fw * 0.64, facePt.y + fh * 0.80,
+            facePt.x - fw * 0.84, facePt.y + fh * 0.38
+          );
+          ctx.bezierCurveTo(
+            facePt.x - fw * 1.04, facePt.y - fh * 0.14,
+            facePt.x - fw * 0.94, facePt.y - fh * 0.88,
+            facePt.x, facePt.y - fh * 0.92
+          );
+          ctx.closePath();
+        };
+
+        ctx.save();
+        traceFaceMask();
+        ctx.fillStyle = '#180d24';
+        ctx.fill();
+        ctx.clip();
+
+        if (stylenismoFaceImg.complete && stylenismoFaceImg.naturalWidth > 0) {
+          const imgShiftX = -sinY * fw * 0.13;
+          ctx.drawImage(
+            stylenismoFaceImg,
+            facePt.x - fw * 1.12 + imgShiftX,
+            facePt.y - fh * 1.02,
+            fw * 2.24,
+            fh * 2.04
+          );
+        } else {
+          ctx.fillStyle = '#d6b296';
+          ctx.fillRect(facePt.x - fw, facePt.y - fh, fw * 2, fh * 2);
+        }
+
+        // 1) Мягкая краевая тень по самому периметру овала (центр лица на 100% чистый и узнаваемый!)
+        const edgeShadow = ctx.createRadialGradient(
+          facePt.x,
+          facePt.y + fh * 0.02,
+          Math.min(fw, fh) * 0.60,
+          facePt.x,
+          facePt.y,
+          Math.max(fw, fh) * 1.06
+        );
+        edgeShadow.addColorStop(0, 'rgba(18, 8, 34, 0)');
+        edgeShadow.addColorStop(0.72, 'rgba(22, 10, 42, 0.12)');
+        edgeShadow.addColorStop(0.90, 'rgba(16, 7, 32, 0.42)');
+        edgeShadow.addColorStop(1, 'rgba(10, 4, 22, 0.72)');
+        ctx.fillStyle = edgeShadow;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
+
+        // 2) Деликатный фиолетовый гравитационный контровой свет снизу и по бокам контура лица
+        const rimBot = ctx.createLinearGradient(facePt.x, facePt.y + fh * 0.15, facePt.x, facePt.y + fh);
+        rimBot.addColorStop(0, 'rgba(192, 132, 252, 0)');
+        rimBot.addColorStop(0.65, 'rgba(192, 132, 252, 0.10)');
+        rimBot.addColorStop(1, 'rgba(216, 180, 254, 0.34)');
+        ctx.fillStyle = rimBot;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
+
+        const rimSide = ctx.createLinearGradient(facePt.x - fw, facePt.y, facePt.x + fw, facePt.y);
+        rimSide.addColorStop(0, 'rgba(192, 132, 252, 0.30)');
+        rimSide.addColorStop(0.18, 'rgba(192, 132, 252, 0)');
+        rimSide.addColorStop(0.82, 'rgba(192, 132, 252, 0)');
+        rimSide.addColorStop(1, 'rgba(232, 121, 249, 0.30)');
+        ctx.fillStyle = rimSide;
+        ctx.fillRect(facePt.x - fw - 4, facePt.y - fh - 4, fw * 2 + 8, fh * 2 + 8);
+        ctx.restore();
+
+        // Тонкий фиолетовый контровой контур по нижней дуге подбородка/щёк
+        ctx.strokeStyle = `rgba(216, 180, 254, ${(0.38 * faceScaleX).toFixed(3)})`;
+        ctx.lineWidth = 1.25 * scale;
+        traceFaceMask();
+        ctx.stroke();
+
+        // Пышные растрёпанные русые пряди чёлки поверх лба и у висков (не закрывают глаза!)
+        const bangs = [
+          [-0.86, -0.78, -0.96, -0.22, 3.2, '#7d643c'],
+          [-0.58, -0.92, -0.52, -0.44, 3.6, '#9e8152'],
+          [-0.22, -0.96, -0.14, -0.50, 3.8, '#b09362'],
+          [0.16, -0.96, 0.24, -0.48, 3.6, '#967a4b'],
+          [0.54, -0.90, 0.58, -0.42, 3.5, '#826840'],
+          [0.86, -0.76, 0.96, -0.20, 3.1, '#6b5432']
+        ];
+        for (let i = 0; i < bangs.length; i++) {
+          const [bx, by, tx, ty, w, c] = bangs[i];
+          drawHairSpike(
+            facePt.x + bx * fw * 1.04,
+            facePt.y + by * fh,
+            facePt.x + tx * fw + hairWave * 0.45 * faceScaleX,
+            facePt.y + ty * fh,
+            w * scale * Math.max(0.45, faceScaleX),
+            c
+          );
+        }
+      } else {
+        // Повёрнут боком / спиной (faceCos <= 0.12): объёмная пышная растрёпанная русая причёска со спины!
+        const backStrands = [
+          [-0.70, -0.25, -0.88, 0.72, 5.2, '#695230'],
+          [-0.36, -0.35, -0.46, 0.88, 5.6, '#876d43'],
+          [0.02, -0.40, 0.04, 0.94, 5.8, '#9b7f50'],
+          [0.38, -0.34, 0.48, 0.86, 5.5, '#7c633b'],
+          [0.72, -0.22, 0.88, 0.70, 5.0, '#5e4829']
+        ];
+        for (let i = 0; i < backStrands.length; i++) {
+          const [bx, by, tx, ty, w, c] = backStrands[i];
+          drawHairSpike(
+            hc.x + bx * headW,
+            hc.y + by * hr,
+            hc.x + tx * headW + hairWave * 0.65,
+            hc.y + ty * hr,
+            w * scale,
+            c
+          );
+        }
+
+        // Лёгкий фиолетовый контровой блик гравитации по краю причёски
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.36)';
+        ctx.lineWidth = 1.4 * scale;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y - 2 * scale, hr * 1.08, _PI * 0.15, _PI * 0.85);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    // 7. 4 ОГРАНЁННЫХ ОБСИДИАНОВЫХ ОСКОЛКА-МОНОЛИТА НА 3D-ОРБИТАХ С ЧЕСТНОЙ Z-СОРТИРОВКОЙ!
+    const monolithConfigs = [
+      { rad: 56, yBase: chestY - 12, yAmp: 12, speed: 0.95, phase: 0.0, size: 1.05 },
+      { rad: 62, yBase: hipY - 10, yAmp: 14, speed: 0.88, phase: _PI * 0.52, size: 0.92 },
+      { rad: 52, yBase: chestY + 8, yAmp: 10, speed: 1.06, phase: _PI * 1.04, size: 0.86 },
+      { rad: 60, yBase: headY + 14, yAmp: 11, speed: 0.92, phase: _PI * 1.56, size: 0.96 }
+    ];
+
+    const makeMonolithItem = (cfg, idx) => {
+      const a = time * cfg.speed + cfg.phase;
+      const ox = Math.cos(a) * cfg.rad;
+      const oz = Math.sin(a) * cfg.rad;
+      const oy = cfg.yBase + Math.sin(a * 1.5 + idx) * cfg.yAmp;
+      const p = proj(ox, oy, oz);
+
+      // Хвост-шлейф вдоль орбиты
+      const prevA = a - 0.32;
+      const prevP = proj(
+        Math.cos(prevA) * cfg.rad,
+        cfg.yBase + Math.sin(prevA * 1.5 + idx) * cfg.yAmp,
+        Math.sin(prevA) * cfg.rad
+      );
+
+      const fn = () => {
+        const s = (9.5 * cfg.size) * scale * (1 + p.z * 0.0022);
+        const rot = time * (1.2 + idx * 0.25) * (idx % 2 === 0 ? 1 : -1) + idx;
+
+        ctx.save();
+        // Световой шлейф орбиты
+        const trG = ctx.createLinearGradient(p.x, p.y, prevP.x, prevP.y);
+        trG.addColorStop(0, 'rgba(216, 180, 254, 0.58)');
+        trG.addColorStop(0.55, 'rgba(147, 51, 234, 0.25)');
+        trG.addColorStop(1, 'rgba(88, 28, 135, 0)');
+        ctx.strokeStyle = trG;
+        ctx.lineWidth = s * 0.42;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(prevP.x, prevP.y);
+        ctx.stroke();
+
+        // Мягкое фиолетовое свечение вокруг осколка
+        drawGlow(p.x, p.y, s * 1.9, 'rgba(192, 132, 252, 0.38)', 'rgba(88, 28, 135, 0.16)', 'rgba(0, 0, 0, 0)');
+
+        // Огранённый тёмный обсидиановый кристалл-монолит
+        ctx.translate(p.x, p.y);
+        ctx.rotate(rot);
+
+        const cg = ctx.createLinearGradient(-s * 0.7, -s, s * 0.7, s);
+        cg.addColorStop(0, '#3b1c63');
+        cg.addColorStop(0.45, '#190b2e');
+        cg.addColorStop(1, '#090312');
+        ctx.fillStyle = cg;
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.35);
+        ctx.lineTo(s * 0.68, -s * 0.32);
+        ctx.lineTo(s * 0.52, s * 0.85);
+        ctx.lineTo(0, s * 1.32);
+        ctx.lineTo(-s * 0.62, s * 0.55);
+        ctx.lineTo(-s * 0.68, -s * 0.42);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Светлая грань кристалла
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.24)';
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.35);
+        ctx.lineTo(s * 0.68, -s * 0.32);
+        ctx.lineTo(0, s * 0.1);
+        ctx.closePath();
+        ctx.fill();
+
+        // Светящиеся фиолетовые рунические трещины внутри монолита
+        ctx.strokeStyle = '#f5d0fe';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.82);
+        ctx.lineTo(s * 0.22, -s * 0.08);
+        ctx.lineTo(-s * 0.18, s * 0.36);
+        ctx.lineTo(s * 0.06, s * 0.88);
+        ctx.stroke();
+
+        ctx.restore();
+      };
+
+      return { z: p.z, fn };
+    };
+
+    // Z-сортировка всех 3D-элементов Stylenismo (включая 4 орбитальных монолита!)
+    const items = [
+      { z: proj(0, headY - 6, -12).z, fn: drawSingularityHalo },
+      { z: proj(0, chestY + 28, -18).z, fn: drawGravityCoat },
+      { z: proj(-11, hipY, 0).z, fn: () => drawLeg(-1) },
+      { z: proj(11, hipY, 0).z, fn: () => drawLeg(1) },
+      { z: proj(-32, chestY + 34, 16).z, fn: () => drawArm(false) },
+      { z: proj(31, chestY + 30, 24).z, fn: () => drawArm(true) },
+      { z: proj(0, chestY, 0).z, fn: drawTorso },
+      { z: proj(0, headY, 4).z + 1.0, fn: drawHead }
+    ];
+    for (let i = 0; i < monolithConfigs.length; i++) {
+      items.push(makeMonolithItem(monolithConfigs[i], i));
+    }
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.fn();
+
+    // Финальный передний слой: плавно поднимающиеся вверх аметистовые частицы антигравитации
+    ctx.save();
+    for (let i = 0; i < 12; i++) {
+      const ph = (time * (0.45 + (i % 3) * 0.14) + i * 0.21) % 1;
+      const sx = cx + Math.sin(time * 1.5 + i * 2.1) * (46 + (i % 3) * 16) * scale;
+      const sy = baseY - ph * 235 * scale;
+      const a = Math.sin(ph * _PI) * 0.84;
+      ctx.fillStyle =
+        i % 3 === 0
+          ? `rgba(245, 208, 254, ${a.toFixed(3)})`
+          : i % 3 === 1
+            ? `rgba(192, 132, 252, ${a.toFixed(3)})`
+            : `rgba(147, 51, 234, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (1.5 + (i % 2) * 1.0) * scale, 0, _TAU);
       ctx.fill();
     }
     ctx.restore();
