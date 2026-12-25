@@ -38,6 +38,9 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   if (!isVolley && typeof tryFallenPaladinAttack === 'function' && tryFallenPaladinAttack(p, aimAngle, inp)) {
     return;
   }
+  if (!isVolley && typeof tryWaxiddAttack === 'function' && tryWaxiddAttack(p, aimAngle, inp)) {
+    return;
+  }
   const hero = window.HeroCatalog.getHero(p.heroClass);
   if (isVolley && hero.offhandKind === 'volley' && (p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ВЕЕР: ${p.rmbCooldown.toFixed(1)}с`, '#d48b63', 0.82);
@@ -474,6 +477,7 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
   if (typeof isEntitySlime === 'function' && isEntitySlime(p)) return;
   if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle, inp)) return;
   if (typeof tryFallenPaladinSkill === 'function' && tryFallenPaladinSkill(p, aimAngle)) return;
+  if (typeof tryWaxiddSkill === 'function' && tryWaxiddSkill(p, aimAngle, inp)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if (hero.id === 'archer') {
@@ -746,6 +750,7 @@ function updatePlayer(p, inp, dt) {
   if (p.state === 'dead') return;
   if (typeof updateJjkPlayerPreState === 'function') updateJjkPlayerPreState(p, inp, dt);
   if (typeof updateFallenPaladinPreState === 'function') updateFallenPaladinPreState(p, inp, dt);
+  if (typeof updateWaxiddPreState === 'function') updateWaxiddPreState(p, inp, dt);
   if ((p.jjkDomCastTimer || 0) > 0 && p.state === 'stagger') {
     p.state = 'idle';
     p.stateTimer = 0;
@@ -781,6 +786,8 @@ function updatePlayer(p, inp, dt) {
         tryPlayerAttack(p, effectiveAim, true, effInp);
       } else if (hero.offhandKind === 'magma_wall') {
         tryMageMagmaWall(p, effectiveAim);
+      } else if (hero.offhandKind === 'waxidd_mines' && typeof tryWaxiddAltStart === 'function') {
+        tryWaxiddAltStart(p, effInp);
       } else if (typeof tryJjkPlayerAlt === 'function') {
         tryJjkPlayerAlt(p, effInp);
       }
@@ -794,6 +801,8 @@ function updatePlayer(p, inp, dt) {
     p.lastSuperSeq = inp.superSeq;
     if (p.heroClass === 'fallen_paladin' && !isSlime && !isDomCasting && typeof tryFallenPaladinAscend === 'function') {
       tryFallenPaladinAscend(p);
+    } else if (p.heroClass === 'waxidd' && !isSlime && !isDomCasting && typeof tryWaxiddBarrage === 'function') {
+      tryWaxiddBarrage(p, effInp);
     } else if (
       !isSlime &&
       !isDomCasting &&
@@ -808,6 +817,8 @@ function updatePlayer(p, inp, dt) {
     p.lastExtraSkillSeq = inp.extraSkillSeq;
     if (p.heroClass === 'fallen_paladin' && !isSlime && !isDomCasting && typeof tryFallenPaladinAscend === 'function') {
       tryFallenPaladinAscend(p);
+    } else if (p.heroClass === 'waxidd' && !isSlime && !isDomCasting && typeof tryWaxiddBarrage === 'function') {
+      tryWaxiddBarrage(p, effInp);
     } else if (
       !isSlime &&
       !isDomCasting &&
@@ -851,7 +862,8 @@ function updatePlayer(p, inp, dt) {
     hero.offhandKind !== 'kashimo_bolt' &&
     hero.offhandKind !== 'hakari_stance' &&
     hero.offhandKind !== 'yuta_rika' &&
-    hero.offhandKind !== 'geto_summon';
+    hero.offhandKind !== 'geto_summon' &&
+    hero.offhandKind !== 'waxidd_mines';
   // Ближники в PvE могут отменять последние 38% фазы recovery постановкой блока (ПКМ)
   if (
     canBlockClass &&
@@ -1094,6 +1106,8 @@ function updatePlayer(p, inp, dt) {
     // Обработано в jjk_heroes.js (зарядка Фиолетового / Сукуны)
   } else if (typeof updateFallenPaladinCustomState === 'function' && updateFallenPaladinCustomState(p, inp, ix, iy, dt)) {
     // Обработано в combat_fallen_paladin.js (удержание Раскола Земли)
+  } else if (typeof updateWaxiddCustomState === 'function' && updateWaxiddCustomState(p, inp, ix, iy, dt)) {
+    // Обработано в combat_waxidd.js (Взрывной Прыжок / каст Бомбардировки)
   } else if (p.state === 'charging') {
     // Самурай удерживает ЛКМ: копит заряд для разрубающего удара (короткое нажатие -> быстрый удар с разворота!)
     p.chargeTimer = (p.chargeTimer || 0) + dt;
@@ -1157,6 +1171,7 @@ function updatePlayer(p, inp, dt) {
     const p3SpeedMult = typeof getJjkPack3SpeedMult === 'function' ? getJjkPack3SpeedMult(p) : 1.0;
     const p4SpeedMult = typeof getJjkPack4SpeedMult === 'function' ? getJjkPack4SpeedMult(p) : 1.0;
     const fpSpeedMult = typeof getFallenPaladinSpeedMult === 'function' ? getFallenPaladinSpeedMult(p) : 1.0;
+    const waxiddSpeedMult = typeof getWaxiddSpeedMult === 'function' ? getWaxiddSpeedMult(p) : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const moveBase =
       (p.moveSpeed || hero.moveSpeed || 186) *
@@ -1170,6 +1185,7 @@ function updatePlayer(p, inp, dt) {
       p3SpeedMult *
       p4SpeedMult *
       fpSpeedMult *
+      waxiddSpeedMult *
       moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);

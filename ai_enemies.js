@@ -576,6 +576,7 @@ function updateEnemy(e, dt) {
   e.armorPierceTimer = Math.max(0, (e.armorPierceTimer || 0) - dt);
   e.woundSlowTimer = Math.max(0, (e.woundSlowTimer || 0) - dt);
   e.voidSlowTimer = Math.max(0, (e.voidSlowTimer || 0) - dt);
+  e.waxiddStickySlowTimer = Math.max(0, (e.waxiddStickySlowTimer || 0) - dt);
   e.strafeSwitchTimer -= dt;
   e.stanceTimer = (e.stanceTimer || 1.2) - dt;
   updateStatusEffects(e, dt);
@@ -1290,11 +1291,13 @@ function updateEnemy(e, dt) {
         const slowMult =
           (e.voidSlowTimer || 0) > 0
             ? 0.55
-            : (e.woundSlowTimer || 0) > 0
-              ? 0.68
-              : (e.slowTimer || 0) > 0
-                ? 0.72
-                : 1.0;
+            : (e.waxiddStickySlowTimer || 0) > 0
+              ? 0.65
+              : (e.woundSlowTimer || 0) > 0
+                ? 0.68
+                : (e.slowTimer || 0) > 0
+                  ? 0.72
+                  : 1.0;
         const steered = computeSteeredVelocity(e.x, e.y, desiredX, desiredY, e.moveSpeed * slowMult, e.id, e.strafeDir, e.radius);
         e.vx = lerp(e.vx, steered.vx, 10 * dt);
         e.vy = lerp(e.vy, steered.vy, 10 * dt);
@@ -1500,11 +1503,13 @@ function updateEnemy(e, dt) {
           const slowMult =
           (e.voidSlowTimer || 0) > 0
             ? 0.55
-            : (e.woundSlowTimer || 0) > 0
-              ? 0.68
-              : (e.slowTimer || 0) > 0
-                ? 0.72
-                : 1.0;
+            : (e.waxiddStickySlowTimer || 0) > 0
+              ? 0.65
+              : (e.woundSlowTimer || 0) > 0
+                ? 0.68
+                : (e.slowTimer || 0) > 0
+                  ? 0.72
+                  : 1.0;
           const speedBase = e.moveSpeed * (e.enraged ? 1.18 : 1.0) * slowMult;
           let moveSpeed = speedBase;
 

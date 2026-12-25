@@ -1514,6 +1514,22 @@ const HERO_HUD_ICONS = {
       '<circle cx="12" cy="12" r="8.6" stroke="currentColor" stroke-width="1.8" fill="none"/>' +
       '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" d="M12 5.2 C16.2 5.2 18.4 8.6 16.8 12.2 C15.4 15.4 11.2 16.8 8.2 14.8 C6.2 13.4 6.4 10.2 8.8 9.2"/>' +
       '<circle cx="12" cy="12" r="2" fill="currentColor"/>'
+  },
+  waxidd: {
+    // Пороховая бомба с фитилём
+    lmb:
+      '<circle cx="11" cy="13.5" r="6.2" stroke="currentColor" stroke-width="2" fill="none"/>' +
+      '<path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" d="M15 9 C16.5 6.5 18.5 6 20 7"/>' +
+      '<circle cx="20.2" cy="7.2" r="1.7" fill="currentColor"/>',
+    // Невидимая мина / Липучка
+    rmb:
+      '<circle cx="12" cy="12" r="6.8" stroke="currentColor" stroke-width="2" fill="none"/>' +
+      '<circle cx="12" cy="12" r="2.4" fill="currentColor"/>' +
+      '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 2.8 V5 M12 19 V21.2 M2.8 12 H5 M19 12 H21.2"/>',
+    // Взрывной Прыжок!
+    skill:
+      '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M4 17 Q12 3 20 17"/>' +
+      '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 13 L9 19 M12 13 L15 19 M12 13 V20"/>'
   }
 };
 
@@ -1822,6 +1838,10 @@ function syncHud() {
     const aliveSp = typeof getGetoAliveSpirits === 'function' ? getGetoAliveSpirits(me.id).length : 0;
     const swCd = me.getoSwapCd || 0;
     ui.slotWeaponMeta.textContent = swCd > 0 ? `ДУХ:${aliveSp} • П:${swCd.toFixed(0)}с` : `ДУХ:${aliveSp} • ПОДМ.`;
+  } else if (meHero.id === 'waxidd') {
+    const mineCount = typeof waxiddMines !== 'undefined' ? waxiddMines.filter((m) => m && m.ownerId === me.id).length : 0;
+    const stCd = me.waxiddStickyCd || 0;
+    ui.slotWeaponMeta.textContent = stCd > 0.05 ? `ЛИП. ${stCd.toFixed(1)}с` : `МИН: ${mineCount}/4`;
   } else {
     ui.slotWeaponMeta.textContent = meHero.weaponMeta;
   }
@@ -1853,7 +1873,8 @@ function syncHud() {
     meHero.offhandKind === 'mahito_domain' ||
     meHero.offhandKind === 'kashimo_bolt' ||
     meHero.offhandKind === 'yuta_rika' ||
-    meHero.offhandKind === 'geto_summon';
+    meHero.offhandKind === 'geto_summon' ||
+    meHero.offhandKind === 'waxidd_mines';
   const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot || isTojiSwapSlot || isHakariStanceSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
   if (meHero.id === 'kashimo' && (me.kashimoExhaustTimer || 0) > 0) {
@@ -1947,7 +1968,10 @@ function syncHud() {
 
   // 4-й слот супер-приёмов (показывается при separateSuperBtn !== false для героев с супер-приёмом, а для Падшего Паладина — всегда)
   if (ui.slotSuper) {
-    const sepSuper = window.GameSettings.get().separateSuperBtn !== false || meHero.id === 'fallen_paladin';
+    const sepSuper =
+      window.GameSettings.get().separateSuperBtn !== false ||
+      meHero.id === 'fallen_paladin' ||
+      meHero.id === 'waxidd';
     const supCfg =
       sepSuper && typeof getJjkSuperSkillConfig === 'function' ? getJjkSuperSkillConfig(meHero.id) : null;
     if (!supCfg) {
@@ -2069,6 +2093,8 @@ function getJjkSuperIconPath(iconKind) {
   switch (iconKind) {
     case 'fp_ascend':
       return '<path d="M12 2 L15 8 L22 9 L16.5 13.5 L18.5 21 L12 17 L5.5 21 L7.5 13.5 L2 9 L9 8 Z" fill="#c084fc" stroke="#f5d0fe" stroke-width="1.2"/>';
+    case 'waxidd_barrage':
+      return '<circle cx="12" cy="13" r="6.2" fill="#dc2626" stroke="#fca5a5" stroke-width="1.5"/><path d="M12 3 V7 M12 19 V22 M3 13 H6 M18 13 H21 M5.8 6.8 L8 9 M18.2 6.8 L16 9" stroke="#ff6b2b" stroke-width="2" stroke-linecap="round"/>';
     case 'purple200':
       return '<circle cx="12" cy="12" r="8" fill="none" stroke="#c084fc" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="#e9d5ff"/>';
     case 'storm':

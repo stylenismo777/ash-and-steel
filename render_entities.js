@@ -3531,6 +3531,10 @@
       window.FallenPaladinRenderer.drawDead(ctx, e, opts);
       return;
     }
+    if (window.WaxiddRenderer && window.WaxiddRenderer.handles(e)) {
+      window.WaxiddRenderer.drawDead(ctx, e, opts);
+      return;
+    }
     if ((isP || e.isGetoSpirit) && window.JjkRenderer && window.JjkRenderer.handles(e)) {
       window.JjkRenderer.drawDead(ctx, e, opts);
       return;
@@ -3610,6 +3614,10 @@
 
     if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.handles(e)) {
       window.FallenPaladinRenderer.drawModel(ctx, e, opts);
+      return;
+    }
+    if (window.WaxiddRenderer && window.WaxiddRenderer.handles(e)) {
+      window.WaxiddRenderer.drawModel(ctx, e, opts);
       return;
     }
     if ((isP || e.isGetoSpirit) && window.JjkRenderer && window.JjkRenderer.handles(e)) {

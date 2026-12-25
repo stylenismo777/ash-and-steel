@@ -37,6 +37,7 @@ function clearJjkWorldState() {
   if (typeof jjkSuperEffects !== 'undefined' && Array.isArray(jjkSuperEffects)) jjkSuperEffects.length = 0;
   if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) jjkBolts.length = 0;
   if (typeof clearJjkClashState === 'function') clearJjkClashState();
+  if (typeof clearWaxiddWorldState === 'function') clearWaxiddWorldState();
   if (window.JjkRenderer && window.JjkRenderer.clearSukunaStormOverlay) {
     window.JjkRenderer.clearSukunaStormOverlay();
   }
@@ -111,6 +112,15 @@ const JJK_SUPER_SKILL_REGISTRY = {
     icon: 'fp_ascend',
     getCd: () => 0,
     getActive: (p) => (p.fpAscendTimer || 0) > 0
+  },
+  waxidd: {
+    id: 'waxidd_barrage',
+    name: 'Бомбёжка',
+    hint: 'Кровавая Бомбардировка: 7 красных шипастых бомб с неба',
+    cd: 52,
+    icon: 'waxidd_barrage',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'waxidd_ult_cast'
   },
   mahito: {
     id: 'mahito_worm',

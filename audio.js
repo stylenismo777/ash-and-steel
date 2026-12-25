@@ -61,6 +61,10 @@
         case 'fireHit':
         case 'bossRoar':
         case 'necroSummon':
+        case 'minePlant':
+        case 'mineBeep':
+        case 'mineBlast':
+        case 'bombWhistle':
           return 'skills';
         case 'dodge':
         case 'potion':
@@ -348,6 +352,28 @@
         case 'bossRoar':
           this.playTone(95, 42, 0.75, 'sawtooth', 0.22, mul);
           this.playTone(142, 62, 0.8, 'triangle', 0.18, mul);
+          break;
+        case 'minePlant':
+          // Чёткий механический щелчок затвора + тихий шип фитиля
+          this.playTone(760, 290, 0.055, 'square', 0.13, mul);
+          this.playNoise(0.14, 3400, 0.075, 'highpass', 0.65, mul);
+          break;
+        case 'mineBeep':
+          // Характерный нарастающий тревожный писк мины
+          this.playTone(980, 1460, 0.12, 'square', 0.15, mul);
+          setTimeout(() => this.playTone(1320, 1920, 0.13, 'square', 0.17, mul), 130);
+          setTimeout(() => this.playTone(1680, 2320, 0.12, 'sawtooth', 0.18, mul), 260);
+          break;
+        case 'mineBlast':
+          // Жирный басовый подрыв с ударным треском
+          this.playTone(118, 32, 0.42, 'sawtooth', 0.34, mul);
+          this.playTone(72, 26, 0.48, 'triangle', 0.3, mul);
+          this.playNoise(0.36, 620, 0.32, 'lowpass', 0.24, mul);
+          break;
+        case 'bombWhistle':
+          // Свист падающей с неба шипастой бомбы
+          this.playTone(1240, 310, 0.48, 'sine', 0.12, mul);
+          this.playNoise(0.42, 1800, 0.07, 'bandpass', 0.35, mul);
           break;
         case 'uiClick':
           this.playTone(540, 420, 0.06, 'triangle', 0.08, mul);

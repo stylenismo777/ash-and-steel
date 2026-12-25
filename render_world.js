@@ -3675,6 +3675,9 @@ function render() {
   if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.drawWorldEffects) {
     window.FallenPaladinRenderer.drawWorldEffects(ctx, gameTime);
   }
+  if (window.WaxiddRenderer && window.WaxiddRenderer.drawWorldEffects) {
+    window.WaxiddRenderer.drawWorldEffects(ctx, gameTime);
+  }
   drawGroundWaves();
   drawNecroCutscene();
   drawNecroEruptions();
@@ -3732,6 +3735,9 @@ function render() {
   }
   if (window.FallenPaladinRenderer && window.FallenPaladinRenderer.drawOverlayEffects) {
     window.FallenPaladinRenderer.drawOverlayEffects(ctx, gameTime);
+  }
+  if (window.WaxiddRenderer && window.WaxiddRenderer.drawOverlayEffects) {
+    window.WaxiddRenderer.drawOverlayEffects(ctx, gameTime);
   }
   drawFireRings();
 

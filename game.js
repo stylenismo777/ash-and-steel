@@ -158,6 +158,10 @@ function advanceToNextRoom() {
     p.superCastTimer = 0;
     p.superCastMax = 0;
     p.superCastKind = '';
+    p.waxiddStickyCd = 0;
+    p.waxiddJumpZ = 0;
+    p.waxiddRmbHolding = false;
+    p.waxiddRmbHold = 0;
     p.yutaRikaCooldown = 0;
     p.tojiWindedTimer = 0;
     p.tojiBlitzTimer = 0;
@@ -454,6 +458,9 @@ function handleEntityDeath(victim, killer) {
   victim.state = 'dead';
   victim.blocking = false;
   victim.mahoragaLeapZ = 0;
+  victim.waxiddJumpZ = 0;
+  victim.waxiddRmbHolding = false;
+  victim.waxiddRmbHold = 0;
   victim.mahoragaExhaustTimer = 0;
   victim.hakariGambleStanceTimer = 0;
   victim.hakariGambleBank = 0;
@@ -529,6 +536,9 @@ function handleEntityDeath(victim, killer) {
 
   if (killer && killer.isPlayer && killer.heroClass === 'fallen_paladin' && typeof onFallenPaladinKill === 'function') {
     onFallenPaladinKill(killer, victim);
+  }
+  if (victim && victim.heroClass === 'waxidd' && typeof onWaxiddDeath === 'function') {
+    onWaxiddDeath(victim);
   }
 
   if (gameMode === 'solo' || gameMode === 'coop') {
@@ -937,6 +947,7 @@ function tick(now) {
           updateGroundWaves(simDt);
           updateMagmaWalls(simDt);
           if (typeof updateJjkWorldEffects === 'function') updateJjkWorldEffects(simDt);
+          if (typeof updateWaxiddWorld === 'function') updateWaxiddWorld(simDt);
           if (typeof updateJjkBattleTimers === 'function') updateJjkBattleTimers(simDt);
           updateArcherClones(simDt);
           updateNecroEruptions(simDt);

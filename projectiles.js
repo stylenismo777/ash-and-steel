@@ -495,6 +495,10 @@ function updateProjectiles(dt) {
       updateJjkProjectileStep(pr, i, dt);
       continue;
     }
+    if (typeof isWaxiddProjectile === 'function' && isWaxiddProjectile(pr)) {
+      updateWaxiddProjectileStep(pr, i, dt);
+      continue;
+    }
     pr.life -= dt;
     if (pr.kind === 'skull') {
       // Самонаводящийся фиолетовый череп Некроманта

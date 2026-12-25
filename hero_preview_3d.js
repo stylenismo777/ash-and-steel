@@ -35,7 +35,8 @@
       hakari: { bg: 'rgba(20, 96, 56, 0.36)', glow: 'rgba(74, 222, 128, 0.60)', spark: '250, 204, 21' },
       yuta: { bg: 'rgba(116, 46, 112, 0.34)', glow: 'rgba(244, 114, 182, 0.58)', spark: '249, 168, 212' },
       geto: { bg: 'rgba(66, 24, 108, 0.38)', glow: 'rgba(168, 85, 247, 0.60)', spark: '216, 180, 254' },
-      fallen_paladin: { bg: 'rgba(72, 18, 116, 0.40)', glow: 'rgba(168, 85, 247, 0.64)', spark: '232, 121, 249' }
+      fallen_paladin: { bg: 'rgba(72, 18, 116, 0.40)', glow: 'rgba(168, 85, 247, 0.64)', spark: '232, 121, 249' },
+      waxidd: { bg: 'rgba(138, 34, 18, 0.38)', glow: 'rgba(255, 102, 42, 0.62)', spark: '255, 148, 72' }
     };
     const aura = auraMap[hero.id] || auraMap.knight;
 

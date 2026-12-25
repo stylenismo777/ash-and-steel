@@ -370,6 +370,9 @@ function serializeEntity(e) {
     fpSd: Math.round(e.fpShieldHp || 0),
     fpSc: Math.round((e.fpSlamCharge || 0) * 100) / 100,
     fpCd: Math.round((e.fpSlamCd || 0) * 10) / 10,
+    wxJz: Math.round((e.waxiddJumpZ || 0) * 10) / 10,
+    wxSc: Math.round((e.waxiddStickyCd || 0) * 10) / 10,
+    wxSl: (e.waxiddStickySlowTimer || 0) > 0 ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
     owId: e.ownerId || '',
@@ -590,6 +593,53 @@ function sendSnapshot() {
       mt: Math.round((fx.maxTimer || 1) * 100) / 100,
       c: fx.color || '',
       pts: Array.isArray(fx.points) ? fx.points.map((pt) => [Math.round(pt.x || 0), Math.round(pt.y || 0)]) : undefined
+    })),
+    wxM: (typeof waxiddMines !== 'undefined' ? waxiddMines : []).map((m) => ({
+      id: m.id,
+      o: m.ownerId,
+      tm: m.team || '',
+      x: Math.round(m.x),
+      y: Math.round(m.y),
+      at: Math.round((m.armTimer || 0) * 100) / 100,
+      am: m.armed ? 1 : 0,
+      tr: m.triggered ? 1 : 0,
+      tt: Math.round((m.triggerTimer || 0) * 100) / 100,
+      r: m.radius || 88,
+      rr: m.triggerRadius || 64
+    })),
+    wxS: (typeof waxiddStickies !== 'undefined' ? waxiddStickies : []).map((st) => ({
+      id: st.id,
+      o: st.ownerId,
+      tm: st.team || '',
+      x: Math.round(st.x),
+      y: Math.round(st.y),
+      ti: st.targetId || '',
+      sk: st.stuck ? 1 : 0,
+      ld: st.landed ? 1 : 0,
+      ft: Math.round((st.fuseTimer || 0) * 100) / 100,
+      r: st.radius || 92
+    })),
+    wxB: (typeof waxiddBarrages !== 'undefined' ? waxiddBarrages : []).map((b) => ({
+      id: b.id,
+      o: b.ownerId,
+      tm: b.team || '',
+      x: Math.round(b.x),
+      y: Math.round(b.y),
+      tx: Math.round(b.targetX),
+      ty: Math.round(b.targetY),
+      z: Math.round(b.z || 0),
+      r: b.radius || 82,
+      d: Math.round((b.delay || 0) * 100) / 100,
+      fl: b.fallen ? 1 : 0
+    })),
+    wxSl: (typeof waxiddSalutes !== 'undefined' ? waxiddSalutes : []).map((sal) => ({
+      id: sal.id,
+      o: sal.ownerId,
+      x: Math.round(sal.x),
+      y: Math.round(sal.y),
+      t: Math.round((sal.timer || 0) * 100) / 100,
+      mt: sal.maxTimer || 0.6,
+      r: sal.radius || 130
     })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     clash:
@@ -841,6 +891,61 @@ function applySnapshot(msg) {
       points: Array.isArray(fx.pts) ? fx.pts.map((pt) => ({ x: pt[0] || 0, y: pt[1] || 0 })) : undefined
     }));
   }
+  if (typeof waxiddMines !== 'undefined') {
+    waxiddMines = (Array.isArray(msg.wxM) ? msg.wxM : []).map((m) => ({
+      id: m.id,
+      ownerId: m.o,
+      team: m.tm || '',
+      x: m.x,
+      y: m.y,
+      armTimer: m.at || 0,
+      armed: !!m.am,
+      triggered: !!m.tr,
+      triggerTimer: m.tt || 0,
+      radius: m.r || 88,
+      triggerRadius: m.rr || 64
+    }));
+  }
+  if (typeof waxiddStickies !== 'undefined') {
+    waxiddStickies = (Array.isArray(msg.wxS) ? msg.wxS : []).map((st) => ({
+      id: st.id,
+      ownerId: st.o,
+      team: st.tm || '',
+      x: st.x,
+      y: st.y,
+      targetId: st.ti || '',
+      stuck: !!st.sk,
+      landed: !!st.ld,
+      fuseTimer: st.ft || 0,
+      radius: st.r || 92
+    }));
+  }
+  if (typeof waxiddBarrages !== 'undefined') {
+    waxiddBarrages = (Array.isArray(msg.wxB) ? msg.wxB : []).map((b) => ({
+      id: b.id,
+      ownerId: b.o,
+      team: b.tm || '',
+      x: b.x,
+      y: b.y,
+      targetX: b.tx,
+      targetY: b.ty,
+      z: b.z || 0,
+      radius: b.r || 82,
+      delay: b.d || 0,
+      fallen: !!b.fl
+    }));
+  }
+  if (typeof waxiddSalutes !== 'undefined') {
+    waxiddSalutes = (Array.isArray(msg.wxSl) ? msg.wxSl : []).map((sal) => ({
+      id: sal.id,
+      ownerId: sal.o,
+      x: sal.x,
+      y: sal.y,
+      timer: sal.t || 0,
+      maxTimer: sal.mt || 0.6,
+      radius: sal.r || 130
+    }));
+  }
   if (typeof jjkTripleClashTimer !== 'undefined') {
     jjkTripleClashTimer = typeof msg.jTc === 'number' ? msg.jTc : 0;
   }
@@ -982,6 +1087,9 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.fpShieldHp = s.fpSd || 0;
     e.fpSlamCharge = s.fpSc || 0;
     e.fpSlamCd = s.fpCd || 0;
+    e.waxiddJumpZ = s.wxJz || 0;
+    e.waxiddStickyCd = s.wxSc || 0;
+    e.waxiddStickySlowTimer = s.wxSl ? 0.5 : 0;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';
     e.ownerId = s.owId || '';

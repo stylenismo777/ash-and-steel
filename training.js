@@ -25,7 +25,8 @@ const TRAINING_HERO_SHORT_NAMES = {
   hakari: 'Хакари',
   yuta: 'Юта',
   geto: 'Гето',
-  fallen_paladin: 'НикитаМекс'
+  fallen_paladin: 'НикитаМекс',
+  waxidd: 'Waxidd'
 };
 
 const trainingState = {
@@ -467,6 +468,10 @@ function resetTrainingCooldownsAndVitals() {
     me.superSkillCd = 0;
     me.mahoragaExhaustTimer = 0;
     me.mahoragaLeapZ = 0;
+    me.waxiddJumpZ = 0;
+    me.waxiddStickyCd = 0;
+    me.waxiddRmbHolding = false;
+    me.waxiddRmbHold = 0;
     me.hakariExhaustTimer = 0;
     me.hakariGambleStanceTimer = 0;
     me.hakariGambleBank = 0;
