@@ -81,7 +81,7 @@
       <button id="btn-training-reset" class="training-reset-btn" title="Восстановить ОЗ, выносливость, фляги и обнулить КД">Сброс КД и ОЗ</button>
 
       <div class="training-heroes-label">Образ манекена</div>
-      <select id="training-dummy-select" class="training-dummy-select" title="Выбрать героя для манекена / спарринга (удобно для теста кражи техник Ютой)"></select>
+      <select id="training-dummy-select" class="training-dummy-select" title="Выбрать героя для манекена / спарринга"></select>
 
       <div class="training-heroes-label" id="training-jjk-label">Битва Территорий (JJK)</div>
       <div class="training-domain-box" id="training-jjk-box">
@@ -183,7 +183,7 @@
         <div><kbd>ЛКМ</kbd> удар <span class="muted">(24 вын.)</span></div>
         <div><kbd>ПКМ</kbd> блок / парирование</div>
         <div><kbd>Пробел</kbd> уворот <span class="muted">(30 вын.)</span></div>
-        <div><kbd>F</kbd> зелье • <kbd>E</kbd>/<kbd>Q</kbd> умения • <kbd>1–5</kbd> слоты • <kbd>N</kbd> сеть</div>
+        <div><kbd>F</kbd> зелье • <kbd>E</kbd> умение • <kbd>N</kbd> сеть</div>
       </aside>
     </footer>
 
@@ -483,119 +483,192 @@
       <div class="settings-card">
         <div class="net-header">
           <div>
-            <div class="overlay-subtitle">ЗВУК И ИНТЕРФЕЙС</div>
+            <div class="overlay-subtitle">АУДИО, ВИЗУАЛ И УПРАВЛЕНИЕ</div>
             <h2>НАСТРОЙКИ</h2>
           </div>
           <button id="btn-settings-x" class="icon-btn" title="Закрыть (Esc)">✕</button>
         </div>
 
-        <div class="settings-group">
-          <div class="section-title">АУДИО</div>
+        <div class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+          <button type="button" class="settings-tab-btn active" id="settings-tab-btn-audio" data-settings-tab="tab-audio" role="tab" aria-selected="true">Аудио</button>
+          <button type="button" class="settings-tab-btn" id="settings-tab-btn-visual" data-settings-tab="tab-visual" role="tab" aria-selected="false">Визуал и подсказки</button>
+          <button type="button" class="settings-tab-btn" id="settings-tab-btn-controls" data-settings-tab="tab-controls" role="tab" aria-selected="false">Управление</button>
+        </div>
 
-          <div class="setting-row">
-            <label class="toggle-label" for="set-music-enabled">
-              <input type="checkbox" id="set-music-enabled" checked />
-              <span>Музыка (эмбиент арены)</span>
-            </label>
-            <div class="slider-wrap">
-              <input type="range" id="set-music-vol" min="0" max="100" value="45" />
-              <span id="set-music-vol-val" class="slider-val">45%</span>
+        <!-- Вкладка 1: Аудио -->
+        <div id="tab-audio" class="settings-tab-panel" role="tabpanel">
+          <div class="settings-group">
+            <div class="section-title">МИКШЕР КАНАЛОВ</div>
+
+            <div class="audio-toggles-row">
+              <label class="toggle-label" for="set-music-enabled">
+                <input type="checkbox" id="set-music-enabled" checked />
+                <span>Музыка арены</span>
+              </label>
+              <label class="toggle-label" for="set-sfx-enabled">
+                <input type="checkbox" id="set-sfx-enabled" checked />
+                <span>Звуковые эффекты (SFX)</span>
+              </label>
             </div>
-          </div>
 
-          <div class="setting-row">
-            <label class="toggle-label" for="set-sfx-enabled">
-              <input type="checkbox" id="set-sfx-enabled" checked />
-              <span>Звуки боя (SFX)</span>
-            </label>
-            <div class="slider-wrap">
-              <input type="range" id="set-sfx-vol" min="0" max="100" value="85" />
-              <span id="set-sfx-vol-val" class="slider-val">85%</span>
+            <div class="setting-row audio-channel-row">
+              <div class="audio-channel-head">
+                <label class="audio-channel-label" for="set-master-vol">Общая громкость</label>
+                <span class="audio-channel-sub">Весь звук и музыка</span>
+              </div>
+              <div class="slider-wrap audio-slider-wrap">
+                <input type="range" id="set-master-vol" min="0" max="100" value="100" />
+                <span id="set-master-vol-val" class="slider-val">100%</span>
+                <button type="button" id="btn-test-master-vol" class="audio-test-btn" title="Проверить общую громкость" aria-label="Проверить общую громкость">🔊</button>
+              </div>
             </div>
-          </div>
 
-          <div class="setting-row-actions">
-            <button id="btn-mute-all" class="icon-btn">Отключить всю музыку и звуки</button>
+            <div class="setting-row audio-channel-row">
+              <div class="audio-channel-head">
+                <label class="audio-channel-label" for="set-music-vol">Музыка и эмбиент</label>
+                <span class="audio-channel-sub">Тёмный фон арены</span>
+              </div>
+              <div class="slider-wrap audio-slider-wrap">
+                <input type="range" id="set-music-vol" min="0" max="100" value="45" />
+                <span id="set-music-vol-val" class="slider-val">45%</span>
+                <span class="audio-test-spacer" aria-hidden="true"></span>
+              </div>
+            </div>
+
+            <div class="setting-row audio-channel-row">
+              <div class="audio-channel-head">
+                <label class="audio-channel-label" for="set-combat-vol">Удары и оружие</label>
+                <span class="audio-channel-sub">Взмахи, попадания, блок, парирование, звон брони</span>
+              </div>
+              <div class="slider-wrap audio-slider-wrap">
+                <input type="range" id="set-combat-vol" min="0" max="100" value="100" />
+                <span id="set-combat-vol-val" class="slider-val">100%</span>
+                <button type="button" id="btn-test-combat-vol" class="audio-test-btn" title="Пример звука удара" aria-label="Пример звука удара">🔊</button>
+              </div>
+            </div>
+
+            <div class="setting-row audio-channel-row">
+              <div class="audio-channel-head">
+                <label class="audio-channel-label" for="set-skills-vol">Способности и взрывы</label>
+                <span class="audio-channel-sub">Магия, взрывы, особые приёмы, рёв боссов</span>
+              </div>
+              <div class="slider-wrap audio-slider-wrap">
+                <input type="range" id="set-skills-vol" min="0" max="100" value="100" />
+                <span id="set-skills-vol-val" class="slider-val">100%</span>
+                <button type="button" id="btn-test-skills-vol" class="audio-test-btn" title="Пример звука способности" aria-label="Пример звука способности">🔊</button>
+              </div>
+            </div>
+
+            <div class="setting-row audio-channel-row">
+              <div class="audio-channel-head">
+                <label class="audio-channel-label" for="set-env-vol">Окружение и интерфейс</label>
+                <span class="audio-channel-sub">Перекаты, зелья, победа, поражение, меню</span>
+              </div>
+              <div class="slider-wrap audio-slider-wrap">
+                <input type="range" id="set-env-vol" min="0" max="100" value="100" />
+                <span id="set-env-vol-val" class="slider-val">100%</span>
+                <button type="button" id="btn-test-env-vol" class="audio-test-btn" title="Пример звука окружения" aria-label="Пример звука окружения">🔊</button>
+              </div>
+            </div>
+
+            <div class="setting-row-actions">
+              <button type="button" id="btn-mute-all" class="icon-btn">Отключить всю музыку и звуки</button>
+            </div>
           </div>
         </div>
 
-        <div class="settings-group">
-          <div class="section-title">ПОДСКАЗКИ И ВИЗУАЛ</div>
+        <!-- Вкладка 2: Визуал и подсказки -->
+        <div id="tab-visual" class="settings-tab-panel hidden" role="tabpanel">
+          <div class="settings-group">
+            <div class="section-title">ЭФФЕКТЫ И КАМЕРА</div>
 
-          <div class="setting-row">
-            <label class="toggle-label" for="set-controls-hint">
-              <input type="checkbox" id="set-controls-hint" checked />
-              <span>Подсказки по клавишам внизу справа</span>
-            </label>
-          </div>
+            <div class="setting-row">
+              <label class="toggle-label" for="set-flash-intensity">
+                <span>Яркость ослепляющей вспышки (флешки)</span>
+              </label>
+              <div class="slider-wrap">
+                <input type="range" id="set-flash-intensity" min="0" max="100" value="60" />
+                <span id="set-flash-intensity-val" class="slider-val">60%</span>
+              </div>
+            </div>
 
-          <div class="setting-row">
-            <label class="toggle-label" for="set-combat-log">
-              <input type="checkbox" id="set-combat-log" checked />
-              <span>Боевой лог событий в левом верхнем углу</span>
-            </label>
-          </div>
-
-          <div class="setting-row">
-            <label class="toggle-label" for="set-telegraphs">
-              <input type="checkbox" id="set-telegraphs" checked />
-              <span>Подсказки прицеливания, каста заклинаний и атак</span>
-            </label>
-            <span class="setting-note">Полоски здоровья и выносливости всегда остаются видимыми.</span>
-          </div>
-
-          <div class="setting-row">
-            <label class="toggle-label" for="set-aim-trajectory">
-              <input type="checkbox" id="set-aim-trajectory" checked />
-              <span>Показывать траекторию выстрела (Лучник / Маг)</span>
-            </label>
-          </div>
-
-          <div class="setting-row">
-            <label class="toggle-label" for="set-hide-opp-trajectory">
-              <input type="checkbox" id="set-hide-opp-trajectory" checked />
-              <span>Скрывать траекторию выстрела у соперников в PvP</span>
-            </label>
-            <span class="setting-note">Траекторию видит только сам игрок за Лучника или Мага.</span>
-          </div>
-
-          <div class="setting-row">
-            <label class="toggle-label" for="set-flash-intensity">
-              <span>Яркость ослепляющей вспышки (флешки)</span>
-            </label>
-            <div class="slider-wrap">
-              <input type="range" id="set-flash-intensity" min="0" max="100" value="60" />
-              <span id="set-flash-intensity-val" class="slider-val">60%</span>
+            <div class="setting-row">
+              <label class="toggle-label" for="set-hit-cinematics">
+                <input type="checkbox" id="set-hit-cinematics" checked />
+                <span>Кинематографичные удары (приближение камеры и замедление времени)</span>
+              </label>
             </div>
           </div>
 
-          <div class="setting-row">
-            <label class="toggle-label" for="set-hit-cinematics">
-              <input type="checkbox" id="set-hit-cinematics" checked />
-              <span>Кинематографичные удары (приближение камеры и замедление времени)</span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <label class="toggle-label" for="set-separate-super-btn">
-              <input type="checkbox" id="set-separate-super-btn" checked />
-              <span>Отдельная кнопка супер-приёмов (4-й слот HUD)</span>
-            </label>
-            <span class="setting-note">Вкл: запуск супер-приёмов по клавише (по умолч. R) и иконка в HUD. Выкл: у Годжо/Сукуны работает удержание E.</span>
-          </div>
-          <div class="setting-row-actions">
-            <button id="btn-settings-fullscreen" class="icon-btn">Переключить полный экран</button>
+          <div class="settings-group">
+            <div class="section-title">ПОДСКАЗКИ И ИНТЕРФЕЙС</div>
+
+            <div class="setting-row">
+              <label class="toggle-label" for="set-controls-hint">
+                <input type="checkbox" id="set-controls-hint" checked />
+                <span>Подсказки по клавишам внизу справа</span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <label class="toggle-label" for="set-combat-log">
+                <input type="checkbox" id="set-combat-log" checked />
+                <span>Боевой лог событий в левом верхнем углу</span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <label class="toggle-label" for="set-telegraphs">
+                <input type="checkbox" id="set-telegraphs" checked />
+                <span>Подсказки прицеливания, каста заклинаний и атак</span>
+              </label>
+              <span class="setting-note">Полоски здоровья и выносливости всегда остаются видимыми.</span>
+            </div>
+
+            <div class="setting-row">
+              <label class="toggle-label" for="set-aim-trajectory">
+                <input type="checkbox" id="set-aim-trajectory" checked />
+                <span>Показывать траекторию выстрела (Лучник / Маг)</span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <label class="toggle-label" for="set-hide-opp-trajectory">
+                <input type="checkbox" id="set-hide-opp-trajectory" checked />
+                <span>Скрывать траекторию выстрела у соперников в PvP</span>
+              </label>
+              <span class="setting-note">Траекторию видит только сам игрок за Лучника или Мага.</span>
+            </div>
+
+            <div id="row-separate-super-btn" class="setting-row hidden">
+              <label class="toggle-label" for="set-separate-super-btn">
+                <input type="checkbox" id="set-separate-super-btn" checked />
+                <span id="label-separate-super-btn">Отдельная кнопка супер-приёма (R)</span>
+              </label>
+              <span id="note-separate-super-btn" class="setting-note">Вкл: запуск супер-приёма по отдельной клавише (по умолч. R) и иконка в HUD.</span>
+            </div>
+
+            <div class="setting-row-actions">
+              <button type="button" id="btn-settings-fullscreen" class="icon-btn">Переключить полный экран</button>
+            </div>
           </div>
         </div>
 
-        <div class="settings-group">
-          <div class="section-title">УПРАВЛЕНИЕ (НАЖМИТЕ НА КЛАВИШУ, ЧТОБЫ ИЗМЕНИТЬ)</div>
-          <div id="keybinds-list" class="keybinds-list"></div>
-          <span class="setting-note">Мышь: ЛКМ — атака, ПКМ — блок / особый приём • E / Q — умения • Esc — меню.</span>
+        <!-- Вкладка 3: Управление -->
+        <div id="tab-controls" class="settings-tab-panel hidden" role="tabpanel">
+          <div class="settings-group">
+            <div class="section-title">НАЗНАЧЕНИЕ КЛАВИШ (НАЖМИТЕ ДЛЯ ИЗМЕНЕНИЯ)</div>
+            <div id="keybinds-list" class="keybinds-list"></div>
+            <span id="controls-hint-note" class="setting-note">Мышь: ЛКМ — атака, ПКМ — блок / особый приём • E — умение • Esc — меню.</span>
+            <div class="setting-row-actions">
+              <button type="button" id="btn-keybinds-reset" class="icon-btn">Сбросить клавиши по умолчанию</button>
+            </div>
+          </div>
         </div>
 
         <div class="settings-footer">
-          <button id="btn-settings-reset" class="icon-btn">Сбросить</button>
-          <button id="btn-settings-close" class="primary-btn">ГОТОВО</button>
+          <button type="button" id="btn-settings-reset" class="icon-btn">Сбросить всё</button>
+          <button type="button" id="btn-settings-close" class="primary-btn">ГОТОВО</button>
         </div>
       </div>
     </div>

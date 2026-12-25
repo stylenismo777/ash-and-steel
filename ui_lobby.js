@@ -1202,9 +1202,7 @@ function handleUnlockJjkHeroes() {
   syncSecretJjkUi();
   renderMapSelectButtons();
   if (window.GameSettings) {
-    const st = window.GameSettings.get();
-    renderKeybindsUi(st);
-    renderControlsHint(st);
+    applySettingsToUi(window.GameSettings.get());
   }
   if (isHeroSelectOpen()) renderHeroListButtons();
   if (isProgressModalOpen()) renderProgressModal();
@@ -1238,6 +1236,9 @@ function handleUnlockFriendsHeroes() {
     addLogLocal('Открыта секретная вкладка «Свои герои» (код 777): Падший Паладин доступен в выборе героев и на Полигоне!', 'gold');
   }
   syncSecretFriendsUi();
+  if (window.GameSettings) {
+    applySettingsToUi(window.GameSettings.get());
+  }
   if (isHeroSelectOpen()) renderHeroListButtons();
   if (isProgressModalOpen()) renderProgressModal();
   if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
@@ -1447,8 +1448,28 @@ function closeMainMenu() {
   ui.mainMenu.classList.add('hidden');
 }
 
+let activeSettingsTab = 'tab-audio';
+
+function switchSettingsTab(tabId) {
+  activeSettingsTab = tabId || 'tab-audio';
+  listeningKeybindAction = null;
+  if (ui.settingsTabBtns) {
+    for (const btn of ui.settingsTabBtns) {
+      const isAct = btn.dataset.settingsTab === activeSettingsTab;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    }
+  }
+  if (ui.settingsTabPanels) {
+    for (const panel of ui.settingsTabPanels) {
+      panel.classList.toggle('hidden', panel.id !== activeSettingsTab);
+    }
+  }
+}
+
 function openSettingsModal(fromMenu = isMainMenuOpen()) {
   settingsOpenedFromMenu = !!fromMenu;
+  switchSettingsTab(activeSettingsTab);
   applySettingsToUi(window.GameSettings.get());
   ui.settingsModal.classList.remove('hidden');
 }
@@ -1682,18 +1703,41 @@ let listeningKeybindAction = null;
 function renderKeybindsUi(st) {
   if (!ui.keybindsList) return;
   const kb = st.keybinds || window.GameSettings.DEFAULT_KEYBINDS;
-  const secretVisible = isJjkUnlocked();
-  const visibleItems = window.GameSettings.KEYBIND_LABELS.filter((item) => secretVisible || !item.secretOnly);
+  const jjkUnlocked = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+  const friendsUnlocked = typeof isFriendsHeroesUnlocked === 'function' && isFriendsHeroesUnlocked();
+  const anySecret = jjkUnlocked || friendsUnlocked;
+
+  const visibleItems = window.GameSettings.KEYBIND_LABELS.filter((item) => {
+    if (item.jjkOnly) return jjkUnlocked;
+    if (item.secretAny) return anySecret;
+    if (item.secretOnly) return jjkUnlocked;
+    return true;
+  });
+
   ui.keybindsList.innerHTML = visibleItems.map((item) => {
     const isListening = listeningKeybindAction === item.action;
     const labelText = isListening ? 'Нажмите...' : window.GameSettings.formatKeyCode(kb[item.action]);
+    let itemLabel = item.label;
+    if (item.action === 'superSkill') {
+      itemLabel = jjkUnlocked ? 'Супер-приём (4-й слот)' : 'Супер-приём (R)';
+    }
     return `
       <div class="keybind-row">
-        <span>${item.label}</span>
-        <button class="keybind-btn ${isListening ? 'listening' : ''}" data-action="${item.action}">${labelText}</button>
+        <span>${itemLabel}</span>
+        <button type="button" class="keybind-btn ${isListening ? 'listening' : ''}" data-action="${item.action}">${labelText}</button>
       </div>
     `;
   }).join('');
+
+  if (ui.controlsHintNote) {
+    if (jjkUnlocked) {
+      ui.controlsHintNote.textContent = 'Мышь: ЛКМ — атака, ПКМ — блок / особый приём • E / Q / R — умения • 1–5 — слоты • Esc — меню.';
+    } else if (friendsUnlocked) {
+      ui.controlsHintNote.textContent = 'Мышь: ЛКМ — атака, ПКМ — блок / особый приём • E / R — умения • Esc — меню.';
+    } else {
+      ui.controlsHintNote.textContent = 'Мышь: ЛКМ — атака, ПКМ — блок / особый приём • E — умение • Esc — меню.';
+    }
+  }
 
   for (const btn of ui.keybindsList.querySelectorAll('.keybind-btn')) {
     btn.addEventListener('click', () => {
@@ -1708,11 +1752,15 @@ function renderControlsHint(st) {
   if (!ui.controlsHint) return;
   const kb = st.keybinds || window.GameSettings.DEFAULT_KEYBINDS;
   const fmt = window.GameSettings.formatKeyCode;
-  const skillHint = isJjkUnlocked()
+  const jjkUnlocked = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+  const friendsUnlocked = typeof isFriendsHeroesUnlocked === 'function' && isFriendsHeroesUnlocked();
+  const skillHint = jjkUnlocked
     ? st.separateSuperBtn !== false
       ? `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd>/<kbd>${fmt(kb.superSkill || 'KeyR')}</kbd> умения`
       : `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.extraSkill || 'KeyQ')}</kbd> умения`
-    : `<kbd>${fmt(kb.skill || 'KeyE')}</kbd> умение`;
+    : friendsUnlocked && st.separateSuperBtn !== false
+      ? `<kbd>${fmt(kb.skill || 'KeyE')}</kbd>/<kbd>${fmt(kb.superSkill || 'KeyR')}</kbd> умения`
+      : `<kbd>${fmt(kb.skill || 'KeyE')}</kbd> умение`;
   ui.controlsHint.innerHTML = `
     <div><kbd>${fmt(kb.moveUp)}</kbd><kbd>${fmt(kb.moveLeft)}</kbd><kbd>${fmt(kb.moveDown)}</kbd><kbd>${fmt(kb.moveRight)}</kbd> шаг</div>
     <div><kbd>ЛКМ</kbd> атака</div>
@@ -1729,17 +1777,57 @@ function applySettingsToUi(st) {
   renderControlsHint(st);
   renderKeybindsUi(st);
 
+  const masterVal = typeof st.masterVol === 'number' ? st.masterVol : 1.0;
+  const musicVal = typeof st.musicVol === 'number' ? st.musicVol : (typeof st.musicVolume === 'number' ? st.musicVolume : 0.45);
+  const combatVal = typeof st.combatVol === 'number' ? st.combatVol : 1.0;
+  const skillsVal = typeof st.skillsVol === 'number' ? st.skillsVol : 1.0;
+  const envVal = typeof st.envVol === 'number' ? st.envVol : 1.0;
+
+  if (ui.setMasterVol && ui.setMasterVolVal) {
+    const pct = Math.round(masterVal * 100);
+    ui.setMasterVol.value = String(pct);
+    ui.setMasterVolVal.textContent = `${pct}%`;
+  }
+  if (ui.btnTestMasterVol) {
+    ui.btnTestMasterVol.disabled = !st.sfxEnabled || masterVal <= 0.001;
+  }
+
   ui.setMusicEnabled.checked = st.musicEnabled;
-  const mPct = Math.round(st.musicVolume * 100);
+  const mPct = Math.round(musicVal * 100);
   ui.setMusicVol.value = String(mPct);
   ui.setMusicVolVal.textContent = `${mPct}%`;
   ui.setMusicVol.disabled = !st.musicEnabled;
 
   ui.setSfxEnabled.checked = st.sfxEnabled;
-  const sPct = Math.round(st.sfxVolume * 100);
-  ui.setSfxVol.value = String(sPct);
-  ui.setSfxVolVal.textContent = `${sPct}%`;
-  ui.setSfxVol.disabled = !st.sfxEnabled;
+  if (ui.setCombatVol && ui.setCombatVolVal) {
+    const pct = Math.round(combatVal * 100);
+    ui.setCombatVol.value = String(pct);
+    ui.setCombatVolVal.textContent = `${pct}%`;
+    ui.setCombatVol.disabled = !st.sfxEnabled;
+  }
+  if (ui.btnTestCombatVol) {
+    ui.btnTestCombatVol.disabled = !st.sfxEnabled || masterVal <= 0.001 || combatVal <= 0.001;
+  }
+
+  if (ui.setSkillsVol && ui.setSkillsVolVal) {
+    const pct = Math.round(skillsVal * 100);
+    ui.setSkillsVol.value = String(pct);
+    ui.setSkillsVolVal.textContent = `${pct}%`;
+    ui.setSkillsVol.disabled = !st.sfxEnabled;
+  }
+  if (ui.btnTestSkillsVol) {
+    ui.btnTestSkillsVol.disabled = !st.sfxEnabled || masterVal <= 0.001 || skillsVal <= 0.001;
+  }
+
+  if (ui.setEnvVol && ui.setEnvVolVal) {
+    const pct = Math.round(envVal * 100);
+    ui.setEnvVol.value = String(pct);
+    ui.setEnvVolVal.textContent = `${pct}%`;
+    ui.setEnvVol.disabled = !st.sfxEnabled;
+  }
+  if (ui.btnTestEnvVol) {
+    ui.btnTestEnvVol.disabled = !st.sfxEnabled || masterVal <= 0.001 || envVal <= 0.001;
+  }
 
   ui.setControlsHint.checked = st.showControlsHint;
   ui.setCombatLog.checked = st.showCombatLog;
@@ -1755,11 +1843,31 @@ function applySettingsToUi(st) {
   if (ui.setHitCinematics) {
     ui.setHitCinematics.checked = st.enableHitCinematics !== false;
   }
+
+  const jjkUnlocked = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+  const friendsUnlocked = typeof isFriendsHeroesUnlocked === 'function' && isFriendsHeroesUnlocked();
+  const anySecretUnlocked = jjkUnlocked || friendsUnlocked;
+  if (ui.rowSeparateSuperBtn) {
+    ui.rowSeparateSuperBtn.classList.toggle('hidden', !anySecretUnlocked);
+  }
+  if (ui.labelSeparateSuperBtn) {
+    ui.labelSeparateSuperBtn.textContent = jjkUnlocked
+      ? 'Отдельная кнопка супер-приёмов (4-й слот HUD)'
+      : 'Отдельная кнопка супер-приёма (R)';
+  }
+  if (ui.noteSeparateSuperBtn) {
+    ui.noteSeparateSuperBtn.textContent = jjkUnlocked
+      ? 'Вкл: запуск супер-приёмов по клавише (по умолч. R) и иконка в HUD. Выкл: у Годжо/Сукуны работает удержание E.'
+      : 'Вкл: запуск супер-приёма по отдельной клавише (по умолч. R) и иконка в HUD.';
+  }
   if (ui.setSeparateSuperBtn) {
     ui.setSeparateSuperBtn.checked = st.separateSuperBtn !== false;
   }
 
-  const anyAudioOn = (st.musicEnabled && st.musicVolume > 0) || (st.sfxEnabled && st.sfxVolume > 0);
+  const anySfxChannelOn = combatVal > 0 || skillsVal > 0 || envVal > 0;
+  const anyAudioOn =
+    masterVal > 0 &&
+    ((st.musicEnabled && musicVal > 0) || (st.sfxEnabled && anySfxChannelOn));
   ui.btnMuteAll.textContent = anyAudioOn ? 'Отключить всю музыку и звуки' : 'Включить музыку и звуки';
 }
 
@@ -2054,11 +2162,21 @@ window.addEventListener('keyup', (e) => {
 
 function toggleSound() {
   const st = window.GameSettings.get();
-  const anyOn = (st.musicEnabled && st.musicVolume > 0) || (st.sfxEnabled && st.sfxVolume > 0);
-  window.GameSettings.set({
+  const masterVal = typeof st.masterVol === 'number' ? st.masterVol : 1.0;
+  const musicVal = typeof st.musicVol === 'number' ? st.musicVol : st.musicVolume;
+  const anySfxOn =
+    (typeof st.combatVol === 'number' ? st.combatVol : 1.0) > 0 ||
+    (typeof st.skillsVol === 'number' ? st.skillsVol : 1.0) > 0 ||
+    (typeof st.envVol === 'number' ? st.envVol : 1.0) > 0;
+  const anyOn = masterVal > 0 && ((st.musicEnabled && musicVal > 0) || (st.sfxEnabled && anySfxOn));
+  const patch = {
     musicEnabled: !anyOn,
     sfxEnabled: !anyOn
-  });
+  };
+  if (!anyOn && masterVal <= 0.001) {
+    patch.masterVol = 1.0;
+  }
+  window.GameSettings.set(patch);
 }
 
 function toggleAiDebug() {
@@ -2391,7 +2509,32 @@ if (ui.btnProgressReset) {
 ui.btnSettingsX.addEventListener('click', () => closeSettingsModal());
 ui.btnSettingsClose.addEventListener('click', () => closeSettingsModal());
 ui.btnSettingsReset.addEventListener('click', () => window.GameSettings.reset());
+if (ui.btnKeybindsReset) {
+  ui.btnKeybindsReset.addEventListener('click', () => {
+    listeningKeybindAction = null;
+    window.GameSettings.resetKeybinds();
+  });
+}
+if (ui.settingsTabBtns) {
+  for (const btn of ui.settingsTabBtns) {
+    btn.addEventListener('click', () => {
+      switchSettingsTab(btn.dataset.settingsTab);
+    });
+  }
+}
 ui.btnMuteAll.addEventListener('click', toggleSound);
+
+if (ui.setMasterVol) {
+  ui.setMasterVol.addEventListener('input', () => {
+    window.GameSettings.set({ masterVol: Number(ui.setMasterVol.value) / 100 });
+  });
+  ui.setMasterVol.addEventListener('change', () => {
+    sfx.playChannelTest('master');
+  });
+}
+if (ui.btnTestMasterVol) {
+  ui.btnTestMasterVol.addEventListener('click', () => sfx.playChannelTest('master'));
+}
 
 ui.setMusicEnabled.addEventListener('change', () => {
   window.GameSettings.set({ musicEnabled: ui.setMusicEnabled.checked });
@@ -2399,7 +2542,7 @@ ui.setMusicEnabled.addEventListener('change', () => {
 });
 
 ui.setMusicVol.addEventListener('input', () => {
-  window.GameSettings.set({ musicVolume: Number(ui.setMusicVol.value) / 100 });
+  window.GameSettings.set({ musicVol: Number(ui.setMusicVol.value) / 100 });
 });
 
 ui.setSfxEnabled.addEventListener('change', () => {
@@ -2407,9 +2550,41 @@ ui.setSfxEnabled.addEventListener('change', () => {
   if (ui.setSfxEnabled.checked) sfx.ensureContext();
 });
 
-ui.setSfxVol.addEventListener('input', () => {
-  window.GameSettings.set({ sfxVolume: Number(ui.setSfxVol.value) / 100 });
-});
+if (ui.setCombatVol) {
+  ui.setCombatVol.addEventListener('input', () => {
+    window.GameSettings.set({ combatVol: Number(ui.setCombatVol.value) / 100 });
+  });
+  ui.setCombatVol.addEventListener('change', () => {
+    sfx.playChannelTest('combat');
+  });
+}
+if (ui.btnTestCombatVol) {
+  ui.btnTestCombatVol.addEventListener('click', () => sfx.playChannelTest('combat'));
+}
+
+if (ui.setSkillsVol) {
+  ui.setSkillsVol.addEventListener('input', () => {
+    window.GameSettings.set({ skillsVol: Number(ui.setSkillsVol.value) / 100 });
+  });
+  ui.setSkillsVol.addEventListener('change', () => {
+    sfx.playChannelTest('skills');
+  });
+}
+if (ui.btnTestSkillsVol) {
+  ui.btnTestSkillsVol.addEventListener('click', () => sfx.playChannelTest('skills'));
+}
+
+if (ui.setEnvVol) {
+  ui.setEnvVol.addEventListener('input', () => {
+    window.GameSettings.set({ envVol: Number(ui.setEnvVol.value) / 100 });
+  });
+  ui.setEnvVol.addEventListener('change', () => {
+    sfx.playChannelTest('env');
+  });
+}
+if (ui.btnTestEnvVol) {
+  ui.btnTestEnvVol.addEventListener('click', () => sfx.playChannelTest('env'));
+}
 if (ui.setFlashIntensity) {
   ui.setFlashIntensity.addEventListener('input', () => {
     window.GameSettings.set({ flashIntensity: Number(ui.setFlashIntensity.value) / 100 });
