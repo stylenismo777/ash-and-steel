@@ -2410,9 +2410,179 @@
     }
   }
 
+  function drawBarrelExplosions(ctx, explosions, gameTime) {
+    if (!ctx || !Array.isArray(explosions) || explosions.length === 0) return;
+
+    for (const ex of explosions) {
+      if (!ex || ex.life <= 0) continue;
+      const maxLife = Math.max(0.01, ex.maxLife || 0.88);
+      const prog = clamp(1 - ex.life / maxLife, 0, 1);
+      const rad = ex.radius || 108;
+      const seed = ex.seed || 77;
+      const rand = (n) => hash2(seed + n * 13.7, n * 5.3 + 1.9);
+
+      ctx.save();
+      ctx.translate(ex.x, ex.y);
+
+      // 1. Стремительная горячая ударная волна (0.00 -> 0.45)
+      if (prog < 0.48) {
+        const wp = prog / 0.48;
+        const ease = 1 - Math.pow(1 - wp, 2.6);
+        const waveR = lerp(18, rad * 1.12, ease);
+        const wa = (1 - wp) * 0.85;
+
+        ctx.strokeStyle = `rgba(255, 198, 92, ${(wa * 0.9).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, 9 * (1 - wp));
+        ctx.beginPath();
+        ctx.arc(0, 0, waveR, 0, TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 86, 28, ${(wa * 0.65).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1, 16 * (1 - wp));
+        ctx.beginPath();
+        ctx.arc(0, 0, waveR * 0.92, 0, TAU);
+        ctx.stroke();
+      }
+
+      // 2. Густой многослойный огненный шар (0.00 -> 0.68)
+      if (prog < 0.68) {
+        const fp = prog / 0.68;
+        const fireFade = Math.pow(1 - fp, 1.35);
+        const coreR = rad * (0.34 + 0.56 * Math.sin(Math.min(1, fp * 1.45) * Math.PI * 0.5));
+
+        // Внешнее красное зарево
+        const outerG = ctx.createRadialGradient(0, 0, coreR * 0.1, 0, 0, coreR * 1.25);
+        outerG.addColorStop(0, `rgba(255, 246, 190, ${(0.95 * fireFade).toFixed(3)})`);
+        outerG.addColorStop(0.32, `rgba(255, 152, 38, ${(0.88 * fireFade).toFixed(3)})`);
+        outerG.addColorStop(0.68, `rgba(218, 52, 18, ${(0.56 * fireFade).toFixed(3)})`);
+        outerG.addColorStop(1, 'rgba(140, 20, 10, 0)');
+        ctx.fillStyle = outerG;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR * 1.25, 0, TAU);
+        ctx.fill();
+
+        // 7 клубов пламени по кругу, вылетающих наружу
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * TAU + (rand(i + 1) - 0.5) * 0.42;
+          const distFrac = (0.22 + 0.55 * (1 - Math.pow(1 - fp, 2))) * (0.78 + rand(i + 20) * 0.35);
+          const fx = Math.cos(a) * rad * distFrac;
+          const fy = Math.sin(a) * rad * distFrac - fp * 12;
+          const puffR = (20 + rand(i + 40) * 16) * (0.7 + fp * 0.55) * (1 - fp * 0.35);
+          const pg = ctx.createRadialGradient(fx, fy, puffR * 0.12, fx, fy, puffR);
+          pg.addColorStop(0, `rgba(255, 236, 148, ${(0.85 * fireFade).toFixed(3)})`);
+          pg.addColorStop(0.45, `rgba(255, 118, 28, ${(0.72 * fireFade).toFixed(3)})`);
+          pg.addColorStop(1, 'rgba(180, 32, 12, 0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.arc(fx, fy, puffR, 0, TAU);
+          ctx.fill();
+        }
+      }
+
+      // 3. Ослепительная вспышка в центре на старте (0.00 -> 0.22)
+      if (prog < 0.22) {
+        const sp = prog / 0.22;
+        const sa = Math.pow(1 - sp, 1.4);
+        const sr = rad * (0.28 + sp * 0.36);
+        const sg = ctx.createRadialGradient(0, 0, 2, 0, 0, sr);
+        sg.addColorStop(0, `rgba(255, 255, 250, ${(0.98 * sa).toFixed(3)})`);
+        sg.addColorStop(0.5, `rgba(255, 240, 160, ${(0.75 * sa).toFixed(3)})`);
+        sg.addColorStop(1, 'rgba(255, 180, 60, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(0, 0, sr, 0, TAU);
+        ctx.fill();
+      }
+
+      // 4. Клубы густого тёмного дыма (поднимаются и рассеиваются до 1.0)
+      if (prog > 0.08) {
+        const dp = clamp((prog - 0.08) / 0.92, 0, 1);
+        const smokeAlpha = Math.sin(Math.min(1, dp * 2.2) * Math.PI * 0.5) * Math.pow(1 - dp, 1.15);
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * TAU + rand(i + 80) * 0.6;
+          const distR = rad * (0.18 + dp * 0.62) * (0.65 + rand(i + 95) * 0.5);
+          const sx = Math.cos(a) * distR;
+          const sy = Math.sin(a) * distR - dp * 24;
+          const sr = (16 + rand(i + 110) * 14) * (0.65 + dp * 0.75);
+          const dg = ctx.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr);
+          dg.addColorStop(0, `rgba(28, 22, 20, ${(0.62 * smokeAlpha).toFixed(3)})`);
+          dg.addColorStop(0.6, `rgba(42, 32, 28, ${(0.34 * smokeAlpha).toFixed(3)})`);
+          dg.addColorStop(1, 'rgba(20, 16, 16, 0)');
+          ctx.fillStyle = dg;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, TAU);
+          ctx.fill();
+        }
+      }
+
+      // 5. Разлетающиеся деревянные доски-клёпки и гнутые железные обручи бочки!
+      const debAlpha = clamp(1 - Math.max(0, prog - 0.55) / 0.45, 0, 1);
+      if (debAlpha > 0.02) {
+        ctx.globalAlpha = debAlpha;
+        // 8 деревянных щепок/досок
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU + (rand(i + 150) - 0.5) * 0.45;
+          const spd = 0.65 + rand(i + 170) * 0.6;
+          const travel = rad * 1.08 * spd * (1 - Math.pow(1 - prog, 1.9));
+          const arcZ = Math.sin(Math.min(1, prog * 1.25) * Math.PI) * (22 + rand(i + 190) * 24);
+          const dx = Math.cos(a) * travel;
+          const dy = Math.sin(a) * travel;
+          const spin = a + prog * (6 + rand(i + 210) * 8) * (i % 2 === 0 ? 1 : -1);
+
+          // Тень на земле
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(dx, dy + 4, 6, 2.6, 0, 0, TAU);
+          ctx.fill();
+
+          // Сама доска в полёте
+          ctx.save();
+          ctx.translate(dx, dy - arcZ);
+          ctx.rotate(spin);
+          ctx.fillStyle = i % 3 === 0 ? '#9c361e' : '#734525';
+          ctx.strokeStyle = '#1e1008';
+          ctx.lineWidth = 1.2;
+          ctx.fillRect(-7, -2.4, 14, 4.8);
+          ctx.strokeRect(-7, -2.4, 14, 4.8);
+          ctx.restore();
+        }
+
+        // 4 обломка железных обручей
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * TAU + 0.4 + rand(i + 240) * 0.5;
+          const travel = rad * (0.72 + rand(i + 260) * 0.45) * (1 - Math.pow(1 - prog, 2.1));
+          const arcZ = Math.sin(Math.min(1, prog * 1.15) * Math.PI) * (18 + rand(i + 280) * 18);
+          const rx = Math.cos(a) * travel;
+          const ry = Math.sin(a) * travel - arcZ;
+          const spin = a + prog * 9 * (i % 2 === 0 ? 1 : -1);
+
+          ctx.save();
+          ctx.translate(rx, ry);
+          ctx.rotate(spin);
+          ctx.strokeStyle = '#4a525a';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, -0.7, 0.7);
+          ctx.stroke();
+          ctx.strokeStyle = '#aeb8c2';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, -0.5, 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.restore();
+    }
+  }
+
   window.Ch2ForestRenderer = {
     renderMap,
     drawAmbient,
-    drawHazards
+    drawHazards,
+    drawBarrelExplosions
   };
 })();

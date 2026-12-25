@@ -85,6 +85,9 @@ function updateEffects(dt) {
   if (typeof updateArenaFractures === 'function') {
     updateArenaFractures(dt);
   }
+  if (typeof updateBarrelExplosions === 'function') {
+    updateBarrelExplosions(dt);
+  }
 }
 
 // ============================================================================
@@ -3753,6 +3756,9 @@ function render() {
     window.StylenismoRenderer.drawOverlayEffects(ctx, gameTime);
   }
   drawFireRings();
+  if (typeof drawBarrelExplosions === 'function') {
+    drawBarrelExplosions(ctx, gameTime);
+  }
 
   window.VfxRenderer.drawParticles(ctx, particles);
   window.VfxRenderer.drawAmbientEmbers(ctx, cam, CANVAS_W, CANVAS_H, currentMap, gameTime);

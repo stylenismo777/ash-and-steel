@@ -1441,6 +1441,11 @@ function handleNetworkEvent(ev) {
         theme: ev.theme || 'flame'
       });
       break;
+    case 'barrelBoom':
+      if (typeof spawnBarrelExplosionLocal === 'function') {
+        spawnBarrelExplosionLocal(ev.x, ev.y, ev.radius, ev.seed);
+      }
+      break;
     case 'sparks':
       spawnSparksLocal(ev.x, ev.y, ev.angle, ev.color, ev.count, ev.speed);
       break;

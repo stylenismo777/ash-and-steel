@@ -3,6 +3,7 @@
 
 let arenaSpringTraps = [];
 let arenaRollingBarrels = [];
+let arenaBarrelExplosions = [];
 let ch2BarrelTimer = 0;
 let ch2BarrelGuaranteed = false;
 let arenaHazardNextId = 1;
@@ -21,8 +22,46 @@ function isCh2NormalForestMap(map) {
 function clearArenaHazards() {
   arenaSpringTraps.length = 0;
   arenaRollingBarrels.length = 0;
+  arenaBarrelExplosions.length = 0;
   ch2BarrelTimer = 0;
   ch2BarrelGuaranteed = false;
+}
+
+function spawnBarrelExplosionLocal(x, y, radius = BARREL_EXPLODE_RADIUS, seed = 0) {
+  const dur = 0.88;
+  arenaBarrelExplosions.push({
+    x: Math.round(x),
+    y: Math.round(y),
+    radius: Math.round(radius || BARREL_EXPLODE_RADIUS),
+    life: dur,
+    maxLife: dur,
+    seed: seed || Math.floor(Math.random() * 100000) + 1
+  });
+  if (arenaBarrelExplosions.length > 8) {
+    arenaBarrelExplosions.shift();
+  }
+}
+
+function emitBarrelExplosion(x, y, radius = BARREL_EXPLODE_RADIUS) {
+  const seed = Math.floor(Math.random() * 100000) + 1;
+  spawnBarrelExplosionLocal(x, y, radius, seed);
+  sendNetEvent({ k: 'barrelBoom', x: Math.round(x), y: Math.round(y), radius: Math.round(radius), seed });
+}
+
+function updateBarrelExplosions(dt) {
+  for (let i = arenaBarrelExplosions.length - 1; i >= 0; i--) {
+    arenaBarrelExplosions[i].life -= dt;
+    if (arenaBarrelExplosions[i].life <= 0) {
+      arenaBarrelExplosions.splice(i, 1);
+    }
+  }
+}
+
+function drawBarrelExplosions(c, timeNow) {
+  if (arenaBarrelExplosions.length === 0) return;
+  if (window.Ch2ForestRenderer && typeof window.Ch2ForestRenderer.drawBarrelExplosions === 'function') {
+    window.Ch2ForestRenderer.drawBarrelExplosions(c, arenaBarrelExplosions, timeNow);
+  }
 }
 
 function nextBarrelDelay() {
@@ -231,7 +270,23 @@ function detonateRollingBarrel(barrel) {
   const bx = barrel.x;
   const by = barrel.y;
 
-  // Урон и отброс всем живым игрокам и врагам в радиусе 108 px
+  // Сначала гарантированно удаляем бочку и запускаем полный визуал + звук взрыва
+  const idx = arenaRollingBarrels.indexOf(barrel);
+  if (idx >= 0) arenaRollingBarrels.splice(idx, 1);
+
+  emitBarrelExplosion(bx, by, BARREL_EXPLODE_RADIUS);
+  emitFireRing(bx, by, BARREL_EXPLODE_RADIUS, 0.42, 'flame');
+  if (typeof emitImpactCrater === 'function') {
+    emitImpactCrater(bx, by, 78, 'fire');
+  }
+  emitParticles(bx, by, '#ff8e3c', 26, 95, 340, 0.28, 0.68, 4.2);
+  emitParticles(bx, by, '#ffe078', 16, 120, 380, 0.18, 0.48, 3.2);
+  emitParticles(bx, by, '#5e3820', 16, 80, 260, 0.34, 0.72, 4.0);
+  emitSfx('mineBlast');
+  emitShake(10, 0.32);
+  emitText(bx, by - 32, 'БАБАХ!', '#ff9648', 1.3);
+
+  // Затем применяем урон и отброс всем живым игрокам и врагам в радиусе 108 px
   const allTargets = [...players, ...enemies];
   for (const t of allTargets) {
     if (!t || t.state === 'dead') continue;
@@ -242,22 +297,20 @@ function detonateRollingBarrel(barrel) {
       const falloff = clamp(1 - d / (BARREL_EXPLODE_RADIUS + 40), 0.45, 1);
       const knock = 420 * falloff;
       const dmg = t.isPlayer ? 36 : 55;
+      if (t.isPlayer && t.state !== 'dodge') {
+        t.blocking = false;
+        t.state = 'spring_knock';
+        t.stateTimer = 0;
+        t.stateDuration = 0.22;
+        t.springKnockVx = Math.cos(ang) * knock;
+        t.springKnockVy = Math.sin(ang) * knock;
+        t.springJumpZ = 0;
+        t.vx = t.springKnockVx;
+        t.vy = t.springKnockVy;
+      }
       applyHazardDamageToEntity(t, dmg, Math.cos(ang) * knock, Math.sin(ang) * knock, true);
     }
   }
-
-  emitFireRing(bx, by, BARREL_EXPLODE_RADIUS, 0.34, 'flame');
-  if (typeof emitImpactCrater === 'function') {
-    emitImpactCrater(bx, by, 72, 'fire');
-  }
-  emitParticles(bx, by, '#ff8e3c', 22, 90, 320, 0.25, 0.62, 4.0);
-  emitParticles(bx, by, '#5e3820', 14, 70, 240, 0.3, 0.65, 3.6);
-  emitSfx('mineBlast');
-  emitShake(9, 0.28);
-  emitText(bx, by - 28, 'БАБАХ!', '#ff9648', 1.25);
-
-  const idx = arenaRollingBarrels.indexOf(barrel);
-  if (idx >= 0) arenaRollingBarrels.splice(idx, 1);
 }
 
 // Подрыв бочки ближней атакой игрока (вызывается из player.js)
@@ -384,10 +437,14 @@ function updateArenaHazards(dt) {
       continue;
     }
 
-    // Проверка столкновения с живыми игроками или мобами
+    // Проверка столкновения с живыми игроками или мобами (перекат и полёт позволяют уклониться)
     let hitEntity = false;
     for (const ent of entities) {
-      if (isEntityAirborneOrUntouchable(ent)) continue;
+      if (!ent || ent.state === 'dead') continue;
+      if (ent.state === 'dodge') continue;
+      if (ent.golemAirborne || ent.colossusIntangible) continue;
+      if ((ent.waxiddJumpZ || 0) > 10 || (ent.mahoragaLeapZ || 0) > 10 || (ent.springJumpZ || 0) > 10) continue;
+      if (typeof isBossTransitionInvuln === 'function' && isBossTransitionInvuln(ent)) continue;
       if (dist(b.x, b.y, ent.x, ent.y) <= b.radius + (ent.radius || 16)) {
         hitEntity = true;
         break;
