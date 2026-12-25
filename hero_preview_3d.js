@@ -8511,5 +8511,5 @@
   if (window.HeroCatalog) {
     window.HeroCatalog.drawHeroFullBody = drawHeroFullBody;
   }
-  window.HeroPreview3D = { drawHeroFullBody };
+  window.HeroPreview3D = { drawHeroFullBody, drawHero3D: drawHeroFullBody };
 })();

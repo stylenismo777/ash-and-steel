@@ -452,19 +452,15 @@ const ui = {
   lobbyRoomCode: document.getElementById('lobby-room-code'),
   btnLobbyCopyCode: document.getElementById('btn-lobby-copy-code'),
   lobbyPlayersList: document.getElementById('lobby-players-list'),
-  lobbyModeSelectBox: document.getElementById('lobby-mode-select-box'),
-  lobbyHostModeCards: document.getElementById('lobby-host-mode-cards'),
   btnLobbyModeCoop: document.getElementById('btn-lobby-mode-coop'),
   btnLobbyModePvp: document.getElementById('btn-lobby-mode-pvp'),
-  lobbyGuestModeWait: document.getElementById('lobby-guest-mode-wait'),
   lobbyPrepBox: document.getElementById('lobby-prep-box'),
-  lobbyActiveModeLabel: document.getElementById('lobby-active-mode-label'),
-  btnLobbySwitchMode: document.getElementById('btn-lobby-switch-mode'),
   lobbyPveSettings: document.getElementById('lobby-pve-settings'),
   lobbyDiffList: document.getElementById('lobby-diff-list'),
   lobbyDiffReadonly: document.getElementById('lobby-diff-readonly'),
+  lobbyPveStageSelect: document.getElementById('lobby-pve-stage-select'),
+  lobbyPveStageReadonly: document.getElementById('lobby-pve-stage-readonly'),
   lobbyMapReadonly: document.getElementById('lobby-map-readonly'),
-  lobbyMyHeroCard: document.getElementById('lobby-my-hero-card'),
   lobbyCountdownBanner: document.getElementById('lobby-countdown-banner'),
   lobbyInMatchBox: document.getElementById('lobby-in-match-box'),
   lobbyInMatchText: document.getElementById('lobby-in-match-text'),
@@ -472,6 +468,16 @@ const ui = {
   btnLobbyReady: document.getElementById('btn-lobby-ready'),
   btnDisconnect: document.getElementById('btn-disconnect'),
   netConnectPanels: document.getElementById('net-connect-panels'),
+
+  // Компактная модалка досье героя в онлайн-лобби
+  lobbyHeroInfoModal: document.getElementById('lobby-hero-info-modal'),
+  btnLobbyHeroInfoX: document.getElementById('btn-lobby-hero-info-x'),
+  btnLobbyHeroInfoClose: document.getElementById('btn-lobby-hero-info-close'),
+  lhiRole: document.getElementById('lhi-role'),
+  lhiName: document.getElementById('lhi-name'),
+  lhiDesc: document.getElementById('lhi-desc'),
+  lhiStatsGrid: document.getElementById('lhi-stats-grid'),
+  lhiAbilitiesGrid: document.getElementById('lhi-abilities-grid'),
 
   tabQuick: document.getElementById('tab-quick'),
   tabManual: document.getElementById('tab-manual'),
@@ -1331,6 +1337,7 @@ const onlineLobby = {
   phase: 'mode_select', // 'mode_select' | 'hero_select' | 'countdown' | 'in_match'
   mode: null, // null | 'coop' | 'pvp'
   difficulty: selectedDifficulty || 'normal',
+  pveStage: 'castle_auto', // выбранный этап / стартовая арена PvE (без JJK)
   pvpMap: selectedMapPref || 'auto',
   countdown: 0,
   roomCode: '',

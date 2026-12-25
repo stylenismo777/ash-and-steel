@@ -711,74 +711,28 @@
 
         <!-- Фаза ЛОББИ (после создания комнаты хостом или подключения гостя) -->
         <div id="net-connected-box" class="connected-box hidden">
-          <!-- Шапка лобби: роль, код комнаты и пинг -->
+          <!-- Компактная шапка лобби: код комнаты, статус, пинг, отключиться -->
           <div class="lobby-topbar">
             <div class="lobby-topbar-left">
-              <span id="connected-summary" class="lobby-role-summary">Подключено</span>
               <div id="lobby-room-code-wrap" class="lobby-code-chip hidden">
-                <span>Код:</span>
+                <span>КОД</span>
                 <strong id="lobby-room-code">ASH-0000</strong>
-                <button id="btn-lobby-copy-code" class="lobby-mini-btn" title="Скопировать код комнаты">Копировать</button>
+                <button type="button" id="btn-lobby-copy-code" class="lobby-mini-btn" title="Скопировать код комнаты">Копировать</button>
               </div>
+              <span id="connected-summary" class="lobby-role-summary">Подключено</span>
             </div>
-            <span id="connected-ping" class="ping-pill">PING: —</span>
-          </div>
-
-          <!-- Слоты игроков в лобби (P1 Хост, P2 Гость 1, P3 Гость 2) -->
-          <div id="lobby-players-list" class="lobby-slots-grid"></div>
-
-          <!-- Выбор режима хостом (фаза mode_select) -->
-          <div id="lobby-mode-select-box" class="lobby-mode-select-box hidden">
-            <div class="section-title">ВЫБОР РЕЖИМА МАТЧА</div>
-            <div id="lobby-host-mode-cards" class="lobby-mode-cards">
-              <button type="button" id="btn-lobby-mode-coop" class="lobby-mode-card" data-lobby-mode="coop">
-                <div class="lobby-mode-card-tag">PvE • КООПЕРАТИВ</div>
-                <strong>КООПЕРАТИВ</strong>
-                <span>2–3 игрока плечом к плечу против волн Цитадели Пепла, мини-боссов и Колосса</span>
-              </button>
-              <button type="button" id="btn-lobby-mode-pvp" class="lobby-mode-card" data-lobby-mode="pvp">
-                <div class="lobby-mode-card-tag">PvP • АРЕНА</div>
-                <strong>PvP АРЕНА</strong>
-                <span>Дуэль 1 на 1 или схватка 1×1×1 на выбранной арене до последнего выжившего</span>
-              </button>
-            </div>
-            <div id="lobby-guest-mode-wait" class="lobby-guest-wait hidden">
-              ⏳ Ожидание выбора режима хостом...
+            <div class="lobby-topbar-right">
+              <span id="connected-ping" class="ping-pill">PING: —</span>
+              <button type="button" id="btn-disconnect" class="lobby-disconnect-btn" title="Отключиться от комнаты">Отключиться</button>
             </div>
           </div>
 
-          <!-- Панель выбранного режима, настроек матча и своего героя (фазы hero_select / countdown) -->
-          <div id="lobby-prep-box" class="lobby-prep-box hidden">
-            <!-- Режим и кнопка смены режима для хоста -->
-            <div class="lobby-match-bar">
-              <div class="lobby-match-mode-info">
-                <span class="lobby-match-label">РЕЖИМ:</span>
-                <strong id="lobby-active-mode-label">PvE КООПЕРАТИВ</strong>
-              </div>
-              <button type="button" id="btn-lobby-switch-mode" class="lobby-mini-btn hidden">Сменить режим</button>
-            </div>
+          <!-- Подиумы игроков с 360°-модельками (2 или 3 слота в ряд) -->
+          <div id="lobby-players-list" class="lobby-podiums-grid"></div>
 
-            <!-- Настройки PvE: сложность (хост выбирает, гости видят read-only) -->
-            <div id="lobby-pve-settings" class="lobby-settings-block hidden">
-              <div class="section-title">СЛОЖНОСТЬ PvE</div>
-              <div id="lobby-diff-list" class="lobby-diff-list"></div>
-              <div id="lobby-diff-readonly" class="lobby-readonly-pill hidden"></div>
-            </div>
-
-            <!-- Настройки PvP: арена (хост выбирает, гости видят read-only) -->
-            <div id="pvp-map-bar" class="lobby-settings-block hidden">
-              <div class="section-title">АРЕНА ДЛЯ PvP</div>
-              <div id="map-select-list" class="map-select-list"></div>
-              <div id="lobby-map-readonly" class="lobby-readonly-pill hidden"></div>
-            </div>
-
-            <!-- Карточка своего выбранного героя -->
-            <div id="lobby-my-hero-card" class="lobby-my-hero-card"></div>
-
-            <!-- Баннер обратного отсчёта старта -->
-            <div id="lobby-countdown-banner" class="lobby-countdown-banner hidden">
-              ВСЕ ГОТОВЫ! ЗАПУСК ЧЕРЕЗ 3...
-            </div>
+          <!-- Баннер обратного отсчёта старта -->
+          <div id="lobby-countdown-banner" class="lobby-countdown-banner hidden">
+            ВСЕ ГОТОВЫ! ЗАПУСК ЧЕРЕЗ 3...
           </div>
 
           <!-- Статус активного боя (если открыли окно сети во время матча) -->
@@ -787,10 +741,38 @@
             <button type="button" id="btn-lobby-return-from-match" class="secondary-btn hidden">ВЕРНУТЬ ОТРЯД В ЛОББИ</button>
           </div>
 
-          <!-- Нижние действия лобби -->
-          <div class="connected-actions">
-            <button type="button" id="btn-lobby-ready" class="primary-btn lobby-ready-btn">ГОТОВ</button>
-            <button type="button" id="btn-disconnect" class="danger-btn">ОТКЛЮЧИТЬСЯ</button>
+          <!-- Компактная нижняя панель настроек матча -->
+          <div id="lobby-prep-box" class="lobby-settings-bar hidden">
+            <div class="lobby-bar-section lobby-bar-mode">
+              <span class="lobby-bar-label">РЕЖИМ</span>
+              <div class="lobby-segmented">
+                <button type="button" id="btn-lobby-mode-coop" class="lobby-seg-btn" data-lobby-mode="coop">Кооп (PvE)</button>
+                <button type="button" id="btn-lobby-mode-pvp" class="lobby-seg-btn" data-lobby-mode="pvp">Дуэль (PvP)</button>
+              </div>
+            </div>
+
+            <!-- Настройки PvE: сложность и этап/арена (БЕЗ JJK-карт) -->
+            <div id="lobby-pve-settings" class="lobby-bar-settings hidden">
+              <div class="lobby-bar-section">
+                <span class="lobby-bar-label">СЛОЖНОСТЬ</span>
+                <div id="lobby-diff-list" class="lobby-pills-row"></div>
+                <div id="lobby-diff-readonly" class="lobby-readonly-pill hidden"></div>
+              </div>
+              <div class="lobby-bar-section">
+                <span class="lobby-bar-label">ЭТАП / АРЕНА</span>
+                <select id="lobby-pve-stage-select" class="lobby-stage-select" title="Выбор этапа и стартовой арены PvE"></select>
+                <div id="lobby-pve-stage-readonly" class="lobby-readonly-pill hidden"></div>
+              </div>
+            </div>
+
+            <!-- Настройки PvP: выбор PvP-арены (JJK только при isJjkUnlocked) -->
+            <div id="pvp-map-bar" class="lobby-bar-settings hidden">
+              <div class="lobby-bar-section lobby-bar-section-grow">
+                <span class="lobby-bar-label">АРЕНА PvP</span>
+                <div id="map-select-list" class="lobby-pills-row lobby-map-pills"></div>
+                <div id="lobby-map-readonly" class="lobby-readonly-pill hidden"></div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -854,6 +836,26 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Компактная модалка подробного досье героя в онлайн-лобби -->
+    <div id="lobby-hero-info-modal" class="overlay hidden">
+      <div class="lobby-hero-info-card">
+        <div class="net-header">
+          <div>
+            <div id="lhi-role" class="overlay-subtitle">МЕЧ И ЩИТ</div>
+            <h2 id="lhi-name">РЫЦАРЬ ПЕПЛА</h2>
+          </div>
+          <button type="button" id="btn-lobby-hero-info-x" class="icon-btn" title="Закрыть (Esc)">✕</button>
+        </div>
+        <p id="lhi-desc" class="hd-desc"></p>
+        <div id="lhi-stats-grid" class="hd-stats-grid"></div>
+        <div class="section-title">УМЕНИЯ И ПАССИВНЫЕ ЭФФЕКТЫ</div>
+        <div id="lhi-abilities-grid" class="hd-abilities-grid"></div>
+        <div class="settings-footer">
+          <button type="button" id="btn-lobby-hero-info-close" class="primary-btn">ЗАКРЫТЬ</button>
         </div>
       </div>
     </div>

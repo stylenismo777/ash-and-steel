@@ -16,12 +16,150 @@ function isOnlineLobbyPaused() {
   return isInOnlineRoom() && onlineLobby.active && onlineLobby.phase !== 'in_match';
 }
 
+// ============================================================================
+// ФИЛЬТРАЦИЯ КАРТ ДЛЯ PvP И PvE (JJK ТОЛЬКО В PvP И ТОЛЬКО ПРИ isJjkUnlocked)
+// ============================================================================
+function getVisiblePvpMapIds() {
+  if (!window.MapCatalog || !Array.isArray(window.MapCatalog.MAP_ORDER)) return [];
+  const jjkUnlocked = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
+  return window.MapCatalog.MAP_ORDER.filter((id) => {
+    const m = window.MapCatalog.getMap(id);
+    return jjkUnlocked || !(m && m.isLargeJjkArena);
+  });
+}
+
+function sanitizePvpMapId(mapId) {
+  if (!mapId || mapId === 'auto') return 'auto';
+  const visible = getVisiblePvpMapIds();
+  return visible.includes(mapId) ? mapId : 'auto';
+}
+
+function getPveStageOptions() {
+  const opts = [{ id: 'castle_auto', label: 'Этап I: Цитадель Пепла (Авто)' }];
+  if (window.MapCatalog && Array.isArray(window.MapCatalog.CASTLE_SUBROOMS)) {
+    for (const rid of window.MapCatalog.CASTLE_SUBROOMS) {
+      const r = window.MapCatalog.ROOMS && window.MapCatalog.ROOMS[rid];
+      if (!r || r.isLargeJjkArena) continue;
+      opts.push({ id: rid, label: `Цитадель: ${r.name}` });
+    }
+  }
+  return opts;
+}
+
+function sanitizePveStageId(stageId) {
+  const opts = getPveStageOptions();
+  return opts.some((o) => o.id === stageId) ? stageId : 'castle_auto';
+}
+
+// ============================================================================
+// СОСТОЯНИЕ 360°-ПОДИУМОВ ОНЛАЙН-ЛОББИ (RAF ТОЛЬКО КОГДА ЛОББИ ВИДИМО)
+// ============================================================================
+const lobbyPodiumState = {
+  p1: { yaw: 0.25, auto: true, dragging: false, lastX: 0 },
+  p2: { yaw: -0.22, auto: true, dragging: false, lastX: 0 },
+  p3: { yaw: 0.12, auto: true, dragging: false, lastX: 0 }
+};
+let lobbyPodiumRafId = null;
+let lobbyPodiumLastTs = 0;
+let lobbyPodiumTime = 0;
+let lobbyPodiumLayoutKey = '';
+let lobbyPodiumDraggingPid = null;
+let guestAutoPickedKey = '';
+
+function isLobbyPodiumVisible() {
+  if (!ui.netModal || !ui.netConnectedBox) return false;
+  if (ui.netModal.classList.contains('hidden')) return false;
+  if (ui.netConnectedBox.classList.contains('hidden')) return false;
+  if (onlineLobby.phase === 'in_match') return false;
+  return true;
+}
+
+function stopLobbyPodiumLoop() {
+  if (lobbyPodiumRafId !== null) {
+    cancelAnimationFrame(lobbyPodiumRafId);
+    lobbyPodiumRafId = null;
+  }
+  lobbyPodiumLastTs = 0;
+  lobbyPodiumDraggingPid = null;
+  for (const pid of ['p1', 'p2', 'p3']) {
+    lobbyPodiumState[pid].dragging = false;
+  }
+}
+
+function renderLobbyPodiumFrame(ts) {
+  lobbyPodiumRafId = null;
+  if (!isLobbyPodiumVisible()) {
+    lobbyPodiumLastTs = 0;
+    return;
+  }
+  const dt = lobbyPodiumLastTs ? Math.min(0.05, Math.max(0.001, (ts - lobbyPodiumLastTs) / 1000)) : 0.016;
+  lobbyPodiumLastTs = ts;
+  lobbyPodiumTime += dt;
+
+  const drawer =
+    window.HeroPreview3D && (window.HeroPreview3D.drawHero3D || window.HeroPreview3D.drawHeroFullBody);
+  if (drawer && ui.lobbyPlayersList) {
+    const canvases = ui.lobbyPlayersList.querySelectorAll('canvas.lobby-podium-canvas');
+    for (const c of canvases) {
+      const pid = c.dataset.pid;
+      const heroId = c.dataset.heroId;
+      const st = lobbyPodiumState[pid];
+      if (!st || !heroId) continue;
+      if (st.auto && !st.dragging) {
+        st.yaw += dt * 0.55;
+      }
+      const cCtx = c.getContext('2d');
+      if (cCtx) {
+        drawer(cCtx, c.width, c.height, heroId, st.yaw, lobbyPodiumTime);
+      }
+    }
+  }
+  lobbyPodiumRafId = requestAnimationFrame(renderLobbyPodiumFrame);
+}
+
+function startLobbyPodiumLoop() {
+  if (!isLobbyPodiumVisible()) {
+    stopLobbyPodiumLoop();
+    return;
+  }
+  if (lobbyPodiumRafId === null) {
+    lobbyPodiumLastTs = 0;
+    lobbyPodiumRafId = requestAnimationFrame(renderLobbyPodiumFrame);
+  }
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (!lobbyPodiumDraggingPid) return;
+  const st = lobbyPodiumState[lobbyPodiumDraggingPid];
+  if (!st || !st.dragging) return;
+  const dx = e.clientX - st.lastX;
+  st.lastX = e.clientX;
+  st.yaw += dx * 0.016;
+});
+
+window.addEventListener('pointerup', () => {
+  if (!lobbyPodiumDraggingPid) return;
+  const st = lobbyPodiumState[lobbyPodiumDraggingPid];
+  if (st) st.dragging = false;
+  lobbyPodiumDraggingPid = null;
+});
+
+window.addEventListener('pointercancel', () => {
+  if (!lobbyPodiumDraggingPid) return;
+  const st = lobbyPodiumState[lobbyPodiumDraggingPid];
+  if (st) st.dragging = false;
+  lobbyPodiumDraggingPid = null;
+});
+
 function resetOnlineLobbyState() {
+  stopLobbyPodiumLoop();
+  closeLobbyHeroInfo();
   onlineLobby.active = false;
   onlineLobby.phase = 'mode_select';
   onlineLobby.mode = null;
   onlineLobby.difficulty = selectedDifficulty || 'normal';
-  onlineLobby.pvpMap = selectedMapPref || 'auto';
+  onlineLobby.pveStage = 'castle_auto';
+  onlineLobby.pvpMap = sanitizePvpMapId(selectedMapPref || 'auto');
   onlineLobby.countdown = 0;
   onlineLobby.roomCode = '';
   onlineLobby.pickSeq = 0;
@@ -29,6 +167,8 @@ function resetOnlineLobbyState() {
   onlineLobby._lastCountdownCeil = 0;
   lastAutoOpenedPickSeq = 0;
   heroSelectOnlineMode = false;
+  lobbyPodiumLayoutKey = '';
+  guestAutoPickedKey = '';
 }
 
 function serializeLobbyState() {
@@ -50,7 +190,8 @@ function serializeLobbyState() {
     phase: onlineLobby.phase,
     mode: onlineLobby.mode,
     difficulty: onlineLobby.difficulty,
-    pvpMap: onlineLobby.pvpMap,
+    pveStage: sanitizePveStageId(onlineLobby.pveStage || 'castle_auto'),
+    pvpMap: sanitizePvpMapId(onlineLobby.pvpMap || 'auto'),
     countdown: Math.round((onlineLobby.countdown || 0) * 10) / 10,
     roomCode: onlineLobby.roomCode || net.roomCode || '',
     pickSeq: onlineLobby.pickSeq || 0,
@@ -69,22 +210,29 @@ function broadcastLobbyState(targetPlayerId = null) {
 }
 
 function initHostLobbyOnRoomCreated(roomCode = '') {
+  const defaultHero = savedLocalHero || playerHeroChoices.p1 || 'knight';
+  const defaultMode = selectedLobbyMode === 'pvp' ? 'pvp' : 'coop';
   onlineLobby.active = true;
-  onlineLobby.phase = 'mode_select';
-  onlineLobby.mode = null;
+  onlineLobby.phase = 'hero_select';
+  onlineLobby.mode = defaultMode;
+  selectedLobbyMode = defaultMode;
   onlineLobby.difficulty = selectedDifficulty || 'normal';
-  onlineLobby.pvpMap = selectedMapPref || 'auto';
+  onlineLobby.pveStage = 'castle_auto';
+  onlineLobby.pvpMap = sanitizePvpMapId(selectedMapPref || 'auto');
+  selectedMapPref = onlineLobby.pvpMap;
   onlineLobby.countdown = 0;
   onlineLobby.roomCode = roomCode || net.roomCode || '';
-  onlineLobby.pickSeq = 0;
+  onlineLobby.pickSeq = 1;
   onlineLobby._lastCountdownCeil = 0;
   onlineLobby.players = {
-    p1: { id: 'p1', heroId: null, heroChosen: false, picking: false, ready: false }
+    p1: { id: 'p1', heroId: defaultHero, heroChosen: true, picking: false, ready: false }
   };
+  playerHeroChoices.p1 = defaultHero;
   for (const gid of net.getGuestIds()) {
-    onlineLobby.players[gid] = { id: gid, heroId: null, heroChosen: false, picking: false, ready: false };
+    const gHero = playerHeroChoices[gid] || 'knight';
+    onlineLobby.players[gid] = { id: gid, heroId: gHero, heroChosen: true, picking: false, ready: false };
   }
-  lastAutoOpenedPickSeq = 0;
+  lastAutoOpenedPickSeq = onlineLobby.pickSeq;
   pvpScore = { p1: 0, p2: 0, p3: 0 };
   broadcastLobbyState();
   syncLobbyUi();
@@ -112,6 +260,8 @@ function checkLobbyCountdownOnHost() {
 
 function launchOnlineMatchFromLobby() {
   if (!isLobbyHost()) return;
+  stopLobbyPodiumLoop();
+  closeLobbyHeroInfo();
   const mode = onlineLobby.mode === 'pvp' ? 'pvp' : 'coop';
   onlineLobby.phase = 'in_match';
   onlineLobby.active = false;
@@ -128,7 +278,8 @@ function launchOnlineMatchFromLobby() {
   if (mode === 'coop' && onlineLobby.difficulty && window.EnemyCatalog.DIFFICULTIES[onlineLobby.difficulty]) {
     selectedDifficulty = onlineLobby.difficulty;
   }
-  if (mode === 'pvp' && onlineLobby.pvpMap) {
+  if (mode === 'pvp') {
+    onlineLobby.pvpMap = sanitizePvpMapId(onlineLobby.pvpMap || 'auto');
     selectedMapPref = onlineLobby.pvpMap;
   }
   if (mode !== gameMode) {
@@ -176,42 +327,40 @@ function hostSelectLobbyMode(mode) {
   onlineLobby.phase = 'hero_select';
   onlineLobby.countdown = 0;
   onlineLobby._lastCountdownCeil = 0;
-  onlineLobby.pickSeq = (onlineLobby.pickSeq || 0) + 1;
+  if (mode === 'pvp') {
+    onlineLobby.pvpMap = sanitizePvpMapId(onlineLobby.pvpMap || selectedMapPref || 'auto');
+    selectedMapPref = onlineLobby.pvpMap;
+  }
 
   const connectedIds = ['p1', ...net.getGuestIds()];
-  const nextPlayers = {};
   for (const pid of connectedIds) {
-    nextPlayers[pid] = {
-      id: pid,
-      heroId: null,
-      heroChosen: false,
-      picking: true,
-      ready: false
-    };
+    if (!onlineLobby.players[pid]) {
+      const defHero = pid === 'p1' ? savedLocalHero || playerHeroChoices.p1 || 'knight' : playerHeroChoices[pid] || 'knight';
+      onlineLobby.players[pid] = {
+        id: pid,
+        heroId: defHero,
+        heroChosen: true,
+        picking: false,
+        ready: false
+      };
+    } else {
+      onlineLobby.players[pid].ready = false;
+      if (!onlineLobby.players[pid].heroId) {
+        const defHero = pid === 'p1' ? savedLocalHero || playerHeroChoices.p1 || 'knight' : playerHeroChoices[pid] || 'knight';
+        onlineLobby.players[pid].heroId = defHero;
+        onlineLobby.players[pid].heroChosen = true;
+        onlineLobby.players[pid].picking = false;
+      }
+    }
   }
-  onlineLobby.players = nextPlayers;
   broadcastLobbyState();
-
-  lastAutoOpenedPickSeq = onlineLobby.pickSeq;
   syncLobbyUi();
-  openHeroSelect(true);
 }
 
 function hostSwitchLobbyMode() {
   if (!isLobbyHost()) return;
   const nextMode = onlineLobby.mode === 'pvp' ? 'coop' : 'pvp';
-  onlineLobby.mode = nextMode;
-  selectedLobbyMode = nextMode;
-  onlineLobby.phase = 'hero_select';
-  onlineLobby.countdown = 0;
-  onlineLobby._lastCountdownCeil = 0;
-  for (const pid of ['p1', 'p2', 'p3']) {
-    if (onlineLobby.players[pid]) {
-      onlineLobby.players[pid].ready = false;
-    }
-  }
-  broadcastLobbyState();
-  syncLobbyUi();
+  hostSelectLobbyMode(nextMode);
 }
 
 function hostSetLobbyDifficulty(diffId) {
@@ -226,9 +375,16 @@ function hostSetLobbyDifficulty(diffId) {
   syncLobbyUi();
 }
 
+function hostSetLobbyPveStage(stageId) {
+  if (!isLobbyHost()) return;
+  onlineLobby.pveStage = sanitizePveStageId(stageId);
+  broadcastLobbyState();
+  syncLobbyUi();
+}
+
 function hostSetLobbyPvpMap(mapId) {
   if (!isLobbyHost()) return;
-  onlineLobby.pvpMap = mapId || 'auto';
+  onlineLobby.pvpMap = sanitizePvpMapId(mapId || 'auto');
   selectedMapPref = onlineLobby.pvpMap;
   try {
     window.localStorage.setItem(MAP_STORAGE_KEY, selectedMapPref);
@@ -299,11 +455,13 @@ function returnOnlineMatchToLobby() {
   }
   ui.overlay.classList.add('hidden');
   closeHeroDetails();
+  closeLobbyHeroInfo();
   closeHeroSelect();
   closeMainMenu();
 
   onlineLobby.active = true;
-  onlineLobby.phase = onlineLobby.mode ? 'hero_select' : 'mode_select';
+  onlineLobby.mode = onlineLobby.mode === 'pvp' ? 'pvp' : 'coop';
+  onlineLobby.phase = 'hero_select';
   onlineLobby.countdown = 0;
   onlineLobby._lastCountdownCeil = 0;
 
@@ -311,11 +469,11 @@ function returnOnlineMatchToLobby() {
   const nextPlayers = {};
   for (const pid of connectedIds) {
     const prev = onlineLobby.players[pid];
-    const hid = (prev && prev.heroId) || playerHeroChoices[pid] || null;
+    const hid = (prev && prev.heroId) || playerHeroChoices[pid] || 'knight';
     nextPlayers[pid] = {
       id: pid,
       heroId: hid,
-      heroChosen: !!hid,
+      heroChosen: true,
       picking: false,
       ready: false
     };
@@ -330,15 +488,18 @@ function returnOnlineMatchToLobby() {
 function applyLobbyStateFromHost(st) {
   if (!st || typeof st !== 'object') return;
   onlineLobby.active = !!st.active;
-  onlineLobby.phase = st.phase || 'mode_select';
-  onlineLobby.mode = st.mode || null;
-  if (st.mode) selectedLobbyMode = st.mode;
+  onlineLobby.phase = st.phase || 'hero_select';
+  onlineLobby.mode = st.mode || 'coop';
+  if (onlineLobby.mode) selectedLobbyMode = onlineLobby.mode;
   if (st.difficulty && window.EnemyCatalog && window.EnemyCatalog.DIFFICULTIES[st.difficulty]) {
     onlineLobby.difficulty = st.difficulty;
     selectedDifficulty = st.difficulty;
   }
+  if (st.pveStage) {
+    onlineLobby.pveStage = sanitizePveStageId(st.pveStage);
+  }
   if (st.pvpMap) {
-    onlineLobby.pvpMap = st.pvpMap;
+    onlineLobby.pvpMap = sanitizePvpMapId(st.pvpMap);
   }
   onlineLobby.countdown = Number(st.countdown) || 0;
   onlineLobby.roomCode = st.roomCode || net.roomCode || '';
@@ -352,20 +513,25 @@ function applyLobbyStateFromHost(st) {
     }
   }
 
+  // Если гость только вошёл и у него ещё не выставлен герой — подставляем его последнего героя сразу на подиум
   const myId = getMyPlayerId();
   const mySlot = onlineLobby.players[myId];
+  const autoKey = `${onlineLobby.roomCode}_${myId}`;
   if (
+    net.isGuest() &&
     onlineLobby.active &&
-    onlineLobby.phase === 'hero_select' &&
-    onlineLobby.pickSeq > lastAutoOpenedPickSeq &&
+    onlineLobby.phase !== 'in_match' &&
     mySlot &&
-    !mySlot.heroChosen
+    (!mySlot.heroChosen || !mySlot.heroId) &&
+    guestAutoPickedKey !== autoKey
   ) {
-    lastAutoOpenedPickSeq = onlineLobby.pickSeq;
-    closeMainMenu();
-    ui.overlay.classList.add('hidden');
-    openHeroSelect(true);
-    return;
+    guestAutoPickedKey = autoKey;
+    const defHero = savedLocalHero || 'knight';
+    mySlot.heroId = defHero;
+    mySlot.heroChosen = true;
+    mySlot.picking = false;
+    playerHeroChoices[myId] = defHero;
+    net.send({ t: 'lobby_hero_pick', hid: defHero });
   }
 
   syncLobbyUi();
@@ -390,6 +556,7 @@ function toggleMyLobbyReady() {
 
 function openLobbyHeroPicker() {
   if (!isInOnlineRoom()) return;
+  closeLobbyHeroInfo();
   if (isLobbyHost()) {
     handleLobbyUnpickOnHost('p1');
   } else if (net.isGuest()) {
@@ -409,70 +576,208 @@ function renderLobbyDiffButtons() {
     const d = window.EnemyCatalog.getDifficulty(id);
     const active = onlineLobby.difficulty === d.id ? 'active' : '';
     return `
-      <button type="button" class="diff-btn lobby-diff-btn diff-${d.id} ${active}" data-lobby-diff="${d.id}">
-        <strong>${d.name}</strong>
-        <span>${d.short}</span>
+      <button type="button" class="lobby-pill-btn diff-${d.id} ${active}" data-lobby-diff="${d.id}" title="${d.short}">
+        ${d.name}
       </button>
     `;
   }).join('');
 
-  for (const btn of ui.lobbyDiffList.querySelectorAll('.lobby-diff-btn')) {
+  for (const btn of ui.lobbyDiffList.querySelectorAll('.lobby-pill-btn')) {
     btn.addEventListener('click', () => {
       hostSetLobbyDifficulty(btn.dataset.lobbyDiff);
     });
   }
 }
 
-function renderLobbyMyHeroCard() {
-  if (!ui.lobbyMyHeroCard) return;
-  const myId = getMyPlayerId();
-  const mySlot = onlineLobby.players[myId];
-  if (!mySlot || !mySlot.heroChosen || !mySlot.heroId) {
-    ui.lobbyMyHeroCard.innerHTML = `
-      <div class="lobby-hero-empty">
-        <div>
-          <strong>Герой ещё не выбран</strong>
-          <span>Выберите класс перед тем, как нажать «Готов».</span>
+function renderLobbyPveStageSelect() {
+  if (!ui.lobbyPveStageSelect) return;
+  const opts = getPveStageOptions();
+  const cur = sanitizePveStageId(onlineLobby.pveStage || 'castle_auto');
+  onlineLobby.pveStage = cur;
+  if (ui.lobbyPveStageSelect.options.length !== opts.length) {
+    ui.lobbyPveStageSelect.innerHTML = opts
+      .map((o) => `<option value="${o.id}">${o.label}</option>`)
+      .join('');
+  }
+  ui.lobbyPveStageSelect.value = cur;
+}
+
+function syncLobbyPodiumsDom(connectedIds, myId, pings, showReadyState, totalPlayers, isPrep) {
+  if (!ui.lobbyPlayersList) return;
+  const showWaitingSlot = connectedIds.length === 1;
+  const layoutKey = `${connectedIds.join(',')}|${myId}|${showWaitingSlot ? 'w' : ''}`;
+
+  if (lobbyPodiumLayoutKey !== layoutKey) {
+    lobbyPodiumLayoutKey = layoutKey;
+    const colsClass = connectedIds.length >= 3 ? 'cols-3' : 'cols-2';
+    ui.lobbyPlayersList.className = `lobby-podiums-grid ${colsClass}`;
+
+    let html = connectedIds
+      .map((pid) => {
+        const preset = PLAYER_PRESETS[pid] || { palette: 'steel' };
+        const roleLabel = pid === 'p1' ? 'ХОСТ (P1)' : pid === 'p2' ? 'ГОСТЬ (P2)' : 'ГОСТЬ (P3)';
+        const isMe = pid === myId;
+        const youTag = isMe ? '<span class="you-badge">ВЫ</span>' : '';
+        const actionsHtml = isMe
+          ? `
+            <div class="lobby-podium-btn-row">
+              <button type="button" class="lobby-podium-btn" data-podium-action="pick" data-pid="${pid}">Выбрать героя</button>
+              <button type="button" class="lobby-podium-btn" data-podium-action="info" data-pid="${pid}">Подробнее</button>
+            </div>
+            <button type="button" id="btn-lobby-ready" class="primary-btn lobby-ready-btn">ГОТОВ</button>
+          `
+          : `
+            <div class="lobby-podium-btn-row single">
+              <button type="button" class="lobby-podium-btn" data-podium-action="info" data-pid="${pid}">Подробнее</button>
+            </div>
+          `;
+
+        return `
+          <div class="lobby-podium-card ${isMe ? 'is-me' : ''}" data-podium-pid="${pid}">
+            <div class="lobby-podium-head">
+              <div class="lobby-podium-identity">
+                <span class="palette-dot palette-${preset.palette}"></span>
+                <span class="lobby-podium-role">${roleLabel}</span>
+                ${youTag}
+                <span class="lobby-slot-ping" data-podium-ping="${pid}"></span>
+              </div>
+              <span class="lobby-status-badge" data-podium-status="${pid}">ВЫБИРАЕТ</span>
+            </div>
+            <div class="lobby-podium-stage">
+              <canvas class="lobby-podium-canvas" width="210" height="215" data-pid="${pid}" data-hero-id="knight" title="Потяните, чтобы повернуть героя"></canvas>
+            </div>
+            <div class="lobby-podium-meta">
+              <div class="lobby-podium-hero-name" data-podium-hero-name="${pid}">—</div>
+              <div class="lobby-podium-hero-role" data-podium-hero-role="${pid}"></div>
+            </div>
+            <div class="lobby-podium-actions">
+              ${actionsHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    if (showWaitingSlot) {
+      html += `
+        <div class="lobby-podium-card empty">
+          <div class="lobby-podium-empty-inner">
+            <div class="lobby-podium-empty-icon">+</div>
+            <div class="lobby-podium-empty-title">ОЖИДАНИЕ ДРУГА</div>
+            <div class="lobby-podium-empty-sub">Отправьте код комнаты (до 3 игроков)</div>
+          </div>
         </div>
-        <button type="button" id="btn-lobby-pick-hero" class="primary-btn small-btn">ВЫБРАТЬ ГЕРОЯ</button>
-      </div>
-    `;
-    const pickBtn = document.getElementById('btn-lobby-pick-hero');
-    if (pickBtn) pickBtn.addEventListener('click', openLobbyHeroPicker);
-    return;
+      `;
+    }
+
+    ui.lobbyPlayersList.innerHTML = html;
+
+    // Привязываем вращение мышкой / тачем для каждого подиума
+    for (const c of ui.lobbyPlayersList.querySelectorAll('canvas.lobby-podium-canvas')) {
+      c.addEventListener('pointerdown', (e) => {
+        const pid = c.dataset.pid;
+        const st = lobbyPodiumState[pid];
+        if (!st) return;
+        st.dragging = true;
+        st.auto = false;
+        st.lastX = e.clientX;
+        lobbyPodiumDraggingPid = pid;
+      });
+    }
+
+    // Привязываем кнопки «Выбрать героя» и «Подробнее»
+    for (const btn of ui.lobbyPlayersList.querySelectorAll('[data-podium-action]')) {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.podiumAction;
+        const pid = btn.dataset.pid;
+        if (act === 'pick') {
+          openLobbyHeroPicker();
+        } else if (act === 'info') {
+          const sl = onlineLobby.players[pid];
+          const hid = (sl && sl.heroId) || playerHeroChoices[pid] || 'knight';
+          openLobbyHeroInfo(hid);
+        }
+      });
+    }
+
+    // Актуализируем ссылку ui.btnLobbyReady и обработчик клика
+    ui.btnLobbyReady = document.getElementById('btn-lobby-ready');
+    if (ui.btnLobbyReady) {
+      ui.btnLobbyReady.addEventListener('click', () => {
+        toggleMyLobbyReady();
+      });
+    }
   }
 
-  const h = window.HeroCatalog.getHero(mySlot.heroId);
-  ui.lobbyMyHeroCard.innerHTML = `
-    <div class="lobby-hero-head">
-      <div>
-        <div class="lobby-hero-role">${h.shortRole.toUpperCase()}</div>
-        <div class="lobby-hero-name">${h.name}</div>
-      </div>
-      <div class="lobby-hero-actions">
-        <button type="button" id="btn-lobby-hero-details" class="lobby-mini-btn">Подробнее о герое</button>
-        <button type="button" id="btn-lobby-change-hero" class="lobby-mini-btn">Сменить героя</button>
-      </div>
-    </div>
-    <div class="lobby-hero-stats">
-      <span>ОЗ: <b>${h.hp}</b></span>
-      <span>Вын.: <b>${h.stamina}</b></span>
-      <span>Скор.: <b>${h.moveSpeed}</b></span>
-      <span>Урон: <b>${h.attackDamage}</b></span>
-    </div>
-    <div class="lobby-hero-skills">
-      <div><kbd>ЛКМ</kbd> ${h.lmbDesc}</div>
-      <div><kbd>ПКМ</kbd> ${h.rmbDesc}</div>
-      <div><kbd>E</kbd> ${h.skillDesc || '—'}</div>
-    </div>
-  `;
-  const detBtn = document.getElementById('btn-lobby-hero-details');
-  if (detBtn) {
-    detBtn.addEventListener('click', () => openHeroDetails(h.id));
+  // Точечное обновление данных каждого подиума без пересоздания <canvas>
+  for (const pid of connectedIds) {
+    const slot = onlineLobby.players[pid];
+    const card = ui.lobbyPlayersList.querySelector(`.lobby-podium-card[data-podium-pid="${pid}"]`);
+    if (!card || !slot) continue;
+
+    const isReady = !!slot.ready && showReadyState;
+    card.classList.toggle('is-ready', isReady);
+
+    const pingEl = card.querySelector(`[data-podium-ping="${pid}"]`);
+    if (pingEl) {
+      pingEl.textContent = pid !== 'p1' && pings[pid] != null ? `${pings[pid]} мс` : '';
+    }
+
+    const statusEl = card.querySelector(`[data-podium-status="${pid}"]`);
+    if (statusEl) {
+      statusEl.classList.toggle('hidden', !showReadyState);
+      if (showReadyState) {
+        statusEl.textContent = isReady ? 'ГОТОВ' : 'ВЫБИРАЕТ';
+        statusEl.classList.toggle('ready', isReady);
+        statusEl.classList.toggle('picking', !isReady);
+      }
+    }
+
+    const heroId = (slot.heroId && window.HeroCatalog && window.HeroCatalog.HERO_CLASSES[slot.heroId])
+      ? slot.heroId
+      : playerHeroChoices[pid] || 'knight';
+    const h = window.HeroCatalog ? window.HeroCatalog.getHero(heroId) : null;
+
+    const c = card.querySelector('canvas.lobby-podium-canvas');
+    if (c) {
+      c.dataset.heroId = heroId;
+    }
+
+    const nameEl = card.querySelector(`[data-podium-hero-name="${pid}"]`);
+    const roleEl = card.querySelector(`[data-podium-hero-role="${pid}"]`);
+    if (nameEl) {
+      nameEl.textContent = slot.picking ? 'Выбирает героя...' : h ? h.name : '—';
+      nameEl.classList.toggle('picking', !!slot.picking);
+    }
+    if (roleEl) {
+      roleEl.textContent = slot.picking ? '' : h ? h.shortRole : '';
+    }
   }
-  const chgBtn = document.getElementById('btn-lobby-change-hero');
-  if (chgBtn) {
-    chgBtn.addEventListener('click', openLobbyHeroPicker);
+
+  // Обновление состояния акцентной кнопки ГОТОВ / ОТМЕНА на подиуме своего игрока
+  ui.btnLobbyReady = document.getElementById('btn-lobby-ready');
+  if (ui.btnLobbyReady) {
+    ui.btnLobbyReady.classList.toggle('hidden', !isPrep);
+    if (isPrep) {
+      const mySlot = onlineLobby.players[myId];
+      if (totalPlayers < 2) {
+        ui.btnLobbyReady.disabled = true;
+        ui.btnLobbyReady.classList.remove('is-ready');
+        ui.btnLobbyReady.textContent = 'ЖДЁМ ДРУГА (2+)';
+      } else if (!mySlot || !mySlot.heroChosen || mySlot.picking) {
+        ui.btnLobbyReady.disabled = true;
+        ui.btnLobbyReady.classList.remove('is-ready');
+        ui.btnLobbyReady.textContent = 'ВЫБЕРИТЕ ГЕРОЯ';
+      } else if (mySlot.ready) {
+        ui.btnLobbyReady.disabled = false;
+        ui.btnLobbyReady.classList.add('is-ready');
+        ui.btnLobbyReady.textContent = 'ОТМЕНА';
+      } else {
+        ui.btnLobbyReady.disabled = false;
+        ui.btnLobbyReady.classList.remove('is-ready');
+        ui.btnLobbyReady.textContent = 'ГОТОВ';
+      }
+    }
   }
 }
 
@@ -480,7 +785,6 @@ function syncLobbyUi() {
   const online = net.isOnline();
   const inRoom = isInOnlineRoom();
   const isHostRoom = isLobbyHost();
-  const isGuest = net.isGuest();
   const isWaitingHost = !online && net.role === 'host' && (net.peer || net.rtc);
 
   ui.netDot.className = `status-dot ${online ? 'online' : isWaitingHost ? 'waiting' : 'offline'}`;
@@ -489,15 +793,26 @@ function syncLobbyUi() {
   if (ui.netModalTitle) {
     ui.netModalTitle.textContent = inRoom ? 'ЛОББИ КОМНАТЫ' : 'ОНЛАЙН-АРЕНА';
   }
+  const netCard = ui.netModal ? ui.netModal.querySelector('.net-card') : null;
+  if (netCard) {
+    netCard.classList.toggle('net-card-lobby', inRoom);
+  }
+  if (ui.netStatusBar) {
+    const isErr = ui.netStatusBar.classList.contains('err');
+    ui.netStatusBar.classList.toggle('hidden', inRoom && !isErr);
+  }
   ui.netConnectedBox.classList.toggle('hidden', !inRoom);
   ui.netConnectPanels.classList.toggle('hidden', inRoom);
 
   if (inRoom) {
     const myId = getMyPlayerId();
-    const activeSlots = ['p1', 'p2', 'p3'].filter((id) => !!onlineLobby.players[id]);
-    const totalPlayers = Math.max(1, activeSlots.length || (isHostRoom ? 1 + net.getGuestIds().length : players.length || 1));
-    const roleStr = isHostRoom ? 'Вы ХОСТ (P1)' : `Вы ГОСТЬ (${myId.toUpperCase()})`;
-    ui.connectedSummary.textContent = `${roleStr} • Игроков: ${totalPlayers}/3`;
+    const connectedIds = ['p1', 'p2', 'p3'].filter((id) => !!onlineLobby.players[id]);
+    if (connectedIds.length === 0) {
+      connectedIds.push(myId || 'p1');
+    }
+    const totalPlayers = Math.max(1, connectedIds.length);
+    const roleStr = isHostRoom ? 'ХОСТ (P1)' : `ГОСТЬ (${myId.toUpperCase()})`;
+    ui.connectedSummary.textContent = `${roleStr} • ${totalPlayers}/3`;
 
     const codeStr = onlineLobby.roomCode || net.roomCode || '';
     if (ui.lobbyRoomCodeWrap && ui.lobbyRoomCode) {
@@ -505,81 +820,42 @@ function syncLobbyUi() {
       if (codeStr) ui.lobbyRoomCode.textContent = codeStr;
     }
 
-    // Слоты игроков (P1 Хост, P2 Гость 1, P3 Гость 2)
-    const pings = net.getGuestPings();
-    const showReadyState = onlineLobby.phase !== 'mode_select' && onlineLobby.phase !== 'in_match';
-    const slotsHtml = ['p1', 'p2', 'p3']
-      .map((pid, idx) => {
-        const slot = onlineLobby.players[pid];
-        const preset = PLAYER_PRESETS[pid] || { palette: 'steel' };
-        const roleLabel = pid === 'p1' ? 'P1 • ХОСТ' : `P${idx + 1} • ГОСТЬ ${idx}`;
-        if (!slot) {
-          return `
-            <div class="lobby-slot-card empty">
-              <div class="lobby-slot-top">
-                <span class="lobby-slot-role">${roleLabel}</span>
-              </div>
-              <div class="lobby-slot-hero muted">Свободный слот</div>
-              <div class="lobby-slot-sub">Ожидание игрока...</div>
-            </div>
-          `;
-        }
-        const isMe = pid === myId;
-        const pVal = pid !== 'p1' && pings[pid] != null ? `<span class="lobby-slot-ping">${pings[pid]} мс</span>` : '';
-        const youTag = isMe ? '<span class="you-badge">ВЫ</span>' : '';
-        let heroHtml = '';
-        if (onlineLobby.phase === 'mode_select') {
-          heroHtml = '<div class="lobby-slot-hero picking">Ожидает выбора режима...</div>';
-        } else if (slot.picking || !slot.heroChosen || !slot.heroId) {
-          heroHtml = '<div class="lobby-slot-hero picking">Выбирает героя...</div>';
-        } else {
-          const h = window.HeroCatalog.getHero(slot.heroId);
-          heroHtml = `<div class="lobby-slot-hero">${h.name}</div><div class="lobby-slot-sub">${h.shortRole}</div>`;
-        }
-        const readyHtml = showReadyState
-          ? `<div class="lobby-ready-badge ${slot.ready ? 'ready' : 'not-ready'}">${slot.ready ? '✓ ГОТОВ' : 'Не готов'}</div>`
-          : '';
-        return `
-          <div class="lobby-slot-card ${isMe ? 'is-me' : ''} ${slot.ready && showReadyState ? 'is-ready' : ''}">
-            <div class="lobby-slot-top">
-              <span class="palette-dot palette-${preset.palette}"></span>
-              <span class="lobby-slot-role">${roleLabel}</span>
-              ${youTag}
-              ${pVal}
-            </div>
-            ${heroHtml}
-            ${readyHtml}
-          </div>
-        `;
-      })
-      .join('');
-    ui.lobbyPlayersList.innerHTML = slotsHtml;
-
-    const isModeSelect = onlineLobby.phase === 'mode_select';
-    const isPrep = onlineLobby.phase === 'hero_select' || onlineLobby.phase === 'countdown';
     const isInMatch = onlineLobby.phase === 'in_match';
+    const isPrep = !isInMatch;
+    const isPvp = onlineLobby.mode === 'pvp';
+    const pings = net.getGuestPings();
 
-    if (ui.lobbyModeSelectBox) {
-      ui.lobbyModeSelectBox.classList.toggle('hidden', !isModeSelect);
-      if (isModeSelect) {
-        if (ui.lobbyHostModeCards) ui.lobbyHostModeCards.classList.toggle('hidden', !isHostRoom);
-        if (ui.lobbyGuestModeWait) ui.lobbyGuestModeWait.classList.toggle('hidden', isHostRoom);
+    // Подиумы игроков с 360°-модельками
+    if (ui.lobbyPlayersList) {
+      ui.lobbyPlayersList.classList.toggle('hidden', isInMatch);
+      if (!isInMatch) {
+        syncLobbyPodiumsDom(connectedIds, myId, pings, true, totalPlayers, isPrep);
       }
     }
 
+    // Обратный отсчёт старта
+    if (ui.lobbyCountdownBanner) {
+      const isCountdown = onlineLobby.phase === 'countdown';
+      ui.lobbyCountdownBanner.classList.toggle('hidden', !isCountdown);
+      if (isCountdown) {
+        ui.lobbyCountdownBanner.textContent = `ВСЕ ГОТОВЫ! ЗАПУСК ЧЕРЕЗ ${Math.max(1, Math.ceil(onlineLobby.countdown))}...`;
+      }
+    }
+
+    // Нижняя панель настроек матча
     if (ui.lobbyPrepBox) {
       ui.lobbyPrepBox.classList.toggle('hidden', !isPrep);
       if (isPrep) {
-        const isPvp = onlineLobby.mode === 'pvp';
-        if (ui.lobbyActiveModeLabel) {
-          ui.lobbyActiveModeLabel.textContent = isPvp ? 'PvP АРЕНА' : 'PvE КООПЕРАТИВ';
+        if (ui.btnLobbyModeCoop) {
+          ui.btnLobbyModeCoop.classList.toggle('active', !isPvp);
+          ui.btnLobbyModeCoop.disabled = !isHostRoom;
         }
-        if (ui.btnLobbySwitchMode) {
-          ui.btnLobbySwitchMode.classList.toggle('hidden', !isHostRoom);
-          ui.btnLobbySwitchMode.textContent = isPvp ? 'Переключить на PvE' : 'Переключить на PvP';
+        if (ui.btnLobbyModePvp) {
+          ui.btnLobbyModePvp.classList.toggle('active', isPvp);
+          ui.btnLobbyModePvp.disabled = !isHostRoom;
         }
 
-        // PvE сложность
+        // PvE: сложность и этап/арена (БЕЗ JJK)
         if (ui.lobbyPveSettings) {
           ui.lobbyPveSettings.classList.toggle('hidden', isPvp);
           if (!isPvp) {
@@ -589,40 +865,44 @@ function syncLobbyUi() {
               renderLobbyDiffButtons();
             } else if (ui.lobbyDiffReadonly) {
               const d = window.EnemyCatalog.getDifficulty(onlineLobby.difficulty || 'normal');
-              ui.lobbyDiffReadonly.textContent = `Сложность: ${d.name} (${d.short})`;
+              ui.lobbyDiffReadonly.textContent = d.name;
+            }
+
+            if (ui.lobbyPveStageSelect) ui.lobbyPveStageSelect.classList.toggle('hidden', !isHostRoom);
+            if (ui.lobbyPveStageReadonly) ui.lobbyPveStageReadonly.classList.toggle('hidden', isHostRoom);
+            if (isHostRoom) {
+              renderLobbyPveStageSelect();
+            } else if (ui.lobbyPveStageReadonly) {
+              const opts = getPveStageOptions();
+              const cur = sanitizePveStageId(onlineLobby.pveStage || 'castle_auto');
+              const found = opts.find((o) => o.id === cur);
+              ui.lobbyPveStageReadonly.textContent = found ? found.label : 'Этап I: Цитадель Пепла';
             }
           }
         }
 
-        // PvP арена
+        // PvP: выбор PvP-арены (JJK только при isJjkUnlocked)
         if (ui.pvpMapBar) {
           ui.pvpMapBar.classList.toggle('hidden', !isPvp);
           if (isPvp) {
+            const safeMap = sanitizePvpMapId(onlineLobby.pvpMap || 'auto');
+            if (safeMap !== onlineLobby.pvpMap) {
+              onlineLobby.pvpMap = safeMap;
+            }
             if (ui.mapSelectList) ui.mapSelectList.classList.toggle('hidden', !isHostRoom);
             if (ui.lobbyMapReadonly) ui.lobbyMapReadonly.classList.toggle('hidden', isHostRoom);
             if (isHostRoom) {
-              selectedMapPref = onlineLobby.pvpMap || 'auto';
+              selectedMapPref = safeMap;
               renderMapSelectButtons();
             } else if (ui.lobbyMapReadonly) {
-              const mid = onlineLobby.pvpMap || 'auto';
               const mName =
-                mid === 'auto'
+                safeMap === 'auto'
                   ? 'Авто (случайная)'
-                  : window.MapCatalog && window.MapCatalog.MAPS[mid]
-                    ? window.MapCatalog.MAPS[mid].name
-                    : mid;
-              ui.lobbyMapReadonly.textContent = `Арена PvP: ${mName}`;
+                  : window.MapCatalog && window.MapCatalog.MAPS[safeMap]
+                    ? window.MapCatalog.MAPS[safeMap].name
+                    : safeMap;
+              ui.lobbyMapReadonly.textContent = mName;
             }
-          }
-        }
-
-        renderLobbyMyHeroCard();
-
-        if (ui.lobbyCountdownBanner) {
-          const isCountdown = onlineLobby.phase === 'countdown';
-          ui.lobbyCountdownBanner.classList.toggle('hidden', !isCountdown);
-          if (isCountdown) {
-            ui.lobbyCountdownBanner.textContent = `ВСЕ ГОТОВЫ! ЗАПУСК ЧЕРЕЗ ${Math.max(1, Math.ceil(onlineLobby.countdown))}...`;
           }
         }
       }
@@ -632,7 +912,7 @@ function syncLobbyUi() {
       ui.lobbyInMatchBox.classList.toggle('hidden', !isInMatch);
       if (isInMatch) {
         if (ui.lobbyInMatchText) {
-          ui.lobbyInMatchText.textContent = `Идёт бой • Режим: ${gameMode === 'pvp' ? 'PvP Арена' : 'PvE Кооператив'}.`;
+          ui.lobbyInMatchText.textContent = `Идёт бой • Режим: ${gameMode === 'pvp' ? 'Дуэль (PvP)' : 'Кооп (PvE)'}.`;
         }
         if (ui.btnLobbyReturnFromMatch) {
           ui.btnLobbyReturnFromMatch.classList.toggle('hidden', !isHostRoom);
@@ -640,29 +920,13 @@ function syncLobbyUi() {
       }
     }
 
-    if (ui.btnLobbyReady) {
-      ui.btnLobbyReady.classList.toggle('hidden', !isPrep);
-      if (isPrep) {
-        const mySlot = onlineLobby.players[myId];
-        if (totalPlayers < 2) {
-          ui.btnLobbyReady.disabled = true;
-          ui.btnLobbyReady.classList.remove('is-ready');
-          ui.btnLobbyReady.textContent = 'ОЖИДАНИЕ ИГРОКОВ (МИНИМУМ 2)...';
-        } else if (!mySlot || !mySlot.heroChosen || mySlot.picking) {
-          ui.btnLobbyReady.disabled = true;
-          ui.btnLobbyReady.classList.remove('is-ready');
-          ui.btnLobbyReady.textContent = 'СНАЧАЛА ВЫБЕРИТЕ ГЕРОЯ';
-        } else if (mySlot.ready) {
-          ui.btnLobbyReady.disabled = false;
-          ui.btnLobbyReady.classList.add('is-ready');
-          ui.btnLobbyReady.textContent = '✓ ГОТОВ (ОТМЕНИТЬ)';
-        } else {
-          ui.btnLobbyReady.disabled = false;
-          ui.btnLobbyReady.classList.remove('is-ready');
-          ui.btnLobbyReady.textContent = 'ГОТОВ';
-        }
-      }
+    if (isLobbyPodiumVisible()) {
+      startLobbyPodiumLoop();
+    } else {
+      stopLobbyPodiumLoop();
     }
+  } else {
+    stopLobbyPodiumLoop();
   }
   if (typeof syncTrainingEntryButtons === 'function') syncTrainingEntryButtons();
 }
@@ -715,6 +979,7 @@ function isAnyModalOpen() {
     isHeroSelectOpen() ||
     isMatchSetupOpen() ||
     isHeroDetailsOpen() ||
+    isLobbyHeroInfoOpen() ||
     isSettingsOpen() ||
     isProgressModalOpen() ||
     isNetModalOpen() ||
@@ -834,30 +1099,24 @@ function selectPreviewHero(hid) {
 
 function renderMapSelectButtons() {
   if (!ui.mapSelectList) return;
-  const jjkUnlocked = isJjkUnlocked();
-  const visibleMapIds = window.MapCatalog.MAP_ORDER.filter((id) => {
-    const m = window.MapCatalog.getMap(id);
-    return jjkUnlocked || !m.isLargeJjkArena;
-  });
-  if (selectedMapPref !== 'auto' && !visibleMapIds.includes(selectedMapPref)) {
-    selectedMapPref = 'auto';
-    try {
-      window.localStorage.setItem(MAP_STORAGE_KEY, selectedMapPref);
-    } catch (_err) {}
-  }
+  const visibleMapIds = getVisiblePvpMapIds();
+  selectedMapPref = sanitizePvpMapId(selectedMapPref);
+  try {
+    window.localStorage.setItem(MAP_STORAGE_KEY, selectedMapPref);
+  } catch (_err) {}
+
   const options = [
-    { id: 'auto', name: 'Авто (случайная)', desc: 'Новая карта каждый забег', isJjk: false },
+    { id: 'auto', name: 'Авто', desc: 'Случайная PvP-арена', isJjk: false },
     ...visibleMapIds.map((id) => {
       const m = window.MapCatalog.getMap(id);
-      return { id: m.id, name: m.name, desc: m.shortDesc, isJjk: !!m.isLargeJjkArena };
+      return { id: m.id, name: m.name.replace(/\s*—\s*36×24$/, ''), desc: m.shortDesc, isJjk: !!m.isLargeJjkArena };
     })
   ];
   ui.mapSelectList.innerHTML = options
     .map(
       (opt) => `
-        <button class="map-btn ${opt.isJjk ? 'map-btn-jjk' : ''} ${selectedMapPref === opt.id ? 'active' : ''}" data-map="${opt.id}">
-          <strong>${opt.name}</strong>
-          <span>${opt.desc}</span>
+        <button type="button" class="lobby-pill-btn map-btn ${opt.isJjk ? 'map-btn-jjk' : ''} ${selectedMapPref === opt.id ? 'active' : ''}" data-map="${opt.id}" title="${opt.desc}">
+          ${opt.name}
         </button>
       `
     )
@@ -865,7 +1124,7 @@ function renderMapSelectButtons() {
 
   for (const btn of ui.mapSelectList.querySelectorAll('.map-btn')) {
     btn.addEventListener('click', () => {
-      selectedMapPref = btn.dataset.map;
+      selectedMapPref = sanitizePvpMapId(btn.dataset.map);
       try {
         window.localStorage.setItem(MAP_STORAGE_KEY, selectedMapPref);
       } catch (_err) {}
@@ -934,6 +1193,8 @@ function openHeroSelect(forOnline = false) {
   closeMainMenu();
   closeMatchSetup();
   if (heroSelectOnlineMode) {
+    stopLobbyPodiumLoop();
+    closeLobbyHeroInfo();
     ui.netModal.classList.add('hidden');
   }
 
@@ -1431,6 +1692,86 @@ function closeHeroDetails() {
   if (ui.heroDetailsModal) ui.heroDetailsModal.classList.add('hidden');
 }
 
+function isLobbyHeroInfoOpen() {
+  return !!(ui.lobbyHeroInfoModal && !ui.lobbyHeroInfoModal.classList.contains('hidden'));
+}
+
+function openLobbyHeroInfo(heroId) {
+  if (!ui.lobbyHeroInfoModal || !window.HeroCatalog) return;
+  const h = window.HeroCatalog.getHero(heroId || 'knight');
+  const det = h.details || {};
+  if (ui.lhiRole) ui.lhiRole.textContent = (h.shortRole || '').toUpperCase();
+  if (ui.lhiName) ui.lhiName.textContent = h.name;
+  if (ui.lhiDesc) ui.lhiDesc.textContent = h.desc || '';
+
+  const energyLabel = usesCursedEnergy(h.id) ? 'Прокл. энергия' : 'Выносливость';
+  const statItems = [
+    { label: 'Здоровье', val: `${h.hp} ОЗ` },
+    { label: energyLabel, val: h.rageStamina ? `${h.stamina} / ${h.rageStamina}` : `${h.stamina}` },
+    { label: 'Скорость', val: `${h.moveSpeed} px/с` },
+    { label: 'Перекат', val: `${h.dodgeCost} вын.` },
+    { label: 'Базовый урон', val: h.rageDamage ? `${h.attackDamage} / ${h.rageDamage}` : `${h.attackDamage}` },
+    { label: 'Дальность', val: `${h.attackReach} px` },
+    { label: 'Парирование', val: h.canParry ? 'Да (0.20 с)' : 'Нет' },
+    { label: 'Физ. броня', val: h.armor ? `−${Math.round(h.armor * 100)}%` : '0%' }
+  ];
+  if (ui.lhiStatsGrid) {
+    ui.lhiStatsGrid.innerHTML = statItems
+      .map(
+        (st) => `
+          <div class="hd-stat-pill">
+            <span>${st.label}</span>
+            <strong>${st.val}</strong>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  const cards = [
+    { key: 'ЛКМ', cls: '', data: det.lmb || { title: 'Основная атака', tag: '', bullets: [h.lmbDesc] } },
+    { key: 'ПКМ', cls: '', data: det.rmb || { title: 'Особый приём / блок', tag: '', bullets: [h.rmbDesc] } },
+    { key: 'E', cls: '', data: det.skill || { title: h.skillName || 'Особое умение', tag: '', bullets: [h.skillDesc || '—'] } }
+  ];
+  if (det.super || h.superName || h.superDesc) {
+    cards.push({
+      key: 'R',
+      cls: 'hd-super',
+      data: det.super || { title: h.superName || 'Супер-приём', tag: '', bullets: [h.superDesc || '—'] }
+    });
+  }
+  cards.push({
+    key: 'ПАССИВКА',
+    cls: 'hd-passive',
+    data: det.passive || { title: 'Пассивное умение', tag: '', bullets: [h.passiveDesc || '—'] }
+  });
+
+  if (ui.lhiAbilitiesGrid) {
+    ui.lhiAbilitiesGrid.innerHTML = cards
+      .map(
+        (c) => `
+          <div class="hd-ability-card ${c.cls}">
+            <div class="hd-ability-top">
+              <span class="hd-ability-key">${c.key}</span>
+              <span class="hd-ability-tag">${c.data.tag || ''}</span>
+            </div>
+            <h4>${c.data.title}</h4>
+            <ul class="hd-ability-list">
+              ${(c.data.bullets || []).map((b) => `<li>${b}</li>`).join('')}
+            </ul>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  ui.lobbyHeroInfoModal.classList.remove('hidden');
+}
+
+function closeLobbyHeroInfo() {
+  if (ui.lobbyHeroInfoModal) ui.lobbyHeroInfoModal.classList.add('hidden');
+}
+
 function closeHeroSelect() {
   closeHeroDetails();
   ui.heroSelectModal.classList.add('hidden');
@@ -1687,6 +2028,8 @@ function closeNetModal(suppressMenuReturn = false) {
   const wasOpen = isNetModalOpen();
   const shouldReturnToMenu = wasOpen && !suppressMenuReturn && (netOpenedFromMenu || !hasStartedGame);
   netOpenedFromMenu = false;
+  closeLobbyHeroInfo();
+  stopLobbyPodiumLoop();
   ui.netModal.classList.add('hidden');
   if (shouldReturnToMenu && !isMainMenuOpen()) {
     openMainMenu();
@@ -2089,6 +2432,8 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (isDevModalOpen()) {
       closeDevModal();
+    } else if (isLobbyHeroInfoOpen()) {
+      closeLobbyHeroInfo();
     } else if (isHeroDetailsOpen()) {
       closeHeroDetails();
     } else if (isMatchSetupOpen()) {
@@ -2667,16 +3012,21 @@ if (ui.btnLobbyModePvp) {
   });
 }
 
-if (ui.btnLobbySwitchMode) {
-  ui.btnLobbySwitchMode.addEventListener('click', () => {
-    sfx.ensureContext();
-    hostSwitchLobbyMode();
+if (ui.lobbyPveStageSelect) {
+  ui.lobbyPveStageSelect.addEventListener('change', () => {
+    hostSetLobbyPveStage(ui.lobbyPveStageSelect.value);
   });
 }
 
-if (ui.btnLobbyReady) {
-  ui.btnLobbyReady.addEventListener('click', () => {
-    toggleMyLobbyReady();
+if (ui.btnLobbyHeroInfoX) {
+  ui.btnLobbyHeroInfoX.addEventListener('click', closeLobbyHeroInfo);
+}
+if (ui.btnLobbyHeroInfoClose) {
+  ui.btnLobbyHeroInfoClose.addEventListener('click', closeLobbyHeroInfo);
+}
+if (ui.lobbyHeroInfoModal) {
+  ui.lobbyHeroInfoModal.addEventListener('click', (e) => {
+    if (e.target === ui.lobbyHeroInfoModal) closeLobbyHeroInfo();
   });
 }
 

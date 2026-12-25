@@ -1058,6 +1058,12 @@ body {
   background: rgba(13, 12, 14, 0.97);
   border: 1px solid #4d4038;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.92);
+  transition: width 0.2s ease;
+}
+
+.net-card.net-card-lobby {
+  width: min(940px, 96vw);
+  padding: 16px 20px;
 }
 
 .net-header {
@@ -1160,25 +1166,28 @@ body {
 }
 
 .connected-box {
-  padding: 14px;
-  border: 1px solid #4b4036;
-  background: rgba(18, 16, 18, 0.92);
+  padding: 0;
+  border: none;
+  background: transparent;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+/* Компактная шапка лобби */
 .lobby-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #2e2925;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(18, 16, 19, 0.94);
+  border: 1px solid #3f362e;
 }
 
-.lobby-topbar-left {
+.lobby-topbar-left,
+.lobby-topbar-right {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1188,30 +1197,30 @@ body {
 .lobby-role-summary {
   font-family: Consolas, "Courier New", monospace;
   font-size: 12px;
-  color: #e4d7c5;
-  letter-spacing: 0.04em;
+  color: #d6c8b6;
+  letter-spacing: 0.06em;
 }
 
 .lobby-code-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   padding: 3px 8px;
   border: 1px solid #7d6448;
-  background: rgba(36, 27, 19, 0.88);
+  background: rgba(36, 27, 19, 0.9);
   font-family: Consolas, "Courier New", monospace;
-  font-size: 12px;
-  color: #c5b8a6;
+  font-size: 11px;
+  color: #b7a896;
 }
 
 .lobby-code-chip strong {
-  color: #f3d79e;
-  letter-spacing: 0.12em;
+  color: #f4d9a2;
+  letter-spacing: 0.14em;
   font-size: 13px;
 }
 
 .lobby-mini-btn {
-  padding: 4px 9px;
+  padding: 3px 8px;
   background: rgba(28, 24, 22, 0.95);
   border: 1px solid #594b3e;
   color: #e2d5c4;
@@ -1227,315 +1236,396 @@ body {
   color: #fff3de;
 }
 
-.lobby-slots-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+.lobby-disconnect-btn {
+  padding: 4px 10px;
+  background: rgba(54, 18, 20, 0.85);
+  border: 1px solid #8a3438;
+  color: #f3c1c3;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
 }
 
-.lobby-slot-card {
-  padding: 10px;
-  background: rgba(23, 20, 22, 0.94);
-  border: 1px solid #3c352f;
+.lobby-disconnect-btn:hover {
+  border-color: #c4474d;
+  background: rgba(86, 24, 28, 0.94);
+  color: #ffe3e4;
+}
+
+/* Подиумы игроков с 360°-модельками */
+.lobby-podiums-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lobby-podiums-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lobby-podium-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 82px;
-  transition: border-color 0.18s, background 0.18s;
+  padding: 10px 12px 12px;
+  background: linear-gradient(180deg, rgba(22, 19, 23, 0.96) 0%, rgba(14, 13, 16, 0.98) 100%);
+  border: 1px solid #3c342d;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
 }
 
-.lobby-slot-card.is-me {
-  border-color: #7d6348;
-  background: rgba(31, 25, 22, 0.94);
+.lobby-podium-card.is-me {
+  border-color: #826749;
+  box-shadow: inset 0 0 24px rgba(199, 139, 75, 0.06);
 }
 
-.lobby-slot-card.is-ready {
-  border-color: #4b8f5c;
-  background: rgba(18, 36, 24, 0.9);
+.lobby-podium-card.is-ready {
+  border-color: #4f9962;
+  background: linear-gradient(180deg, rgba(18, 33, 24, 0.96) 0%, rgba(12, 20, 16, 0.98) 100%);
+  box-shadow: inset 0 0 26px rgba(79, 153, 98, 0.12);
 }
 
-.lobby-slot-card.empty {
+.lobby-podium-card.empty {
   border-style: dashed;
-  border-color: #2f2a26;
-  background: rgba(15, 14, 16, 0.6);
-  opacity: 0.72;
+  border-color: #342e29;
+  background: rgba(15, 14, 17, 0.6);
+  justify-content: center;
+  align-items: center;
+  min-height: 310px;
 }
 
-.lobby-slot-top {
+.lobby-podium-empty-inner {
+  text-align: center;
+  padding: 20px 14px;
+}
+
+.lobby-podium-empty-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 10px;
+  border: 1px dashed #5b4d3f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: #9e8a74;
+}
+
+.lobby-podium-empty-title {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #baa996;
+  margin-bottom: 4px;
+}
+
+.lobby-podium-empty-sub {
+  font-size: 11px;
+  color: #7c7268;
+}
+
+.lobby-podium-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.lobby-podium-identity {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   font-family: Consolas, "Courier New", monospace;
-  font-size: 10px;
-  color: #a69b8e;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  color: #c2b5a4;
+  letter-spacing: 0.05em;
+}
+
+.lobby-podium-role {
+  white-space: nowrap;
 }
 
 .lobby-slot-ping {
-  margin-left: auto;
   color: #8cc49a;
+  font-size: 10px;
 }
 
-.lobby-slot-hero {
-  font-size: 13px;
+.lobby-status-badge {
+  padding: 2px 7px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
   font-weight: 700;
-  color: #ede2d3;
-  letter-spacing: 0.04em;
-  margin-top: 2px;
+  letter-spacing: 0.09em;
+  border: 1px solid #6b5539;
+  background: rgba(46, 34, 21, 0.85);
+  color: #e4bd85;
+  white-space: nowrap;
 }
 
-.lobby-slot-hero.picking {
+.lobby-status-badge.ready {
+  border-color: #4b945e;
+  background: rgba(20, 56, 32, 0.9);
+  color: #88ebaa;
+}
+
+.lobby-status-badge.picking {
+  border-color: #7a5f3d;
+  background: rgba(48, 35, 20, 0.88);
+  color: #e2be86;
+}
+
+.lobby-podium-stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(circle at 50% 45%, rgba(44, 36, 30, 0.35), rgba(8, 8, 10, 0.94));
+  border: 1px solid #2d2723;
+  overflow: hidden;
+  margin-bottom: 9px;
+}
+
+.lobby-podium-canvas {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: 205px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.lobby-podium-canvas:active {
+  cursor: grabbing;
+}
+
+.lobby-podium-meta {
+  text-align: center;
+  margin-bottom: 10px;
+  min-height: 36px;
+}
+
+.lobby-podium-hero-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #f1e5d5;
+  line-height: 1.2;
+}
+
+.lobby-podium-hero-name.picking {
   font-size: 12px;
   font-weight: 400;
   color: #d6b685;
   font-style: italic;
 }
 
-.lobby-slot-hero.muted {
-  font-size: 12px;
-  font-weight: 400;
-  color: #7d746a;
-}
-
-.lobby-slot-sub {
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 10px;
-  color: #93887b;
-}
-
-.lobby-ready-badge {
-  margin-top: auto;
-  padding-top: 4px;
+.lobby-podium-hero-role {
+  margin-top: 2px;
   font-family: Consolas, "Courier New", monospace;
   font-size: 10px;
   letter-spacing: 0.08em;
-  font-weight: 700;
+  color: #9e9182;
+  text-transform: uppercase;
 }
 
-.lobby-ready-badge.ready {
-  color: #7fe0a0;
+.lobby-podium-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
-.lobby-ready-badge.not-ready {
-  color: #8c8277;
-}
-
-.lobby-mode-select-box {
-  padding: 12px;
-  background: rgba(15, 14, 16, 0.85);
-  border: 1px solid #352f2a;
-}
-
-.lobby-mode-cards {
+.lobby-podium-btn-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 6px;
 }
 
-.lobby-mode-card {
-  padding: 14px 14px;
-  text-align: left;
-  background: linear-gradient(180deg, rgba(28, 24, 24, 0.96) 0%, rgba(18, 16, 18, 0.96) 100%);
-  border: 1px solid #4c4036;
-  color: #d8cdc0;
+.lobby-podium-btn-row.single {
+  grid-template-columns: 1fr;
+}
+
+.lobby-podium-btn {
+  padding: 6px 8px;
+  background: rgba(27, 23, 22, 0.95);
+  border: 1px solid #52453a;
+  color: #dfd3c3;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  transition: border-color 0.16s, background 0.16s, transform 0.12s;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
 }
 
-.lobby-mode-card:hover {
+.lobby-podium-btn:hover {
   border-color: #c78b4b;
-  background: linear-gradient(180deg, rgba(46, 33, 24, 0.96) 0%, rgba(25, 19, 17, 0.96) 100%);
-  transform: translateY(-1px);
+  background: rgba(50, 36, 25, 0.96);
+  color: #fff3de;
 }
 
-.lobby-mode-card-tag {
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: #c79a63;
-}
-
-.lobby-mode-card strong {
-  font-size: 16px;
-  letter-spacing: 0.08em;
-  color: #f2e6d5;
-}
-
-.lobby-mode-card span {
-  font-size: 12px;
-  line-height: 1.4;
-  color: #9e9488;
-}
-
-.lobby-guest-wait {
-  padding: 14px;
-  text-align: center;
-  font-family: Consolas, "Courier New", monospace;
+.lobby-ready-btn {
+  width: 100%;
+  padding: 9px 12px;
   font-size: 13px;
-  color: #d9c5a2;
-  background: rgba(24, 21, 20, 0.78);
-  border: 1px dashed #4f4236;
+  letter-spacing: 0.12em;
 }
 
-.lobby-prep-box {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.lobby-ready-btn.is-ready {
+  background: linear-gradient(180deg, #1f5432 0%, #153922 100%);
+  border-color: #55a86f;
+  color: #e8ffef;
 }
 
-.lobby-match-bar {
+.lobby-ready-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* Компактная нижняя панель настроек матча */
+.lobby-settings-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 11px;
-  background: rgba(24, 21, 22, 0.92);
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 10px 12px;
+  background: rgba(17, 15, 18, 0.94);
   border: 1px solid #3c342d;
 }
 
-.lobby-match-mode-info {
+.lobby-bar-section {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lobby-bar-section-grow {
+  flex: 1;
+}
+
+.lobby-bar-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  flex: 1;
+}
+
+.lobby-bar-label {
   font-family: Consolas, "Courier New", monospace;
-  font-size: 12px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #93877a;
+  white-space: nowrap;
 }
 
-.lobby-match-label {
-  color: #94897c;
-  letter-spacing: 0.08em;
+.lobby-segmented {
+  display: inline-flex;
+  border: 1px solid #4f4236;
+  background: rgba(14, 13, 15, 0.92);
 }
 
-.lobby-match-mode-info strong {
-  color: #f0cf95;
-  letter-spacing: 0.08em;
+.lobby-seg-btn {
+  padding: 5px 11px;
+  background: transparent;
+  border: none;
+  color: #a79c8f;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
 }
 
-.lobby-settings-block {
-  padding: 10px 11px;
-  background: rgba(16, 15, 17, 0.88);
-  border: 1px solid #312b27;
+.lobby-seg-btn + .lobby-seg-btn {
+  border-left: 1px solid #3a322b;
 }
 
-.lobby-diff-list {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+.lobby-seg-btn:hover:not(:disabled) {
+  color: #ede2d3;
+  background: rgba(45, 34, 25, 0.7);
+}
+
+.lobby-seg-btn.active {
+  background: rgba(142, 86, 38, 0.42);
+  color: #ffdfab;
+  font-weight: 700;
+}
+
+.lobby-seg-btn:disabled {
+  cursor: default;
+  opacity: 0.78;
+}
+
+.lobby-pills-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.lobby-pill-btn {
+  padding: 4px 10px;
+  background: rgba(24, 21, 22, 0.94);
+  border: 1px solid #443a32;
+  color: #c7bbb0;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.lobby-pill-btn:hover {
+  border-color: #9c7448;
+  color: #f3e6d3;
+}
+
+.lobby-pill-btn.active {
+  border-color: #d4964c;
+  background: rgba(126, 76, 34, 0.36);
+  color: #ffe3b3;
+  font-weight: 700;
+}
+
+.lobby-pill-btn.map-btn-jjk {
+  border-color: #6b468c;
+  color: #dbb9ff;
+}
+
+.lobby-pill-btn.map-btn-jjk.active {
+  border-color: #b47aff;
+  background: rgba(96, 48, 148, 0.42);
+  color: #f5e6ff;
+}
+
+.lobby-stage-select {
+  padding: 4px 8px;
+  background: rgba(24, 21, 22, 0.96);
+  border: 1px solid #4c4036;
+  color: #e2d5c4;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  max-width: 230px;
+  cursor: pointer;
+}
+
+.lobby-stage-select:focus {
+  outline: none;
+  border-color: #c78b4b;
 }
 
 .lobby-readonly-pill {
   font-family: Consolas, "Courier New", monospace;
-  font-size: 12px;
-  color: #d8cdc0;
-  padding: 6px 9px;
-  background: rgba(24, 21, 22, 0.85);
-  border: 1px solid #3a332d;
-}
-
-.lobby-my-hero-card {
-  padding: 11px 12px;
-  background: rgba(24, 20, 20, 0.94);
-  border: 1px solid #59493b;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.lobby-hero-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.lobby-hero-role {
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: #c29863;
-}
-
-.lobby-hero-name {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #f0e4d4;
-}
-
-.lobby-hero-actions {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.lobby-hero-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  font-family: Consolas, "Courier New", monospace;
   font-size: 11px;
-  color: #a89d90;
-  padding: 5px 8px;
-  background: rgba(14, 13, 15, 0.78);
-  border: 1px solid #2e2926;
-}
-
-.lobby-hero-stats b {
-  color: #ede2d3;
-}
-
-.lobby-hero-skills {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  color: #bdb3a6;
-  line-height: 1.35;
-}
-
-.lobby-hero-skills kbd {
-  display: inline-block;
-  min-width: 34px;
-  text-align: center;
-  padding: 1px 4px;
-  margin-right: 4px;
-  background: #241f1c;
-  border: 1px solid #4a3f36;
-  color: #e8cfa0;
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 10px;
-}
-
-.lobby-hero-empty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.lobby-hero-empty strong {
-  display: block;
-  font-size: 13px;
-  color: #e6d9c7;
-  margin-bottom: 2px;
-}
-
-.lobby-hero-empty span {
-  font-size: 11px;
-  color: #968c80;
-}
-
-.lobby-hero-empty .primary-btn {
-  width: auto;
-  white-space: nowrap;
+  color: #e4d7c5;
+  padding: 4px 9px;
+  background: rgba(24, 21, 22, 0.88);
+  border: 1px solid #3f3730;
 }
 
 .lobby-countdown-banner {
-  padding: 10px 14px;
+  padding: 9px 14px;
   text-align: center;
   font-family: Consolas, "Courier New", monospace;
   font-size: 14px;
@@ -1551,7 +1641,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   background: rgba(20, 24, 22, 0.85);
   border: 1px solid #3c5442;
 }
@@ -1562,31 +1652,33 @@ body {
   color: #cbe3cf;
 }
 
-.lobby-ready-btn.is-ready {
-  background: linear-gradient(180deg, #1f5432 0%, #153922 100%);
-  border-color: #55a86f;
-  color: #e8ffef;
-}
-
 .ping-pill {
-  padding: 2px 7px;
+  padding: 3px 8px;
   font-family: Consolas, "Courier New", monospace;
   font-size: 11px;
   color: #cbe3cf;
   border: 1px solid #4c6c52;
-  background: rgba(12, 20, 14, 0.8);
+  background: rgba(12, 20, 14, 0.85);
 }
 
-.connected-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+/* Компактная модалка досье героя из онлайн-лобби */
+#lobby-hero-info-modal {
+  z-index: 44;
 }
 
-@media (max-width: 640px) {
-  .lobby-slots-grid,
-  .lobby-mode-cards,
-  .lobby-diff-list {
+.lobby-hero-info-card {
+  width: min(760px, 94vw);
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  padding: 20px 22px;
+  background: rgba(14, 13, 16, 0.98);
+  border: 1px solid #59493b;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.95);
+}
+
+@media (max-width: 720px) {
+  .lobby-podiums-grid,
+  .lobby-podiums-grid.cols-3 {
     grid-template-columns: 1fr;
   }
 }
