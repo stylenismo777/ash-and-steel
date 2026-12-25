@@ -1237,7 +1237,7 @@ function completeHakariGambleSuccess(p) {
     p.stateTimer = 0;
   }
   p.hakariTripleTimer = 5.5;
-  const shieldBonus = Math.min(80, Math.round(bank * 0.9));
+  const shieldBonus = Math.min(65, Math.round(bank * 0.85));
   if (shieldBonus > 0) {
     p.hakariShieldHp = (p.hakariShieldHp || 0) + shieldBonus;
     p.hakariShieldTimer = Math.max(p.hakariShieldTimer || 0, 5.5);

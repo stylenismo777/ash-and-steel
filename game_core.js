@@ -39,27 +39,27 @@ const PVP_BALANCE = {
 
   // Баланс PvP для секретных героев «Магической битвы» (кривая 5–10 минутного боя)
   jjkBaseHp: {
-    gojo: 1260,
-    sukuna: 1290,
-    mahoraga: 1340,
-    itadori: 1280,
-    toji: 1200,
-    mahito: 1220,
-    kashimo: 1230,
-    hakari: 1390,
-    yuta: 1270,
+    gojo: 1330,
+    sukuna: 1350,
+    mahoraga: 1310,
+    itadori: 1190,
+    toji: 1100,
+    mahito: 1260,
+    kashimo: 1270,
+    hakari: 1280,
+    yuta: 1300,
     geto: 1260
   },
   jjkPotionHealRatio: 0.25,
-  gojoBlueDamageMult: 0.85, // 20 -> 17
-  gojoRedDamageMult: 0.82, // 30 -> 25
-  gojoPurpleDamageMult: 0.72, // 56 -> 40
+  gojoBlueDamageMult: 1.0, // 20
+  gojoRedDamageMult: 1.0, // 30
+  gojoPurpleDamageMult: 0.9, // 56 -> 50
   gojoVoidStunDuration: 1.5,
   gojoVoidSlowMult: 0.65, // -35% (PvE -45% -> 0.55)
-  sukunaSlashDamageMult: 0.85, // 24 -> 20
-  sukunaWorldSlashDamageMult: 0.76, // 44 -> 33
-  sukunaRegenHeal: 5, // PvE 6
-  sukunaShrineTickDmg: 12, // PvE 9 (интервал 0.75с за 10с)
+  sukunaSlashDamageMult: 1.0, // 24
+  sukunaWorldSlashDamageMult: 0.92, // 44 -> 40
+  sukunaRegenHeal: 6, // PvE 6
+  sukunaShrineTickDmg: 14, // PvE 9 (интервал 0.75с за 10с)
   mahoragaLmbDamageMult: 0.88, // 29 -> 26
   mahoragaDashDamageMult: 0.82 // 26 -> 21
 };

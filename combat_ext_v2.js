@@ -542,7 +542,7 @@ function tryTojiHeavenBlitz(p, inp) {
 function performTojiBlitzSlash(p) {
   const prevX = p.x;
   const prevY = p.y;
-  const perHitDmg = gameMode === 'pvp' ? 9 : 12; // 6 ударов = 54 PvP / 72 PvE
+  const perHitDmg = gameMode === 'pvp' ? 7 : 12; // 6 ударов = 42 PvP / 72 PvE
   const target = p.tojiBlitzTargetId
     ? [...players, ...enemies].find((c) => c && c.id === p.tojiBlitzTargetId && c.state !== 'dead')
     : null;
@@ -683,7 +683,7 @@ function tryItadoriDivergentFist(p, inp) {
 
 function applyItadoriDivergentFirstHit(p, cand, dashAng) {
   const isPvp = gameMode === 'pvp';
-  const hit1Dmg = isPvp ? 26 : 34;
+  const hit1Dmg = isPvp ? 22 : 34;
   const dealt = applyJjkDirectDamage(p, cand, hit1Dmg, {
     dmgType: 'melee',
     dmgCategory: 'fist',
@@ -748,7 +748,7 @@ function triggerItadoriDivergentDetonation(target) {
 
   const isPvp = gameMode === 'pvp';
   const blastR = 110;
-  const detDmg = isPvp ? 34 : 44;
+  const detDmg = isPvp ? 28 : 44;
   const cx = target.x;
   const cy = target.y;
 
