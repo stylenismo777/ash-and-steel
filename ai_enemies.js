@@ -577,6 +577,10 @@ function updateEnemy(e, dt) {
   e.woundSlowTimer = Math.max(0, (e.woundSlowTimer || 0) - dt);
   e.voidSlowTimer = Math.max(0, (e.voidSlowTimer || 0) - dt);
   e.waxiddStickySlowTimer = Math.max(0, (e.waxiddStickySlowTimer || 0) - dt);
+  e.gravPressSlowTimer = Math.max(0, (e.gravPressSlowTimer || 0) - dt);
+  e._gravPressHardTimer = Math.max(0, (e._gravPressHardTimer || 0) - dt);
+  e.gravUltSlowTimer = Math.max(0, (e.gravUltSlowTimer || 0) - dt);
+  e.gravOverloadTimer = Math.max(0, (e.gravOverloadTimer || 0) - dt);
   e.strafeSwitchTimer -= dt;
   e.stanceTimer = (e.stanceTimer || 1.2) - dt;
   updateStatusEffects(e, dt);
@@ -1298,7 +1302,8 @@ function updateEnemy(e, dt) {
                 : (e.slowTimer || 0) > 0
                   ? 0.72
                   : 1.0;
-        const steered = computeSteeredVelocity(e.x, e.y, desiredX, desiredY, e.moveSpeed * slowMult, e.id, e.strafeDir, e.radius);
+        const stylenismoSlowMult = typeof getStylenismoSpeedMult === 'function' ? getStylenismoSpeedMult(e) : 1.0;
+        const steered = computeSteeredVelocity(e.x, e.y, desiredX, desiredY, e.moveSpeed * slowMult * stylenismoSlowMult, e.id, e.strafeDir, e.radius);
         e.vx = lerp(e.vx, steered.vx, 10 * dt);
         e.vy = lerp(e.vy, steered.vy, 10 * dt);
         if (Math.hypot(e.vx, e.vy) > 20) e.stepPhase += dt * 8.5;
@@ -1510,7 +1515,8 @@ function updateEnemy(e, dt) {
                 : (e.slowTimer || 0) > 0
                   ? 0.72
                   : 1.0;
-          const speedBase = e.moveSpeed * (e.enraged ? 1.18 : 1.0) * slowMult;
+          const stylenismoSlowMult = typeof getStylenismoSpeedMult === 'function' ? getStylenismoSpeedMult(e) : 1.0;
+          const speedBase = e.moveSpeed * (e.enraged ? 1.18 : 1.0) * slowMult * stylenismoSlowMult;
           let moveSpeed = speedBase;
 
           const toX = Math.cos(angleToTarget);

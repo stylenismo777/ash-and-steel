@@ -116,6 +116,10 @@
         ctx.restore();
         continue;
       }
+      if (window.StylenismoRenderer && window.StylenismoRenderer.drawProjectile && window.StylenismoRenderer.drawProjectile(ctx, pr, gameTime)) {
+        ctx.restore();
+        continue;
+      }
 
       if (pr.kind === 'jjk_blue' || pr.kind === 'jjk_red' || pr.kind === 'jjk_purple') {
         const colMain = pr.kind === 'jjk_purple' ? '#a855f7' : pr.kind === 'jjk_red' ? '#ff2e4c' : '#4cc9ff';

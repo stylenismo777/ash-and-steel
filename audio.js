@@ -65,6 +65,10 @@
         case 'mineBeep':
         case 'mineBlast':
         case 'bombWhistle':
+        case 'gravOrb':
+        case 'gravPush':
+        case 'gravPress':
+        case 'gravSnap':
           return 'skills';
         case 'dodge':
         case 'potion':
@@ -374,6 +378,30 @@
           // Свист падающей с неба шипастой бомбы
           this.playTone(1240, 310, 0.48, 'sine', 0.12, mul);
           this.playNoise(0.42, 1800, 0.07, 'bandpass', 0.35, mul);
+          break;
+        case 'gravOrb':
+          // Глубокий басовый гравитационный импульс
+          this.playTone(155, 58, 0.2, 'sine', 0.24, mul);
+          this.playTone(310, 118, 0.14, 'triangle', 0.14, mul);
+          this.playNoise(0.11, 520, 0.09, 'lowpass', 0.4, mul);
+          break;
+        case 'gravPush':
+          // Тяжёлый грави-толчок с резонансом
+          this.playTone(135, 38, 0.32, 'sawtooth', 0.25, mul);
+          this.playTone(260, 74, 0.26, 'triangle', 0.22, mul);
+          this.playNoise(0.22, 920, 0.2, 'bandpass', 0.35, mul);
+          break;
+        case 'gravPress':
+          // Низкий вибрирующий гравитационный гул пресса
+          this.playTone(84, 52, 0.34, 'sawtooth', 0.16, mul);
+          this.playTone(62, 44, 0.36, 'sine', 0.22, mul);
+          this.playNoise(0.26, 360, 0.11, 'lowpass', 0.45, mul);
+          break;
+        case 'gravSnap':
+          // Мощный сингулярный хлопок ульты «Сжатие Пространства»
+          this.playTone(540, 42, 0.44, 'sawtooth', 0.32, mul);
+          this.playTone(96, 28, 0.52, 'sine', 0.36, mul);
+          this.playNoise(0.32, 1450, 0.28, 'bandpass', 0.26, mul);
           break;
         case 'uiClick':
           this.playTone(540, 420, 0.06, 'triangle', 0.08, mul);

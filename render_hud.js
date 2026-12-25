@@ -1530,6 +1530,21 @@ const HERO_HUD_ICONS = {
     skill:
       '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M4 17 Q12 3 20 17"/>' +
       '<path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 13 L9 19 M12 13 L15 19 M12 13 V20"/>'
+  },
+  stylenismo: {
+    // Гравитационный Залп
+    lmb:
+      '<circle cx="12" cy="12" r="5.2" fill="currentColor"/>' +
+      '<ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-24 12 12)" stroke="currentColor" stroke-width="1.8" fill="none"/>',
+    // Грави-Толчок / Гравитационный Пресс
+    rmb:
+      '<circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.9" fill="none"/>' +
+      '<circle cx="12" cy="12" r="4.4" stroke="currentColor" stroke-width="1.7" fill="none"/>' +
+      '<circle cx="12" cy="12" r="1.8" fill="currentColor"/>',
+    // Дуга Искажения
+    skill:
+      '<path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none" d="M4 16 C8 6, 16 6, 20 16"/>' +
+      '<circle cx="4" cy="16" r="1.8" fill="currentColor"/><circle cx="20" cy="16" r="1.8" fill="currentColor"/>'
   }
 };
 
@@ -1842,6 +1857,9 @@ function syncHud() {
     const mineCount = typeof waxiddMines !== 'undefined' ? waxiddMines.filter((m) => m && m.ownerId === me.id).length : 0;
     const stCd = me.waxiddStickyCd || 0;
     ui.slotWeaponMeta.textContent = stCd > 0.05 ? `ЛИП. ${stCd.toFixed(1)}с` : `МИН: ${mineCount}/4`;
+  } else if (meHero.id === 'stylenismo') {
+    const oc = me.gravOrbCount || 0;
+    ui.slotWeaponMeta.textContent = oc === 2 ? '3-Я: ВОРОНКА!' : `ЗАЛП ${oc}/3`;
   } else {
     ui.slotWeaponMeta.textContent = meHero.weaponMeta;
   }
@@ -1874,7 +1892,8 @@ function syncHud() {
     meHero.offhandKind === 'kashimo_bolt' ||
     meHero.offhandKind === 'yuta_rika' ||
     meHero.offhandKind === 'geto_summon' ||
-    meHero.offhandKind === 'waxidd_mines';
+    meHero.offhandKind === 'waxidd_mines' ||
+    meHero.offhandKind === 'grav_focus';
   const hasRmbCd = isMagmaSlot || isVolleySlot || isJjkRmbCdSlot || isTojiSwapSlot || isHakariStanceSlot;
   ui.slotShield.classList.toggle('is-magma-slot', isMagmaSlot);
   if (meHero.id === 'kashimo' && (me.kashimoExhaustTimer || 0) > 0) {
@@ -1971,7 +1990,8 @@ function syncHud() {
     const sepSuper =
       window.GameSettings.get().separateSuperBtn !== false ||
       meHero.id === 'fallen_paladin' ||
-      meHero.id === 'waxidd';
+      meHero.id === 'waxidd' ||
+      meHero.id === 'stylenismo';
     const supCfg =
       sepSuper && typeof getJjkSuperSkillConfig === 'function' ? getJjkSuperSkillConfig(meHero.id) : null;
     if (!supCfg) {
@@ -2095,6 +2115,8 @@ function getJjkSuperIconPath(iconKind) {
       return '<path d="M12 2 L15 8 L22 9 L16.5 13.5 L18.5 21 L12 17 L5.5 21 L7.5 13.5 L2 9 L9 8 Z" fill="#c084fc" stroke="#f5d0fe" stroke-width="1.2"/>';
     case 'waxidd_barrage':
       return '<circle cx="12" cy="13" r="6.2" fill="#dc2626" stroke="#fca5a5" stroke-width="1.5"/><path d="M12 3 V7 M12 19 V22 M3 13 H6 M18 13 H21 M5.8 6.8 L8 9 M18.2 6.8 L16 9" stroke="#ff6b2b" stroke-width="2" stroke-linecap="round"/>';
+    case 'stylenismo_squeeze':
+      return '<rect x="5" y="5" width="14" height="14" fill="none" stroke="#c084fc" stroke-width="2.1"/><path d="M2 12 H6 M18 12 H22 M12 2 V6 M12 18 V22" stroke="#f0abfc" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6" fill="#e879f9"/>';
     case 'purple200':
       return '<circle cx="12" cy="12" r="8" fill="none" stroke="#c084fc" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="#e9d5ff"/>';
     case 'storm':

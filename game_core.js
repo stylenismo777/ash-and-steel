@@ -50,7 +50,8 @@ const PVP_BALANCE = {
     yuta: 1300,
     geto: 1260,
     fallen_paladin: 1320,
-    waxidd: 260
+    waxidd: 260,
+    stylenismo: 275
   },
   jjkPotionHealRatio: 0.25,
   gojoBlueDamageMult: 1.0, // 20
@@ -94,7 +95,7 @@ function usesCursedEnergy(clsOrEntity) {
   return !!(cls && JJK_HERO_IDS.includes(cls) && cls !== 'toji');
 }
 
-const FRIENDS_HERO_IDS = ['fallen_paladin', 'waxidd'];
+const FRIENDS_HERO_IDS = ['fallen_paladin', 'waxidd', 'stylenismo'];
 
 function isFriendsHero(clsOrEntity) {
   if (!clsOrEntity) return false;
@@ -810,6 +811,19 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
     waxiddJumpTargetY: y,
     waxiddJumpDur: 0.58,
     waxiddJumpElapsed: 0,
+    gravPressSlowTimer: 0,
+    gravUltSlowTimer: 0,
+    gravOverloadTimer: 0,
+    gravOverloadOwner: '',
+    gravStacks: 0,
+    gravStackOwner: '',
+    gravOrbCount: 0,
+    gravDrawTimer: 0,
+    gravRmbHolding: false,
+    gravRmbHold: 0,
+    gravPressActive: false,
+    gravPressTimer: 0,
+    gravDrawArcId: '',
     fpShieldHp: 0,
     fpSlamCharge: 0,
     fpSlamCd: 0,
@@ -1079,6 +1093,19 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     waxiddJumpTargetY: y,
     waxiddJumpDur: 0.58,
     waxiddJumpElapsed: 0,
+    gravPressSlowTimer: 0,
+    gravUltSlowTimer: 0,
+    gravOverloadTimer: 0,
+    gravOverloadOwner: '',
+    gravStacks: 0,
+    gravStackOwner: '',
+    gravOrbCount: 0,
+    gravDrawTimer: 0,
+    gravRmbHolding: false,
+    gravRmbHold: 0,
+    gravPressActive: false,
+    gravPressTimer: 0,
+    gravDrawArcId: '',
     fpShieldHp: 0,
     fpSlamCharge: 0,
     fpSlamCd: 0,
@@ -1297,6 +1324,19 @@ function createEnemy(id, x, y, archetype = 'guard', hpMult = 1.0) {
     waxiddJumpTargetY: y,
     waxiddJumpDur: 0.58,
     waxiddJumpElapsed: 0,
+    gravPressSlowTimer: 0,
+    gravUltSlowTimer: 0,
+    gravOverloadTimer: 0,
+    gravOverloadOwner: '',
+    gravStacks: 0,
+    gravStackOwner: '',
+    gravOrbCount: 0,
+    gravDrawTimer: 0,
+    gravRmbHolding: false,
+    gravRmbHold: 0,
+    gravPressActive: false,
+    gravPressTimer: 0,
+    gravDrawArcId: '',
     fpShieldHp: 0,
     fpSlamCharge: 0,
     fpSlamCd: 0,

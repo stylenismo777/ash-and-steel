@@ -373,6 +373,12 @@ function serializeEntity(e) {
     wxJz: Math.round((Number.isFinite(e.waxiddJumpZ) ? e.waxiddJumpZ : 0) * 10) / 10,
     wxSc: Math.round((Number.isFinite(e.waxiddStickyCd) ? e.waxiddStickyCd : 0) * 10) / 10,
     wxSl: (e.waxiddStickySlowTimer || 0) > 0 ? 1 : 0,
+    stPs: Math.round((e.gravPressSlowTimer || 0) * 100) / 100,
+    stOv: Math.round((e.gravOverloadTimer || 0) * 100) / 100,
+    stSt: e.gravStacks || 0,
+    stOc: e.gravOrbCount || 0,
+    stDr: Math.round((e.gravDrawTimer || 0) * 100) / 100,
+    stPa: e.gravPressActive ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
     owId: e.ownerId || '',
@@ -446,7 +452,8 @@ function serializeProjectile(pr) {
     vy: Math.round(pr.vy),
     a: Math.round(pr.angle * 1000) / 1000,
     r: pr.radius,
-    ch: pr.charged ? 1 : 0
+    ch: pr.charged ? 1 : 0,
+    gE: pr.gravEmpowered ? 1 : 0
   };
 }
 
@@ -641,6 +648,38 @@ function sendSnapshot() {
       mt: Number.isFinite(sal.maxTimer) ? sal.maxTimer : 0.6,
       r: sal.radius || 130
     })),
+    stA: (typeof stylenismoArcs !== 'undefined' ? stylenismoArcs : []).map((a) => ({
+      id: a.id,
+      o: a.ownerId,
+      tm: a.team || '',
+      pts: Array.isArray(a.points) ? a.points.map((pt) => [Math.round(pt.x || 0), Math.round(pt.y || 0)]) : [],
+      l: Math.round((Number.isFinite(a.life) ? a.life : 0) * 100) / 100,
+      ml: Number.isFinite(a.maxLife) ? a.maxLife : 4.5,
+      dr: a.drawing ? 1 : 0
+    })),
+    stP: (typeof stylenismoPresses !== 'undefined' ? stylenismoPresses : []).map((pr) => ({
+      id: pr.id,
+      o: pr.ownerId,
+      tm: pr.team || '',
+      x: Math.round(Number.isFinite(pr.x) ? pr.x : 0),
+      y: Math.round(Number.isFinite(pr.y) ? pr.y : 0),
+      r: pr.radius || 74,
+      t: Math.round((Number.isFinite(pr.timer) ? pr.timer : 0) * 100) / 100
+    })),
+    stC: (typeof stylenismoCages !== 'undefined' ? stylenismoCages : []).map((c) => ({
+      id: c.id,
+      o: c.ownerId,
+      tm: c.team || '',
+      ti: c.targetId || '',
+      cx: Math.round(Number.isFinite(c.cx) ? c.cx : 0),
+      cy: Math.round(Number.isFinite(c.cy) ? c.cy : 0),
+      hs: Math.round((Number.isFinite(c.halfSize) ? c.halfSize : 22) * 10) / 10,
+      shs: c.startHalfSize || 135,
+      ehs: c.endHalfSize || 22,
+      ws: c.weakSide || 0,
+      t: Math.round((Number.isFinite(c.timer) ? c.timer : 0) * 100) / 100,
+      mt: c.maxTimer || 2.2
+    })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     clash:
       typeof jjkDualClash !== 'undefined' && jjkDualClash && jjkDualClash.active
@@ -732,7 +771,8 @@ function applySnapshot(msg) {
         vy: s.vy,
         angle: s.a,
         radius: s.r,
-        charged: !!s.ch
+        charged: !!s.ch,
+        gravEmpowered: !!s.gE
       };
     } else {
       pr.targetX = s.x;
@@ -742,6 +782,7 @@ function applySnapshot(msg) {
       pr.angle = s.a;
       pr.radius = s.r;
       pr.charged = !!s.ch;
+      pr.gravEmpowered = !!s.gE;
     }
     return pr;
   });
@@ -946,6 +987,44 @@ function applySnapshot(msg) {
       radius: Number.isFinite(sal.r) ? sal.r : 130
     }));
   }
+  if (typeof stylenismoArcs !== 'undefined') {
+    stylenismoArcs = (Array.isArray(msg.stA) ? msg.stA : []).map((a) => ({
+      id: a.id || '',
+      ownerId: a.o || '',
+      team: a.tm || '',
+      points: Array.isArray(a.pts) ? a.pts.map((pt) => ({ x: pt[0] || 0, y: pt[1] || 0 })) : [],
+      life: Number.isFinite(a.l) ? a.l : 0,
+      maxLife: Number.isFinite(a.ml) ? a.ml : 4.5,
+      drawing: !!a.dr
+    }));
+  }
+  if (typeof stylenismoPresses !== 'undefined') {
+    stylenismoPresses = (Array.isArray(msg.stP) ? msg.stP : []).map((pr) => ({
+      id: pr.id || '',
+      ownerId: pr.o || '',
+      team: pr.tm || '',
+      x: Number.isFinite(pr.x) ? pr.x : 0,
+      y: Number.isFinite(pr.y) ? pr.y : 0,
+      radius: Number.isFinite(pr.r) ? pr.r : 74,
+      timer: Number.isFinite(pr.t) ? pr.t : 0
+    }));
+  }
+  if (typeof stylenismoCages !== 'undefined') {
+    stylenismoCages = (Array.isArray(msg.stC) ? msg.stC : []).map((c) => ({
+      id: c.id || '',
+      ownerId: c.o || '',
+      team: c.tm || '',
+      targetId: c.ti || '',
+      cx: Number.isFinite(c.cx) ? c.cx : 0,
+      cy: Number.isFinite(c.cy) ? c.cy : 0,
+      halfSize: Number.isFinite(c.hs) ? c.hs : 22,
+      startHalfSize: Number.isFinite(c.shs) ? c.shs : 135,
+      endHalfSize: Number.isFinite(c.ehs) ? c.ehs : 22,
+      weakSide: Number.isFinite(c.ws) ? c.ws : 0,
+      timer: Number.isFinite(c.t) ? c.t : 0,
+      maxTimer: Number.isFinite(c.mt) ? c.mt : 2.2
+    }));
+  }
   if (typeof jjkTripleClashTimer !== 'undefined') {
     jjkTripleClashTimer = typeof msg.jTc === 'number' ? msg.jTc : 0;
   }
@@ -1090,6 +1169,12 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.waxiddJumpZ = s.wxJz || 0;
     e.waxiddStickyCd = s.wxSc || 0;
     e.waxiddStickySlowTimer = s.wxSl ? 0.5 : 0;
+    e.gravPressSlowTimer = s.stPs || 0;
+    e.gravOverloadTimer = s.stOv || 0;
+    e.gravStacks = s.stSt || 0;
+    e.gravOrbCount = s.stOc || 0;
+    e.gravDrawTimer = s.stDr || 0;
+    e.gravPressActive = !!s.stPa;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';
     e.ownerId = s.owId || '';

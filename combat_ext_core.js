@@ -38,6 +38,7 @@ function clearJjkWorldState() {
   if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) jjkBolts.length = 0;
   if (typeof clearJjkClashState === 'function') clearJjkClashState();
   if (typeof clearWaxiddWorldState === 'function') clearWaxiddWorldState();
+  if (typeof clearStylenismoWorldState === 'function') clearStylenismoWorldState();
   if (window.JjkRenderer && window.JjkRenderer.clearSukunaStormOverlay) {
     window.JjkRenderer.clearSukunaStormOverlay();
   }
@@ -121,6 +122,15 @@ const JJK_SUPER_SKILL_REGISTRY = {
     icon: 'waxidd_barrage',
     getCd: (p) => p.superSkillCd || 0,
     getActive: (p) => p.state === 'waxidd_ult_cast'
+  },
+  stylenismo: {
+    id: 'stylenismo_squeeze',
+    name: 'Сжатие',
+    hint: 'Сжатие Пространства: сжимающиеся грави-клетки с Сингулярным Хлопком',
+    cd: 55,
+    icon: 'stylenismo_squeeze',
+    getCd: (p) => p.superSkillCd || 0,
+    getActive: (p) => p.state === 'grav_ult_cast'
   },
   mahito: {
     id: 'mahito_worm',

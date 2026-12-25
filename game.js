@@ -162,6 +162,18 @@ function advanceToNextRoom() {
     p.waxiddJumpZ = 0;
     p.waxiddRmbHolding = false;
     p.waxiddRmbHold = 0;
+    p.gravOrbCount = 0;
+    p.gravDrawTimer = 0;
+    p.gravRmbHolding = false;
+    p.gravRmbHold = 0;
+    p.gravPressActive = false;
+    p.gravPressTimer = 0;
+    p.gravDrawArcId = '';
+    p.gravPressSlowTimer = 0;
+    p._gravPressHardTimer = 0;
+    p.gravUltSlowTimer = 0;
+    p.gravOverloadTimer = 0;
+    p.gravStacks = 0;
     p.yutaRikaCooldown = 0;
     p.tojiWindedTimer = 0;
     p.tojiBlitzTimer = 0;
@@ -461,6 +473,13 @@ function handleEntityDeath(victim, killer) {
   victim.waxiddJumpZ = 0;
   victim.waxiddRmbHolding = false;
   victim.waxiddRmbHold = 0;
+  victim.gravRmbHolding = false;
+  victim.gravRmbHold = 0;
+  victim.gravDrawTimer = 0;
+  victim.gravDrawArcId = '';
+  if (victim.gravPressActive && typeof stopStylenismoPress === 'function') {
+    stopStylenismoPress(victim);
+  }
   victim.mahoragaExhaustTimer = 0;
   victim.hakariGambleStanceTimer = 0;
   victim.hakariGambleBank = 0;
@@ -848,7 +867,7 @@ function refreshLocalMovementInput() {
   const me = getMyPlayer();
   if (me) {
     localInput.aim = Math.atan2(mouse.y - me.y, mouse.x - me.x);
-    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 320);
+    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 400);
   }
 }
 
@@ -948,6 +967,7 @@ function tick(now) {
           updateMagmaWalls(simDt);
           if (typeof updateJjkWorldEffects === 'function') updateJjkWorldEffects(simDt);
           if (typeof updateWaxiddWorld === 'function') updateWaxiddWorld(simDt);
+          if (typeof updateStylenismoWorld === 'function') updateStylenismoWorld(simDt);
           if (typeof updateJjkBattleTimers === 'function') updateJjkBattleTimers(simDt);
           updateArcherClones(simDt);
           updateNecroEruptions(simDt);

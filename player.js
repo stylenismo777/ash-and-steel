@@ -41,6 +41,9 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
   if (!isVolley && typeof tryWaxiddAttack === 'function' && tryWaxiddAttack(p, aimAngle, inp)) {
     return;
   }
+  if (!isVolley && typeof tryStylenismoAttack === 'function' && tryStylenismoAttack(p, aimAngle, inp)) {
+    return;
+  }
   const hero = window.HeroCatalog.getHero(p.heroClass);
   if (isVolley && hero.offhandKind === 'volley' && (p.rmbCooldown || 0) > 0) {
     emitText(p.x, p.y - 28, `ВЕЕР: ${p.rmbCooldown.toFixed(1)}с`, '#d48b63', 0.82);
@@ -478,6 +481,7 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
   if (typeof tryJjkPlayerSkill === 'function' && tryJjkPlayerSkill(p, aimAngle, inp)) return;
   if (typeof tryFallenPaladinSkill === 'function' && tryFallenPaladinSkill(p, aimAngle)) return;
   if (typeof tryWaxiddSkill === 'function' && tryWaxiddSkill(p, aimAngle, inp)) return;
+  if (typeof tryStylenismoSkill === 'function' && tryStylenismoSkill(p, aimAngle, inp)) return;
   const hero = window.HeroCatalog.getHero(p.heroClass);
 
   if (hero.id === 'archer') {
@@ -751,6 +755,7 @@ function updatePlayer(p, inp, dt) {
   if (typeof updateJjkPlayerPreState === 'function') updateJjkPlayerPreState(p, inp, dt);
   if (typeof updateFallenPaladinPreState === 'function') updateFallenPaladinPreState(p, inp, dt);
   if (typeof updateWaxiddPreState === 'function') updateWaxiddPreState(p, inp, dt);
+  if (typeof updateStylenismoPreState === 'function') updateStylenismoPreState(p, inp, dt);
   if ((p.jjkDomCastTimer || 0) > 0 && p.state === 'stagger') {
     p.state = 'idle';
     p.stateTimer = 0;
@@ -788,6 +793,8 @@ function updatePlayer(p, inp, dt) {
         tryMageMagmaWall(p, effectiveAim);
       } else if (hero.offhandKind === 'waxidd_mines' && typeof tryWaxiddAltStart === 'function') {
         tryWaxiddAltStart(p, effInp);
+      } else if (hero.offhandKind === 'grav_focus' && typeof tryStylenismoAltStart === 'function') {
+        tryStylenismoAltStart(p, effInp);
       } else if (typeof tryJjkPlayerAlt === 'function') {
         tryJjkPlayerAlt(p, effInp);
       }
@@ -803,6 +810,8 @@ function updatePlayer(p, inp, dt) {
       tryFallenPaladinAscend(p);
     } else if (p.heroClass === 'waxidd' && !isSlime && !isDomCasting && typeof tryWaxiddBarrage === 'function') {
       tryWaxiddBarrage(p, effInp);
+    } else if (p.heroClass === 'stylenismo' && !isSlime && !isDomCasting && typeof tryStylenismoUlt === 'function') {
+      tryStylenismoUlt(p, effInp);
     } else if (
       !isSlime &&
       !isDomCasting &&
@@ -819,6 +828,8 @@ function updatePlayer(p, inp, dt) {
       tryFallenPaladinAscend(p);
     } else if (p.heroClass === 'waxidd' && !isSlime && !isDomCasting && typeof tryWaxiddBarrage === 'function') {
       tryWaxiddBarrage(p, effInp);
+    } else if (p.heroClass === 'stylenismo' && !isSlime && !isDomCasting && typeof tryStylenismoUlt === 'function') {
+      tryStylenismoUlt(p, effInp);
     } else if (
       !isSlime &&
       !isDomCasting &&
@@ -863,7 +874,8 @@ function updatePlayer(p, inp, dt) {
     hero.offhandKind !== 'hakari_stance' &&
     hero.offhandKind !== 'yuta_rika' &&
     hero.offhandKind !== 'geto_summon' &&
-    hero.offhandKind !== 'waxidd_mines';
+    hero.offhandKind !== 'waxidd_mines' &&
+    hero.offhandKind !== 'grav_focus';
   // Ближники в PvE могут отменять последние 38% фазы recovery постановкой блока (ПКМ)
   if (
     canBlockClass &&
@@ -1108,6 +1120,8 @@ function updatePlayer(p, inp, dt) {
     // Обработано в combat_fallen_paladin.js (удержание Раскола Земли)
   } else if (typeof updateWaxiddCustomState === 'function' && updateWaxiddCustomState(p, inp, ix, iy, dt)) {
     // Обработано в combat_waxidd.js (Взрывной Прыжок / каст Бомбардировки)
+  } else if (typeof updateStylenismoCustomState === 'function' && updateStylenismoCustomState(p, inp, ix, iy, dt)) {
+    // Обработано в combat_stylenismo.js (рисование Дуги Искажения / каст Сжатия Пространства)
   } else if (p.state === 'charging') {
     // Самурай удерживает ЛКМ: копит заряд для разрубающего удара (короткое нажатие -> быстрый удар с разворота!)
     p.chargeTimer = (p.chargeTimer || 0) + dt;
@@ -1172,6 +1186,7 @@ function updatePlayer(p, inp, dt) {
     const p4SpeedMult = typeof getJjkPack4SpeedMult === 'function' ? getJjkPack4SpeedMult(p) : 1.0;
     const fpSpeedMult = typeof getFallenPaladinSpeedMult === 'function' ? getFallenPaladinSpeedMult(p) : 1.0;
     const waxiddSpeedMult = typeof getWaxiddSpeedMult === 'function' ? getWaxiddSpeedMult(p) : 1.0;
+    const stylenismoSpeedMult = typeof getStylenismoSpeedMult === 'function' ? getStylenismoSpeedMult(p) : 1.0;
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const moveBase =
       (p.moveSpeed || hero.moveSpeed || 186) *
@@ -1186,6 +1201,7 @@ function updatePlayer(p, inp, dt) {
       p4SpeedMult *
       fpSpeedMult *
       waxiddSpeedMult *
+      stylenismoSpeedMult *
       moveSpeedMult;
     const baseSpeed = p.blocking ? moveBase * 0.56 : p.exhaustedTimer > 0 ? moveBase * 0.68 : moveBase;
     p.vx = lerp(p.vx, ix * baseSpeed, 14 * dt);
