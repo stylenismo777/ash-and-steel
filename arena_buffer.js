@@ -73,18 +73,26 @@ function getArenaBounds() {
   };
 }
 
+function screenToWorld(sx, sy) {
+  return {
+    x: sx + cam.x,
+    y: sy + cam.y
+  };
+}
+
 let lastNormalRoomId = null;
 
 function pickRoomForWave(wave) {
+  const chId = currentChapterId || 'castle';
   const posInCycle = ((wave - 1) % 10) + 1;
   if (posInCycle === 10) {
-    return window.MapCatalog.getBossRoomId();
+    return window.MapCatalog.getBossRoomId(chId);
   }
   if (posInCycle === 5) {
-    return window.MapCatalog.pickMiniBossRoomId(devState.miniBossPref || 'auto');
+    return window.MapCatalog.pickMiniBossRoomId(devState.miniBossPref || 'auto', chId);
   }
   if (chapterRoomDeck.length === 0) {
-    chapterRoomDeck = window.MapCatalog.buildChapterDeck(lastNormalRoomId);
+    chapterRoomDeck = window.MapCatalog.buildChapterDeck(lastNormalRoomId, chId);
   }
   const nextId = chapterRoomDeck.shift();
   lastNormalRoomId = nextId;
@@ -294,6 +302,21 @@ function getArenaFloorPalette() {
     darkRgb = [10, 9, 12];
     dustRgb = shiftRgb(baseRgb, 22, 21, 24);
     groutRgb = [14, 13, 17];
+  } else if (surfaceKind === 'forest') {
+    lightRgb = shiftRgb(baseRgb, 42, 46, 30);
+    darkRgb = [12, 18, 11];
+    dustRgb = shiftRgb(baseRgb, 26, 22, 14);
+    groutRgb = [16, 24, 14];
+  } else if (surfaceKind === 'dirt') {
+    lightRgb = shiftRgb(baseRgb, 44, 34, 22);
+    darkRgb = [20, 14, 10];
+    dustRgb = shiftRgb(baseRgb, 30, 22, 14);
+    groutRgb = [24, 16, 11];
+  } else if (surfaceKind === 'swamp') {
+    lightRgb = shiftRgb(baseRgb, 30, 46, 34);
+    darkRgb = [9, 16, 12];
+    dustRgb = shiftRgb(baseRgb, 18, 28, 20);
+    groutRgb = [10, 20, 14];
   } else if (surfaceKind === 'ash') {
     lightRgb = shiftRgb(baseRgb, 42, 37, 34);
     darkRgb = [9, 7, 8];

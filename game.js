@@ -14,6 +14,7 @@ function spawnWave(wave) {
   clearPaladinState();
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
   if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
+  if (typeof spawnCh2ArenaHazards === 'function') spawnCh2ArenaHazards(currentMap);
   enemyGlobalSkillCd = 0;
   doorOpen = false;
   const hasRangedPlayer = players.some((p) => window.HeroCatalog.getHero(p.heroClass).isRanged);
@@ -104,6 +105,7 @@ function advanceToNextRoom() {
   golemDrops.length = 0;
   necroCutscene = null;
   clearPaladinState();
+  if (typeof clearArenaHazards === 'function') clearArenaHazards();
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
   if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
 
@@ -218,15 +220,31 @@ function getCameraFocusPlayer() {
   return alive || me || null;
 }
 
+function computeTargetCamera(focus) {
+  let tx;
+  let ty;
+  if (WORLD_W <= CANVAS_W) {
+    tx = -Math.round((CANVAS_W - WORLD_W) * 0.5);
+  } else if (focus) {
+    tx = clamp(focus.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
+  } else {
+    tx = Math.round((WORLD_W - CANVAS_W) * 0.5);
+  }
+  if (WORLD_H <= CANVAS_H) {
+    ty = -Math.round((CANVAS_H - WORLD_H) * 0.5);
+  } else if (focus) {
+    ty = clamp(focus.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
+  } else {
+    ty = Math.round((WORLD_H - CANVAS_H) * 0.5);
+  }
+  return { x: tx, y: ty };
+}
+
 function snapCameraToMe() {
   const focus = getCameraFocusPlayer();
-  if (!focus || (WORLD_W <= CANVAS_W && WORLD_H <= CANVAS_H)) {
-    cam.x = 0;
-    cam.y = 0;
-    return;
-  }
-  cam.x = clamp(focus.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
-  cam.y = clamp(focus.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
+  const target = computeTargetCamera(focus);
+  cam.x = target.x;
+  cam.y = target.y;
 }
 
 function getConnectedPlayerIds() {
@@ -277,13 +295,32 @@ function resetGame(overrideMode = null) {
         : selectedMapPref;
     currentChapterId = window.MapCatalog.getRoom(firstRoomId).chapterId || 'castle';
   } else {
-    // PvE (Соло / Кооп): Этап I — Цитадель Пепла (Замок), перемешиваем 8 обычных арен без повторов
-    currentChapterId = 'castle';
-    chapterRoomDeck = window.MapCatalog.buildChapterDeck(currentMapId);
+    // PvE (Соло / Кооп): Глава I (Цитадель Пепла) или Глава II (Древний Лес Стихий)
+    let pveStage = null;
+    if (gameMode === 'coop' && typeof onlineLobby !== 'undefined' && onlineLobby && onlineLobby.pveStage) {
+      pveStage = onlineLobby.pveStage;
+    }
+    let forcedStartRoom = null;
+    if (pveStage === 'ch2_forest_auto') {
+      currentChapterId = 'ch2_forest';
+    } else if (pveStage === 'castle_auto') {
+      currentChapterId = 'castle';
+    } else if (pveStage && window.MapCatalog && window.MapCatalog.ROOMS[pveStage]) {
+      const stRoom = window.MapCatalog.ROOMS[pveStage];
+      currentChapterId = stRoom.chapterId || 'castle';
+      forcedStartRoom = pveStage;
+    } else {
+      currentChapterId = selectedChapterId === 'ch2_forest' ? 'ch2_forest' : 'castle';
+    }
+    chapterRoomDeck = window.MapCatalog.buildChapterDeck(currentMapId, currentChapterId);
+    if (forcedStartRoom) {
+      chapterRoomDeck = [forcedStartRoom, ...chapterRoomDeck.filter((id) => id !== forcedStartRoom)];
+    }
     firstRoomId = pickRoomForWave(1);
   }
   applyArenaMap(firstRoomId);
   renderStaticArena();
+  if (typeof clearArenaHazards === 'function') clearArenaHazards();
   particles.length = 0;
   floatingTexts.length = 0;
   ghosts.length = 0;
@@ -879,8 +916,12 @@ function tick(now) {
   const rawDt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
 
-  mouse.x = (mouse.screenX ?? CANVAS_W * 0.5) + cam.x;
-  mouse.y = (mouse.screenY ?? CANVAS_H * 0.5) + cam.y;
+  const wMouseStart =
+    typeof screenToWorld === 'function'
+      ? screenToWorld(mouse.screenX ?? CANVAS_W * 0.5, mouse.screenY ?? CANVAS_H * 0.5)
+      : { x: (mouse.screenX ?? CANVAS_W * 0.5) + cam.x, y: (mouse.screenY ?? CANVAS_H * 0.5) + cam.y };
+  mouse.x = wMouseStart.x;
+  mouse.y = wMouseStart.y;
   refreshLocalMovementInput();
 
   // Ставим боевую симуляцию на паузу, пока игроки находятся в онлайн-лобби или в меню одиночной игры
@@ -980,6 +1021,7 @@ function tick(now) {
           updatePaladinRunes(simDt);
           updatePaladinThrownSpear(simDt);
           updateColossusHazards(simDt);
+          if (typeof updateArenaHazards === 'function') updateArenaHazards(simDt);
           resolveAllOverlaps();
           if (gameMode === 'training' && typeof updateTrainingSystem === 'function') {
             updateTrainingSystem(simDt);
@@ -1013,17 +1055,23 @@ function tick(now) {
     roomTransitionAlpha = Math.max(0, roomTransitionAlpha - rawDt * 2.2);
   }
   const focusForCam = getCameraFocusPlayer();
-  if (focusForCam && (WORLD_W > CANVAS_W || WORLD_H > CANVAS_H)) {
-    const targetCamX = clamp(focusForCam.x - CANVAS_W * 0.5, 0, Math.max(0, WORLD_W - CANVAS_W));
-    const targetCamY = clamp(focusForCam.y - CANVAS_H * 0.5, 0, Math.max(0, WORLD_H - CANVAS_H));
-    cam.x = lerp(cam.x, targetCamX, Math.min(1, rawDt * 9));
-    cam.y = lerp(cam.y, targetCamY, Math.min(1, rawDt * 9));
+  const targetCam = computeTargetCamera(focusForCam);
+  if (WORLD_W > CANVAS_W) {
+    cam.x = lerp(cam.x, targetCam.x, Math.min(1, rawDt * 9));
   } else {
-    cam.x = 0;
-    cam.y = 0;
+    cam.x = targetCam.x;
   }
-  mouse.x = (mouse.screenX ?? CANVAS_W * 0.5) + cam.x;
-  mouse.y = (mouse.screenY ?? CANVAS_H * 0.5) + cam.y;
+  if (WORLD_H > CANVAS_H) {
+    cam.y = lerp(cam.y, targetCam.y, Math.min(1, rawDt * 9));
+  } else {
+    cam.y = targetCam.y;
+  }
+  const wMouseEnd =
+    typeof screenToWorld === 'function'
+      ? screenToWorld(mouse.screenX ?? CANVAS_W * 0.5, mouse.screenY ?? CANVAS_H * 0.5)
+      : { x: (mouse.screenX ?? CANVAS_W * 0.5) + cam.x, y: (mouse.screenY ?? CANVAS_H * 0.5) + cam.y };
+  mouse.x = wMouseEnd.x;
+  mouse.y = wMouseEnd.y;
 
   render();
   syncHud();

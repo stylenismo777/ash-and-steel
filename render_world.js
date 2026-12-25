@@ -3656,12 +3656,19 @@ function render() {
     ctx.translate(-fx, -fy);
   }
 
+  // Заливаем фон канваса, чтобы на компактных картах (< 1152×720) не было артефактов по краям
+  ctx.fillStyle = currentMap && currentMap.chapterId === 'ch2_forest' ? '#070a08' : '#09080a';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
   ctx.save();
   ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
   ctx.drawImage(arenaBuffer, 0, 0);
   if (typeof drawArenaFractures === 'function') {
     drawArenaFractures(ctx);
+  }
+  if (typeof drawArenaHazards === 'function') {
+    drawArenaHazards(ctx, gameTime);
   }
   drawTopDoorway();
   drawBraziers();
@@ -3749,6 +3756,9 @@ function render() {
 
   window.VfxRenderer.drawParticles(ctx, particles);
   window.VfxRenderer.drawAmbientEmbers(ctx, cam, CANVAS_W, CANVAS_H, currentMap, gameTime);
+  if (typeof drawCh2MapAmbient === 'function') {
+    drawCh2MapAmbient(ctx, gameTime);
+  }
 
   drawAiDebugOverlay();
 

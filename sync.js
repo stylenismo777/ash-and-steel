@@ -696,6 +696,28 @@ function sendSnapshot() {
       t: Math.round((Number.isFinite(bh.timer) ? bh.timer : 0) * 100) / 100,
       mt: bh.maxTimer || 4.2
     })),
+    hzS: (typeof arenaSpringTraps !== 'undefined' ? arenaSpringTraps : []).map((s) => ({
+      id: s.id || '',
+      x: Math.round(s.x || 0),
+      y: Math.round(s.y || 0),
+      r: s.radius || 22,
+      tr: s.triggered ? 1 : 0,
+      ta: Math.round((s.triggerAnim || 0) * 100) / 100,
+      a: Math.round((s.angle || 0) * 100) / 100,
+      sd: s.seed || 0
+    })),
+    hzB: (typeof arenaRollingBarrels !== 'undefined' ? arenaRollingBarrels : []).map((b) => ({
+      id: b.id || '',
+      st: b.state || 'warn',
+      sd: b.side || 'left',
+      x: Math.round(b.x || 0),
+      y: Math.round(b.y || 0),
+      dx: b.dirX || 1,
+      r: b.radius || 18,
+      wt: Math.round((b.warnTimer || 0) * 100) / 100,
+      wm: b.warnMax || 1.2,
+      rt: Math.round((b.rot || 0) * 100) / 100
+    })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     clash:
       typeof jjkDualClash !== 'undefined' && jjkDualClash && jjkDualClash.active
@@ -1057,6 +1079,32 @@ function applySnapshot(msg) {
       coreRadius: Number.isFinite(bh.cr) ? bh.cr : 66,
       timer: Number.isFinite(bh.t) ? bh.t : 0,
       maxTimer: Number.isFinite(bh.mt) ? bh.mt : 4.2
+    }));
+  }
+  if (typeof arenaSpringTraps !== 'undefined') {
+    arenaSpringTraps = (Array.isArray(msg.hzS) ? msg.hzS : []).map((s) => ({
+      id: s.id || '',
+      x: Number.isFinite(s.x) ? s.x : 0,
+      y: Number.isFinite(s.y) ? s.y : 0,
+      radius: Number.isFinite(s.r) ? s.r : 22,
+      triggered: !!s.tr,
+      triggerAnim: Number.isFinite(s.ta) ? s.ta : 0,
+      angle: Number.isFinite(s.a) ? s.a : 0,
+      seed: Number.isFinite(s.sd) ? s.sd : 0
+    }));
+  }
+  if (typeof arenaRollingBarrels !== 'undefined') {
+    arenaRollingBarrels = (Array.isArray(msg.hzB) ? msg.hzB : []).map((b) => ({
+      id: b.id || '',
+      state: b.st || 'warn',
+      side: b.sd || 'left',
+      x: Number.isFinite(b.x) ? b.x : 0,
+      y: Number.isFinite(b.y) ? b.y : 0,
+      dirX: Number.isFinite(b.dx) ? b.dx : 1,
+      radius: Number.isFinite(b.r) ? b.r : 18,
+      warnTimer: Number.isFinite(b.wt) ? b.wt : 0,
+      warnMax: Number.isFinite(b.wm) ? b.wm : 1.2,
+      rot: Number.isFinite(b.rt) ? b.rt : 0
     }));
   }
   if (typeof jjkTripleClashTimer !== 'undefined') {

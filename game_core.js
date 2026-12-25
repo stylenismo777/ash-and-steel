@@ -114,6 +114,15 @@ try {
   }
 } catch (_err) {}
 
+const CHAPTER_STORAGE_KEY = 'ashsteel_chapter_v1';
+let selectedChapterId = 'castle'; // 'castle' | 'ch2_forest'
+try {
+  const savedChapter = window.localStorage.getItem(CHAPTER_STORAGE_KEY);
+  if (savedChapter && window.MapCatalog && window.MapCatalog.CHAPTERS && window.MapCatalog.CHAPTERS[savedChapter]) {
+    selectedChapterId = savedChapter;
+  }
+} catch (_err) {}
+
 const DIFF_STORAGE_KEY = 'ashsteel_difficulty_v1';
 let selectedDifficulty = 'normal'; // 'easy' | 'normal' | 'hard'
 try {
@@ -329,6 +338,8 @@ const ui = {
   btnHeroConfirm: document.getElementById('btn-hero-confirm'),
   matchSetupModal: document.getElementById('match-setup-modal'),
   setupHeroBadge: document.getElementById('setup-hero-badge'),
+  setupChapterSubtitle: document.getElementById('setup-chapter-subtitle'),
+  chapterSelectList: document.getElementById('chapter-select-list'),
   btnSetupX: document.getElementById('btn-setup-x'),
   btnSetupBack: document.getElementById('btn-setup-back'),
   btnSetupStart: document.getElementById('btn-setup-start'),

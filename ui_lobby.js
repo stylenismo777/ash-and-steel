@@ -35,12 +35,22 @@ function sanitizePvpMapId(mapId) {
 }
 
 function getPveStageOptions() {
-  const opts = [{ id: 'castle_auto', label: 'Этап I: Цитадель Пепла (Авто)' }];
+  const opts = [
+    { id: 'castle_auto', label: 'Глава I: Цитадель Пепла (Авто)' },
+    { id: 'ch2_forest_auto', label: 'Глава II: Древний Лес (Авто)' }
+  ];
   if (window.MapCatalog && Array.isArray(window.MapCatalog.CASTLE_SUBROOMS)) {
     for (const rid of window.MapCatalog.CASTLE_SUBROOMS) {
       const r = window.MapCatalog.ROOMS && window.MapCatalog.ROOMS[rid];
       if (!r || r.isLargeJjkArena) continue;
-      opts.push({ id: rid, label: `Цитадель: ${r.name}` });
+      opts.push({ id: rid, label: `Глава I — ${r.name}` });
+    }
+  }
+  if (window.MapCatalog && Array.isArray(window.MapCatalog.CH2_SUBROOMS)) {
+    for (const rid of window.MapCatalog.CH2_SUBROOMS) {
+      const r = window.MapCatalog.ROOMS && window.MapCatalog.ROOMS[rid];
+      if (!r || r.isLargeJjkArena) continue;
+      opts.push({ id: rid, label: `Глава II — ${r.name}` });
     }
   }
   return opts;
@@ -1219,9 +1229,46 @@ function openHeroSelect(forOnline = false) {
   ui.heroSelectModal.classList.remove('hidden');
 }
 
+function renderChapterSelectButtons() {
+  if (!ui.chapterSelectList || !window.MapCatalog || !window.MapCatalog.CHAPTERS) return;
+  const order = window.MapCatalog.CHAPTER_ORDER || ['castle', 'ch2_forest'];
+  if (!window.MapCatalog.CHAPTERS[selectedChapterId]) {
+    selectedChapterId = 'castle';
+  }
+  const activeCh = window.MapCatalog.CHAPTERS[selectedChapterId] || window.MapCatalog.CHAPTERS.castle;
+  if (ui.setupChapterSubtitle && activeCh) {
+    ui.setupChapterSubtitle.textContent = activeCh.subtitle || activeCh.title.toUpperCase();
+  }
+  ui.chapterSelectList.innerHTML = order
+    .map((cid) => {
+      const ch = window.MapCatalog.CHAPTERS[cid];
+      if (!ch) return '';
+      return `
+        <button type="button" class="chapter-btn chapter-${ch.id} ${selectedChapterId === ch.id ? 'active' : ''}" data-chapter="${ch.id}">
+          <strong>${ch.title}</strong>
+          <span>${ch.desc}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  for (const btn of ui.chapterSelectList.querySelectorAll('.chapter-btn')) {
+    btn.addEventListener('click', () => {
+      const cid = btn.dataset.chapter;
+      if (!window.MapCatalog.CHAPTERS[cid]) return;
+      selectedChapterId = cid;
+      try {
+        window.localStorage.setItem(CHAPTER_STORAGE_KEY, selectedChapterId);
+      } catch (_err) {}
+      renderChapterSelectButtons();
+    });
+  }
+}
+
 function openMatchSetup() {
   const h = window.HeroCatalog.getHero(previewHeroId);
   if (ui.setupHeroBadge) ui.setupHeroBadge.textContent = h.name;
+  renderChapterSelectButtons();
   renderDiffSelectButtons();
   closeHeroSelect();
   if (ui.matchSetupModal) ui.matchSetupModal.classList.remove('hidden');
@@ -1308,8 +1355,34 @@ function devGotoBoss() {
 function devGotoRoom() {
   if (!hasStartedGame || gameOver || net.isGuest() || (gameMode !== 'solo' && gameMode !== 'coop')) return;
   const roomId = ui.devRoomSelect ? ui.devRoomSelect.value : 'castle_r1';
-  if (!roomId || !window.MapCatalog.ROOMS[roomId]) return;
+  const roomObj = roomId && window.MapCatalog.ROOMS ? window.MapCatalog.ROOMS[roomId] : null;
+  if (!roomObj) return;
   markRunDevTainted();
+
+  const targetChapter = roomObj.chapterId || 'castle';
+  if (targetChapter !== currentChapterId) {
+    currentChapterId = targetChapter;
+    chapterRoomDeck = window.MapCatalog.buildChapterDeck(null, currentChapterId);
+  }
+
+  // Если это арена мини-босса или босса — переносимся напрямую в неё без подмены на колоду обычных залов
+  if (roomObj.kind === 'miniboss' || roomObj.kind === 'boss' || roomObj.isMiniBossArena || roomObj.isBossArena) {
+    waveNumber = roomObj.kind === 'boss' || roomObj.isBossArena ? 10 : 5;
+    doorOpen = false;
+    roomTransitionAlpha = 0.85;
+    applyArenaMap(roomId);
+    renderStaticArena();
+    if (typeof clearArenaHazards === 'function') clearArenaHazards();
+    placePlayersAtEntrance();
+    snapCameraToMe();
+    spawnWave(waveNumber);
+    if (net.isHost()) sendSnapshot();
+    syncHud();
+    syncDevWaveBtn();
+    closeDevModal();
+    return;
+  }
+
   chapterRoomDeck = [roomId, ...chapterRoomDeck.filter((id) => id !== roomId)];
   if (waveNumber % 10 === 4 || waveNumber % 10 === 9) {
     waveNumber = Math.max(0, waveNumber - 1);
@@ -2227,8 +2300,12 @@ function updateMouseCoords(e) {
   const rect = canvas.getBoundingClientRect();
   mouse.screenX = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
   mouse.screenY = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
-  mouse.x = mouse.screenX + cam.x;
-  mouse.y = mouse.screenY + cam.y;
+  const wPos =
+    typeof screenToWorld === 'function'
+      ? screenToWorld(mouse.screenX, mouse.screenY)
+      : { x: mouse.screenX + cam.x, y: mouse.screenY + cam.y };
+  mouse.x = wPos.x;
+  mouse.y = wPos.y;
 }
 
 canvas.addEventListener('mousemove', updateMouseCoords);

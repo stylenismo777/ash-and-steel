@@ -297,15 +297,20 @@
       </div>
     </div>
 
-    <!-- Шаг 2: Выбор сложности (Этап I — Цитадель Пепла) -->
+    <!-- Шаг 2: Выбор главы и сложности -->
     <div id="match-setup-modal" class="overlay hidden">
       <div class="match-setup-card">
         <div class="net-header">
           <div>
-            <div class="overlay-subtitle">ЭТАП I: ЦИТАДЕЛЬ ПЕПЛА • <span id="setup-hero-badge">РЫЦАРЬ ПЕПЛА</span></div>
-            <h2>ВЫБОР СЛОЖНОСТИ</h2>
+            <div class="overlay-subtitle"><span id="setup-chapter-subtitle">ЭТАП I: ЦИТАДЕЛЬ ПЕПЛА</span> • <span id="setup-hero-badge">РЫЦАРЬ ПЕПЛА</span></div>
+            <h2>ВЫБОР ГЛАВЫ И СЛОЖНОСТИ</h2>
           </div>
           <button id="btn-setup-x" class="icon-btn" title="К выбору героя (Esc)">✕</button>
+        </div>
+
+        <div class="chapter-select-bar">
+          <div class="section-title">ГЛАВА (ЭТАП ЗАБЕГА)</div>
+          <div id="chapter-select-list" class="chapter-select-list"></div>
         </div>
 
         <div class="diff-select-bar">
@@ -447,14 +452,31 @@
           <div class="setting-row" style="margin-top: 8px; gap: 8px;">
             <label for="dev-room-select" style="font-size: 12px; color: #c7bdb0;">Комната:</label>
             <select id="dev-room-select" class="icon-btn" style="flex: 1; padding: 6px 8px;">
-              <option value="castle_r1">Зал колонн (r1)</option>
-              <option value="castle_r2">Библиотека (r2)</option>
-              <option value="castle_r3">Бастион стражи (r3)</option>
-              <option value="castle_r4">Каменные переходы (r4)</option>
-              <option value="castle_r5">Оружейная галерея (r5)</option>
-              <option value="castle_r6">Тюрьма узников (r6)</option>
-              <option value="castle_r7">Зал казней (r7)</option>
-              <option value="castle_r8">Плавильня пепла (r8)</option>
+              <optgroup label="Глава I: Цитадель Пепла">
+                <option value="castle_r1">Зал колонн (r1)</option>
+                <option value="castle_r2">Библиотека (r2)</option>
+                <option value="castle_r3">Бастион стражи (r3)</option>
+                <option value="castle_r4">Каменные переходы (r4)</option>
+                <option value="castle_r5">Оружейная галерея (r5)</option>
+                <option value="castle_r6">Тюрьма узников (r6)</option>
+                <option value="castle_r7">Зал казней (r7)</option>
+                <option value="castle_r8">Плавильня пепла (r8)</option>
+              </optgroup>
+              <optgroup label="Глава II: Древний Лес (6 арен)">
+                <option value="forest_glade">Сумеречная Опушка (20×14)</option>
+                <option value="forest_goblin_camp">Гоблинская Застава (18×12)</option>
+                <option value="forest_druid_ruins">Руины Друидов (22×15)</option>
+                <option value="forest_swamp">Туманная Топь (21×14)</option>
+                <option value="forest_wolf_gorge">Волчье Ущелье (23×13)</option>
+                <option value="forest_sacred_meadow">Священная Поляна (24×16)</option>
+              </optgroup>
+              <optgroup label="Глава II: Духи Стихий и Финал (5 арен)">
+                <option value="forest_spirit_fire">Горнило Лесного Огня (Огонь)</option>
+                <option value="forest_spirit_water">Озеро Тихих Вод (Вода)</option>
+                <option value="forest_spirit_earth">Каменный Кряж (Земля)</option>
+                <option value="forest_spirit_wind">Вершина Ветров (Ветер)</option>
+                <option value="forest_world_tree">Сердце Мирового Древа (Босс)</option>
+              </optgroup>
             </select>
             <button id="btn-dev-goto-room" class="secondary-btn" style="padding: 6px 10px;">ЗАЛ ▶</button>
           </div>
@@ -884,6 +906,9 @@
   <script src="progress.js"></script>
   <script src="net.js"></script>
   <script src="maps.js"></script>
+  <script src="maps_ch2_forest.js"></script>
+  <script src="maps_ch2_bosses.js"></script>
+  <script src="maps_ch2.js"></script>
   <script src="heroes.js"></script>
   <script src="hero_preview_3d.js"></script>
   <script src="enemies.js"></script>
@@ -904,6 +929,7 @@
   <script src="audio.js"></script>
   <script src="game_core.js"></script>
   <script src="arena_buffer.js"></script>
+  <script src="arena_hazards.js"></script>
   <script src="sync.js"></script>
   <script src="altar.js"></script>
   <script src="combat_ext_core.js"></script>
