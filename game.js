@@ -870,7 +870,7 @@ function refreshLocalMovementInput() {
   const me = getMyPlayer();
   if (me) {
     localInput.aim = Math.atan2(mouse.y - me.y, mouse.x - me.x);
-    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 400);
+    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 1600);
   }
 }
 

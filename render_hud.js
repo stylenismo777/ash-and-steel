@@ -1536,11 +1536,11 @@ const HERO_HUD_ICONS = {
     lmb:
       '<circle cx="12" cy="12" r="5.2" fill="currentColor"/>' +
       '<ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-24 12 12)" stroke="currentColor" stroke-width="1.8" fill="none"/>',
-    // Грави-Толчок / Гравитационный Пресс
+    // Сжатие Пространства (ПКМ)
     rmb:
-      '<circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.9" fill="none"/>' +
-      '<circle cx="12" cy="12" r="4.4" stroke="currentColor" stroke-width="1.7" fill="none"/>' +
-      '<circle cx="12" cy="12" r="1.8" fill="currentColor"/>',
+      '<rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9"/>' +
+      '<path d="M2 12 H6 M18 12 H22 M12 2 V6 M12 18 V22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
     // Дуга Искажения
     skill:
       '<path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none" d="M4 16 C8 6, 16 6, 20 16"/>' +
@@ -2115,6 +2115,8 @@ function getJjkSuperIconPath(iconKind) {
       return '<path d="M12 2 L15 8 L22 9 L16.5 13.5 L18.5 21 L12 17 L5.5 21 L7.5 13.5 L2 9 L9 8 Z" fill="#c084fc" stroke="#f5d0fe" stroke-width="1.2"/>';
     case 'waxidd_barrage':
       return '<circle cx="12" cy="13" r="6.2" fill="#dc2626" stroke="#fca5a5" stroke-width="1.5"/><path d="M12 3 V7 M12 19 V22 M3 13 H6 M18 13 H21 M5.8 6.8 L8 9 M18.2 6.8 L16 9" stroke="#ff6b2b" stroke-width="2" stroke-linecap="round"/>';
+    case 'stylenismo_blackhole':
+      return '<circle cx="12" cy="12" r="8.6" fill="none" stroke="#9333ea" stroke-width="1.8" stroke-dasharray="6 3"/><ellipse cx="12" cy="12" rx="9.8" ry="4.2" transform="rotate(-22 12 12)" fill="none" stroke="#e879f9" stroke-width="1.8"/><circle cx="12" cy="12" r="4.4" fill="#070210" stroke="#fdf4ff" stroke-width="1.6"/>';
     case 'stylenismo_squeeze':
       return '<rect x="5" y="5" width="14" height="14" fill="none" stroke="#c084fc" stroke-width="2.1"/><path d="M2 12 H6 M18 12 H22 M12 2 V6 M12 18 V22" stroke="#f0abfc" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6" fill="#e879f9"/>';
     case 'purple200':

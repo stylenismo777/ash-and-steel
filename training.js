@@ -534,6 +534,7 @@ function resetTrainingCooldownsAndVitals() {
       me.stateTimer = 0;
     }
     clearEntityDebuffsForTraining(me);
+    me._gravBhPending = null;
     if (typeof clearWaxiddWorldState === 'function') clearWaxiddWorldState();
     if (typeof clearStylenismoWorldState === 'function') clearStylenismoWorldState();
     emitParticles(me.x, me.y, '#7fe0a0', 14, 30, 130, 0.2, 0.45, 3);
@@ -551,6 +552,7 @@ function resetTrainingCooldownsAndVitals() {
     dummy.gravPressActive = false;
     dummy.gravPressTimer = 0;
     dummy.gravDrawArcId = '';
+    dummy._gravBhPending = null;
     if (dummy.state === 'grav_draw' || dummy.state === 'grav_ult_cast') {
       dummy.state = 'idle';
       dummy.stateTimer = 0;

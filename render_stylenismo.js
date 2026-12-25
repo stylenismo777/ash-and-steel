@@ -23,6 +23,10 @@
     return v < min ? min : v > max ? max : v;
   }
 
+  function lerp(a, b, k) {
+    return a + (b - a) * k;
+  }
+
   function drawGlow(ctx, x, y, r, c0, c1, c2) {
     if (r <= 0.5) return;
     const g = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
@@ -1091,55 +1095,57 @@
         for (let s = 0; s < 4; s++) {
           const sd = sides[s];
           if (s === cage.weakSide) {
-            // СЛАБАЯ ГРАНЬ: чёткая пунктирная, треснувшая, мерцающая бирюзово-белым брешь + стрелки наружу!
+            // СЛАБАЯ ГРАНЬ: обычная фиолетовая, но чуть бледнее (alpha * 0.58) и слегка рябящая/подёргивающаяся
             ctx.save();
-            // Бирюзовое свечение бреши
-            ctx.strokeStyle = `rgba(34, 211, 238, ${(0.28 + pulse * 0.24).toFixed(3)})`;
-            ctx.lineWidth = 10;
-            ctx.beginPath();
-            ctx.moveTo(sd.x1, sd.y1);
-            ctx.lineTo(sd.x2, sd.y2);
-            ctx.stroke();
-
-            // Треснувшая пунктирная бирюзовая линия
-            ctx.setLineDash([9, 7]);
-            ctx.lineDashOffset = -t * 28;
-            ctx.strokeStyle = `rgba(103, 232, 249, ${(0.82 + pulse * 0.18).toFixed(3)})`;
-            ctx.lineWidth = 3.8;
-            ctx.beginPath();
-            ctx.moveTo(sd.x1, sd.y1);
-            ctx.lineTo(sd.x2, sd.y2);
-            ctx.stroke();
-
-            // Белая сердцевина трещины
-            ctx.strokeStyle = '#ecfeff';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            // Направленные НАРУЖУ анимированные стрелки-трещины (шевроны выхода!)
-            const midX = (sd.x1 + sd.x2) * 0.5;
-            const midY = (sd.y1 + sd.y2) * 0.5;
-            const outAng = Math.atan2(sd.outY, sd.outX);
-            const arrowShift = ((t * 2.6) % 1) * 12;
-            const arrowOffsets = hs > 52 ? [-hs * 0.42, 0, hs * 0.42] : [0];
-            for (const off of arrowOffsets) {
-              const ax = midX + (sd.outY !== 0 ? off : 0) + sd.outX * (6 + arrowShift);
-              const ay = midY + (sd.outX !== 0 ? off : 0) + sd.outY * (6 + arrowShift);
-              ctx.save();
-              ctx.translate(ax, ay);
-              ctx.rotate(outAng);
-              ctx.strokeStyle = `rgba(165, 243, 252, ${(0.95 - (arrowShift / 12) * 0.45).toFixed(3)})`;
-              ctx.lineWidth = 2.4;
-              ctx.lineCap = 'round';
-              ctx.lineJoin = 'round';
+            const segCount = 6;
+            const traceRippleSide = (offsetNormal) => {
               ctx.beginPath();
-              ctx.moveTo(-5, -6);
-              ctx.lineTo(3, 0);
-              ctx.lineTo(-5, 6);
-              ctx.stroke();
-              ctx.restore();
-            }
+              for (let k = 0; k <= segCount; k++) {
+                const u = k / segCount;
+                const bx = sd.x1 + (sd.x2 - sd.x1) * u;
+                const by = sd.y1 + (sd.y2 - sd.y1) * u;
+                const jitter =
+                  k === 0 || k === segCount
+                    ? 0
+                    : Math.sin(t * 24 + k * 2.35 + s * 1.7) * 2.1 + Math.cos(t * 17 + k * 4.1) * 0.6;
+                const px = bx + sd.outX * (jitter + offsetNormal);
+                const py = by + sd.outY * (jitter + offsetNormal);
+                if (k === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+            };
+
+            // Приглушённый фиолетовый ореол (alpha * 0.58)
+            const haloA = (heat > 0 ? 0.55 + heat * 0.42 : 0.42 + prog * 0.36) * 0.58;
+            ctx.strokeStyle =
+              heat > 0
+                ? `rgba(240, 171, 252, ${haloA.toFixed(3)})`
+                : `rgba(147, 51, 234, ${haloA.toFixed(3)})`;
+            ctx.lineWidth = 10 + heat * 3;
+            ctx.setLineDash([16, 6]);
+            ctx.lineDashOffset = -t * 18;
+            traceRippleSide(0);
+            ctx.stroke();
+
+            // Бледное тёмно-фиолетовое тело стены с лёгким разрывом
+            ctx.strokeStyle = `rgba(15, 5, 28, ${(0.58).toFixed(3)})`;
+            ctx.lineWidth = 5.0;
+            traceRippleSide(0);
+            ctx.stroke();
+
+            // Слегка мерцающий сиреневый внутренний край (alpha * 0.58)
+            const edgeA = (0.72 + pulse * 0.16) * 0.58;
+            ctx.strokeStyle =
+              heat > 0
+                ? `rgba(255, 255, 255, ${edgeA.toFixed(3)})`
+                : `rgba(216, 180, 254, ${edgeA.toFixed(3)})`;
+            ctx.lineWidth = 2.0 + heat * 0.9;
+            ctx.setLineDash([12, 5]);
+            ctx.lineDashOffset = t * 22;
+            traceRippleSide(-2.0);
+            ctx.stroke();
+
+            ctx.setLineDash([]);
             ctx.restore();
           } else {
             // ТВЁРДАЯ ГРАНЬ: монолитная фиолетово-чёрная стена искривлённого пространства!
@@ -1194,6 +1200,170 @@
           ctx.strokeRect(-nodeR * 0.65, -nodeR * 0.65, nodeR * 1.3, nodeR * 1.3);
           ctx.restore();
         }
+
+        ctx.restore();
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 4.4. УЛЬТА R «ЧЁРНАЯ ДЫРА» (stylenismoBlackHoles) — ГРАВИТАЦИОННАЯ ВОРОНКА
+    // --------------------------------------------------------------------------
+    if (typeof stylenismoBlackHoles !== 'undefined' && Array.isArray(stylenismoBlackHoles)) {
+      for (let i = 0; i < stylenismoBlackHoles.length; i++) {
+        const bh = stylenismoBlackHoles[i];
+        if (!bh) continue;
+        const maxT = Math.max(0.2, bh.maxTimer || 4.2);
+        const timer = Math.max(0, bh.timer || 0);
+        const elapsed = Math.max(0, maxT - timer);
+        const openK = clamp(elapsed / 0.35, 0, 1);
+        const collapseHeat = timer < 0.35 ? clamp(1 - timer / 0.35, 0, 1) : 0;
+        const scale = openK * (1 - collapseHeat * 0.42);
+        const pullR = (bh.pullRadius || 540) * (0.45 + 0.55 * openK);
+        const coreR = Math.max(10, (bh.coreRadius || 66) * Math.max(0.28, scale));
+        const pulse = 0.5 + 0.5 * Math.sin(t * 10);
+
+        ctx.save();
+        ctx.translate(bh.x, bh.y);
+
+        // 1) Общее гравитационное поле притяжения по всей зоне pullRadius (540 px)
+        const fieldG = ctx.createRadialGradient(0, 0, coreR * 0.8, 0, 0, pullR);
+        fieldG.addColorStop(0, `rgba(46, 16, 101, ${(0.44 * openK).toFixed(3)})`);
+        fieldG.addColorStop(0.28, `rgba(88, 28, 135, ${(0.22 * openK).toFixed(3)})`);
+        fieldG.addColorStop(0.7, `rgba(126, 34, 206, ${(0.08 * openK).toFixed(3)})`);
+        fieldG.addColorStop(1, 'rgba(147, 51, 234, 0)');
+        ctx.fillStyle = fieldG;
+        ctx.beginPath();
+        ctx.arc(0, 0, pullR, 0, TAU);
+        ctx.fill();
+
+        // Едва заметный внешний край поля притяжения
+        ctx.strokeStyle = `rgba(192, 132, 252, ${(0.18 * openK * (1 - collapseHeat * 0.5)).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([14, 16]);
+        ctx.lineDashOffset = -t * 36;
+        ctx.beginPath();
+        ctx.arc(0, 0, pullR, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 2) Закручивающиеся спиральные гравитационные потоки от края 540 px к ядру!
+        const streamCount = 14;
+        for (let s = 0; s < streamCount; s++) {
+          const ph = (t * (0.65 + (s % 3) * 0.12) + s / streamCount) % 1;
+          const rOuter = lerp(pullR * 0.96, coreR * 1.4, ph);
+          const rInner = Math.max(coreR * 1.05, rOuter - lerp(110, 42, ph));
+          const aStart = (s / streamCount) * TAU + t * 0.42 + ph * 1.45;
+          const aEnd = aStart + 0.68;
+          const aMid = (aStart + aEnd) * 0.5;
+          const rMid = (rOuter + rInner) * 0.5;
+          const alpha = Math.sin(ph * PI) * (0.42 + (s % 2) * 0.18) * openK;
+
+          ctx.strokeStyle =
+            s % 3 === 0
+              ? `rgba(245, 208, 254, ${alpha.toFixed(3)})`
+              : `rgba(192, 132, 252, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.2 + (1 - ph) * 1.3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(aStart) * rOuter, Math.sin(aStart) * rOuter);
+          ctx.quadraticCurveTo(
+            Math.cos(aMid) * rMid,
+            Math.sin(aMid) * rMid,
+            Math.cos(aEnd) * rInner,
+            Math.sin(aEnd) * rInner
+          );
+          ctx.stroke();
+        }
+
+        // 3) Многослойный вращающийся аккреционный диск (фиолетово-аметистовый вихрь)
+        const diskR = coreR * 2.35;
+        const diskG = ctx.createRadialGradient(0, 0, coreR * 0.92, 0, 0, diskR);
+        diskG.addColorStop(0, `rgba(245, 208, 254, ${(0.82 * openK).toFixed(3)})`);
+        diskG.addColorStop(0.24, `rgba(192, 132, 252, ${(0.62 * openK).toFixed(3)})`);
+        diskG.addColorStop(0.58, `rgba(107, 33, 168, ${(0.36 * openK).toFixed(3)})`);
+        diskG.addColorStop(1, 'rgba(30, 10, 60, 0)');
+        ctx.fillStyle = diskG;
+        ctx.beginPath();
+        ctx.arc(0, 0, diskR, 0, TAU);
+        ctx.fill();
+
+        // Вращающиеся дуги плазмы аккреционного диска
+        for (let ring = 0; ring < 3; ring++) {
+          const rr = coreR * (1.22 + ring * 0.34);
+          const rotDir = ring % 2 === 0 ? 1 : -1;
+          const speed = (2.8 - ring * 0.55) * rotDir;
+          ctx.save();
+          ctx.rotate(t * speed + ring * 1.1);
+          ctx.strokeStyle =
+            ring === 0
+              ? `rgba(253, 244, 255, ${(0.88 * openK).toFixed(3)})`
+              : ring === 1
+                ? `rgba(232, 121, 249, ${(0.72 * openK).toFixed(3)})`
+                : `rgba(168, 85, 247, ${(0.52 * openK).toFixed(3)})`;
+          ctx.lineWidth = ring === 0 ? 3.2 : ring === 1 ? 2.6 : 2.0;
+          for (let seg = 0; seg < 3; seg++) {
+            const a0 = seg * (TAU / 3);
+            ctx.beginPath();
+            ctx.arc(0, 0, rr, a0, a0 + PI * 0.44);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Втягивающиеся осколки камней/материи по спирали в аккреционном диске
+        for (let dIdx = 0; dIdx < 10; dIdx++) {
+          const ph = (t * (0.95 + (dIdx % 3) * 0.22) + dIdx * 0.1) % 1;
+          const dr = lerp(coreR * 2.65, coreR * 1.05, ph);
+          const da = dIdx * 0.628 + t * 2.6 + ph * 3.1;
+          const dx = Math.cos(da) * dr;
+          const dy = Math.sin(da) * dr;
+          const sz = (3.8 - ph * 1.8) * openK;
+          ctx.save();
+          ctx.translate(dx, dy);
+          ctx.rotate(da + t * 4);
+          ctx.fillStyle = dIdx % 2 === 0 ? '#1e0b36' : '#3b1d63';
+          ctx.strokeStyle = dIdx % 2 === 0 ? '#e879f9' : '#c084fc';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(0, -sz);
+          ctx.lineTo(sz * 0.75, 0);
+          ctx.lineTo(0, sz);
+          ctx.lineTo(-sz * 0.75, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4) Пульсирующая тёмно-фиолетовая аура вокруг горизонта событий
+        drawGlow(
+          ctx,
+          0,
+          0,
+          coreR * (1.55 + pulse * 0.12 + collapseHeat * 0.35),
+          collapseHeat > 0 ? 'rgba(255, 255, 255, 0.92)' : 'rgba(232, 121, 249, 0.78)',
+          'rgba(88, 28, 135, 0.42)',
+          'rgba(0, 0, 0, 0)'
+        );
+
+        // 5) ГОРИЗОНТ СОБЫТИЙ — угольно-чёрная сфера в центре
+        ctx.fillStyle = '#030106';
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR, 0, TAU);
+        ctx.fill();
+
+        // Ослепительная тонкая бело-сиреневая кромка фотонного кольца
+        ctx.strokeStyle = collapseHeat > 0.2 ? '#ffffff' : '#f5d0fe';
+        ctx.lineWidth = 2.6 + collapseHeat * 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR + 1.2, 0, TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.35 + collapseHeat * 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR + 0.5, t * 4.5, t * 4.5 + PI * 1.45);
+        ctx.stroke();
 
         ctx.restore();
       }

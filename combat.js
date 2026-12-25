@@ -84,6 +84,19 @@ function checkMeleeHit(attacker, defender) {
     return;
   }
 
+  // Враждебная «Дуга Искажения» (Stylenismo) полностью блокирует ближний удар сквозь неё
+  const arcHit =
+    typeof findBlockingStylenismoArc === 'function'
+      ? findBlockingStylenismoArc(attacker, attacker.x, attacker.y, defender.x, defender.y, 4)
+      : null;
+  if (arcHit) {
+    attacker.hitTargets.add(defender.id);
+    if (typeof emitStylenismoArcBlock === 'function') {
+      emitStylenismoArcBlock(attacker, arcHit, angleToDef);
+    }
+    return;
+  }
+
   attacker.hitTargets.add(defender.id);
   attacker.hitConnected = true;
 

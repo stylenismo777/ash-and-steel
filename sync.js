@@ -678,12 +678,23 @@ function sendSnapshot() {
       ti: c.targetId || '',
       cx: Math.round(Number.isFinite(c.cx) ? c.cx : 0),
       cy: Math.round(Number.isFinite(c.cy) ? c.cy : 0),
-      hs: Math.round((Number.isFinite(c.halfSize) ? c.halfSize : 22) * 10) / 10,
-      shs: c.startHalfSize || 135,
-      ehs: c.endHalfSize || 22,
+      hs: Math.round((Number.isFinite(c.halfSize) ? c.halfSize : 20) * 10) / 10,
+      shs: c.startHalfSize || 120,
+      ehs: c.endHalfSize || 20,
       ws: c.weakSide || 0,
       t: Math.round((Number.isFinite(c.timer) ? c.timer : 0) * 100) / 100,
-      mt: c.maxTimer || 2.2
+      mt: c.maxTimer || 2.0
+    })),
+    stBH: (typeof stylenismoBlackHoles !== 'undefined' ? stylenismoBlackHoles : []).map((bh) => ({
+      id: bh.id,
+      o: bh.ownerId,
+      tm: bh.team || '',
+      x: Math.round(Number.isFinite(bh.x) ? bh.x : 0),
+      y: Math.round(Number.isFinite(bh.y) ? bh.y : 0),
+      pr: bh.pullRadius || 540,
+      cr: bh.coreRadius || 66,
+      t: Math.round((Number.isFinite(bh.timer) ? bh.timer : 0) * 100) / 100,
+      mt: bh.maxTimer || 4.2
     })),
     jTc: Math.round((typeof jjkTripleClashTimer === 'number' ? jjkTripleClashTimer : 0) * 100) / 100,
     clash:
@@ -1027,12 +1038,25 @@ function applySnapshot(msg) {
       targetId: c.ti || '',
       cx: Number.isFinite(c.cx) ? c.cx : 0,
       cy: Number.isFinite(c.cy) ? c.cy : 0,
-      halfSize: Number.isFinite(c.hs) ? c.hs : 22,
-      startHalfSize: Number.isFinite(c.shs) ? c.shs : 135,
-      endHalfSize: Number.isFinite(c.ehs) ? c.ehs : 22,
+      halfSize: Number.isFinite(c.hs) ? c.hs : 20,
+      startHalfSize: Number.isFinite(c.shs) ? c.shs : 120,
+      endHalfSize: Number.isFinite(c.ehs) ? c.ehs : 20,
       weakSide: Number.isFinite(c.ws) ? c.ws : 0,
       timer: Number.isFinite(c.t) ? c.t : 0,
-      maxTimer: Number.isFinite(c.mt) ? c.mt : 2.2
+      maxTimer: Number.isFinite(c.mt) ? c.mt : 2.0
+    }));
+  }
+  if (typeof stylenismoBlackHoles !== 'undefined') {
+    stylenismoBlackHoles = (Array.isArray(msg.stBH) ? msg.stBH : []).map((bh) => ({
+      id: bh.id || '',
+      ownerId: bh.o || '',
+      team: bh.tm || '',
+      x: Number.isFinite(bh.x) ? bh.x : 0,
+      y: Number.isFinite(bh.y) ? bh.y : 0,
+      pullRadius: Number.isFinite(bh.pr) ? bh.pr : 540,
+      coreRadius: Number.isFinite(bh.cr) ? bh.cr : 66,
+      timer: Number.isFinite(bh.t) ? bh.t : 0,
+      maxTimer: Number.isFinite(bh.mt) ? bh.mt : 4.2
     }));
   }
   if (typeof jjkTripleClashTimer !== 'undefined') {
@@ -1682,7 +1706,7 @@ net.onMessage = (msg, fromPlayerId) => {
       ix: clamp(Number(msg.ix) || 0, -1, 1),
       iy: clamp(Number(msg.iy) || 0, -1, 1),
       aim: Number(msg.aim) || 0,
-      aimDist: clamp(Number(msg.ad) || 160, 0, 400),
+      aimDist: clamp(Number(msg.ad) || 160, 0, 1600),
       block: !!msg.blk,
       atkHold: !!msg.ah,
       skillHold: !!msg.skh,

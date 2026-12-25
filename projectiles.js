@@ -491,6 +491,27 @@ function updateProjectiles(dt) {
     }
     const pr = projectiles[i];
     if (!pr) continue;
+    // Враждебная «Дуга Искажения» (Stylenismo) полностью поглощает любые вражеские снаряды
+    if (typeof findBlockingStylenismoArc === 'function' && typeof stylenismoArcs !== 'undefined' && stylenismoArcs.length > 0) {
+      const prOwnerArc = {
+        id: pr.ownerId,
+        isPlayer: pr.ownerIsPlayer,
+        isFpSkeleton: !!pr.ownerIsFpSkeleton,
+        isGetoSpirit: !!pr.ownerIsGetoSpirit,
+        ownerId: pr.ownerEntityId || '',
+        team: pr.team || ''
+      };
+      const nextX = pr.x + (pr.vx || 0) * dt;
+      const nextY = pr.y + (pr.vy || 0) * dt;
+      const arcHit = findBlockingStylenismoArc(prOwnerArc, pr.x, pr.y, nextX, nextY, (pr.radius || 6) + 6);
+      if (arcHit) {
+        emitParticles(arcHit.x, arcHit.y, '#c084fc', 12, 30, 150, 0.14, 0.32, 3.0);
+        emitSparks(arcHit.x, arcHit.y, normalizeAngle((pr.angle || 0) + PI), '#e9d5ff', 8, 200);
+        emitSfx('block');
+        projectiles.splice(i, 1);
+        continue;
+      }
+    }
     if (typeof isJjkProjectile === 'function' && isJjkProjectile(pr)) {
       updateJjkProjectileStep(pr, i, dt);
       continue;

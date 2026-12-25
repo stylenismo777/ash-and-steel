@@ -1,6 +1,6 @@
 'use strict';
 // БОЕВАЯ ЛОГИКА ГЕРОЯ «STYLENISMO» (stylenismo) — СЕКРЕТНАЯ ГРУППА «СВОИ ГЕРОИ» (КОД 777)
-// Повелитель Гравитации: Гравитационный Залп, Грави-Толчок / Пресс, Дуга Искажения (рисование мышкой), Сжатие Пространства и Горизонт Событий.
+// Повелитель Гравитации: Гравитационный Залп, Сжатие Пространства (ПКМ), Дуга Искажения (E), Чёрная Дыра (R) и Горизонт Событий.
 
 const STYLENISMO_CFG = {
   // ЛКМ — «Гравитационный Залп»
@@ -17,29 +17,23 @@ const STYLENISMO_CFG = {
   lmbVortexRadius: 110,
   lmbVortexPull: 195,
 
-  // ПКМ клик (< 0.32с) — «Грави-Толчок»
-  rmbHoldThreshold: 0.32,
-  pushCd: 4.5,
-  pushStamina: 14,
-  pushReach: 155,
-  pushArc: 1.9,
-  pushKnockback: 260,
-  pushDmgPve: 18,
-  pushDmgPvp: 14,
+  // ПКМ — «Сжатие Пространства» (быстрый каст, сжимающиеся квадраты со слабой гранью)
+  squeezeCd: 11.5,
+  squeezeStamina: 26,
+  squeezeRange: 520,
+  squeezePveMaxTargets: 2,
+  squeezeStartHalfSize: 120,
+  squeezeEndHalfSize: 20,
+  squeezeDuration: 2.0,
+  squeezeDodgeEscapeWindow: 1.0,
+  squeezeInsideSpeedMult: 0.78, // -22% скорости внутри квадрата
+  squeezeEscapeGrazePve: 10,
+  squeezeEscapeGrazePvp: 8,
+  squeezePopDmgPve: 46,
+  squeezePopDmgPvp: 34,
+  squeezePopStagger: 0.55,
 
-  // ПКМ удержание (>= 0.32с, до 1.8с) — «Гравитационный Пресс»
-  pressCd: 7.0,
-  pressStamina: 16,
-  pressMaxDur: 1.8,
-  pressMaxRange: 360,
-  pressRadius: 74,
-  pressTickInterval: 0.3,
-  pressDmgPve: 11,
-  pressDmgPvp: 8,
-  pressSelfSpeedMult: 0.7, // -30% скорости у Stylenismo
-  pressEnemySpeedMult: 0.55, // -45% скорости у врагов
-
-  // E — «Дуга Искажения» (рисование мышкой)
+  // E — «Дуга Искажения» (рисование мышкой + полная защита от ближних атак и вражеских снарядов)
   arcCd: 13.0,
   arcStamina: 20,
   arcMaxDrawTime: 0.75,
@@ -54,23 +48,24 @@ const STYLENISMO_CFG = {
   arcMaxCount: 2,
   arcPushDist: 34,
   arcPushCd: 0.28,
-  arcProjSlowMult: 0.45, // замедление вражеских снарядов на 55%
 
-  // R — Ульта «Сжатие Пространства»
-  ultCd: 55.0,
+  // R — Ульта «Чёрная Дыра» (установка в любой точке карты)
+  ultCd: 58.0,
   ultCastDur: 0.45,
-  ultRange: 560,
-  ultPveMaxTargets: 3,
-  ultStartHalfSize: 135,
-  ultEndHalfSize: 22,
-  ultDuration: 2.2,
-  ultDodgeEscapeWindow: 1.1,
-  ultInsideSpeedMult: 0.75, // -25% скорости внутри квадрата
-  ultEscapeGrazePve: 15,
-  ultEscapeGrazePvp: 12,
-  ultPopDmgPve: 95,
-  ultPopDmgPvp: 72,
-  ultPopStagger: 0.9,
+  bhDuration: 4.2,
+  bhPullRadius: 540,
+  bhCoreRadius: 66,
+  bhPullMin: 115,
+  bhPullMax: 340,
+  bhBossPullMult: 0.45,
+  bhTickInterval: 0.35,
+  bhTickDmgPve: 24,
+  bhTickDmgPvp: 17,
+  bhPvpMaxTotalDmg: 100,
+  bhCollapseRadius: 145,
+  bhCollapseDmgPve: 48,
+  bhCollapseDmgPvp: 34,
+  bhCollapseStagger: 0.75,
 
   // Пассивка — «Горизонт Событий»
   passiveHitsNeeded: 3,
@@ -82,8 +77,9 @@ const STYLENISMO_CFG = {
 
 // Синхронизируемые мировые массивы Stylenismo
 let stylenismoArcs = [];
-let stylenismoPresses = [];
+let stylenismoPresses = []; // оставлено пустым для обратной совместимости снапшотов
 let stylenismoCages = [];
+let stylenismoBlackHoles = [];
 
 let stylenismoSeqId = 0;
 
@@ -99,25 +95,21 @@ function clearStylenismoWorldState() {
   stylenismoArcs.length = 0;
   stylenismoPresses.length = 0;
   stylenismoCages.length = 0;
+  stylenismoBlackHoles.length = 0;
 }
 
 function getStylenismoSpeedMult(entity) {
   if (!entity) return 1.0;
-  const selfMult = entity.gravPressActive ? STYLENISMO_CFG.pressSelfSpeedMult : 1.0;
   let debuffMult = 1.0;
-  if ((entity._gravPressHardTimer || 0) > 0) {
-    debuffMult *= STYLENISMO_CFG.pressEnemySpeedMult;
-  } else if ((entity.gravPressSlowTimer || 0) > 0) {
-    debuffMult *= (entity.gravUltSlowTimer || 0) > 0 ? STYLENISMO_CFG.ultInsideSpeedMult : STYLENISMO_CFG.pressEnemySpeedMult;
-  } else if ((entity.gravUltSlowTimer || 0) > 0) {
-    debuffMult *= STYLENISMO_CFG.ultInsideSpeedMult;
+  if ((entity.gravUltSlowTimer || 0) > 0) {
+    debuffMult *= STYLENISMO_CFG.squeezeInsideSpeedMult;
   }
   if ((entity.gravOverloadTimer || 0) > 0) {
     debuffMult *= STYLENISMO_CFG.overloadSpeedMult;
   }
-  // Анти-заморозка: суммарное грави-замедление от врага не сильнее 55% (минимум 0.45 скорости)
+  // Анти-заморозка: суммарное грави-замедление не сильнее 55%
   debuffMult = Math.max(0.45, debuffMult);
-  return selfMult * debuffMult;
+  return debuffMult;
 }
 
 function findStylenismoOwner(ownerId, fallbackTeam, fallbackName, fallbackX, fallbackY) {
@@ -261,7 +253,12 @@ function triggerStylenismoOverloadDetonation(owner, target, originX, originY) {
 function registerStylenismoPassiveHit(owner, target, canDetonate, originX, originY) {
   if (!owner || !target || target.state === 'dead') return false;
   if (canDetonate && (target.gravOverloadTimer || 0) > 0) {
-    triggerStylenismoOverloadDetonation(owner, target, originX !== undefined ? originX : owner.x, originY !== undefined ? originY : owner.y);
+    triggerStylenismoOverloadDetonation(
+      owner,
+      target,
+      originX !== undefined ? originX : owner.x,
+      originY !== undefined ? originY : owner.y
+    );
     return true;
   }
   if ((target.gravOverloadTimer || 0) > 0) {
@@ -284,7 +281,7 @@ function registerStylenismoPassiveHit(owner, target, canDetonate, originX, origi
 // ============================================================================
 function tryStylenismoAttack(p, aimAngle, inp) {
   if (!isStylenismo(p)) return false;
-  if (p.gravPressActive || p.state === 'grav_draw' || p.state === 'grav_ult_cast') return true;
+  if (p.state === 'grav_draw' || p.state === 'grav_ult_cast') return true;
   const canStart =
     p.state === 'idle' ||
     (p.state === 'recovery' && p.stateTimer > p.stateDuration * 0.82);
@@ -328,7 +325,17 @@ function tryStylenismoAttack(p, aimAngle, inp) {
   }
 
   emitSfx('gravOrb');
-  emitParticles(sx, sy, isEmpowered ? '#e879f9' : '#9333ea', isEmpowered ? 10 : 5, 25, 110, 0.12, 0.28, isEmpowered ? 3.0 : 2.2);
+  emitParticles(
+    sx,
+    sy,
+    isEmpowered ? '#e879f9' : '#9333ea',
+    isEmpowered ? 10 : 5,
+    25,
+    110,
+    0.12,
+    0.28,
+    isEmpowered ? 3.0 : 2.2
+  );
   return true;
 }
 
@@ -337,7 +344,17 @@ function triggerGravOrbImpact(pr, directTarget) {
   const isEmp = !!pr.gravEmpowered;
   const dmg = pr.damage || (gameMode === 'pvp' ? STYLENISMO_CFG.lmbDmgPvp : STYLENISMO_CFG.lmbDmgPve);
 
-  emitParticles(pr.x, pr.y, isEmp ? '#d946ef' : '#9333ea', isEmp ? 20 : 10, 35, isEmp ? 200 : 125, 0.18, 0.42, isEmp ? 3.5 : 2.6);
+  emitParticles(
+    pr.x,
+    pr.y,
+    isEmp ? '#d946ef' : '#9333ea',
+    isEmp ? 20 : 10,
+    35,
+    isEmp ? 200 : 125,
+    0.18,
+    0.42,
+    isEmp ? 3.5 : 2.6
+  );
   if (isEmp) {
     emitParticles(pr.x, pr.y, '#1e0b36', 12, 15, 90, 0.2, 0.45, 4.0);
     emitShake(5.5, 0.16);
@@ -366,7 +383,6 @@ function triggerGravOrbImpact(pr, directTarget) {
       if (d > vRad + cand.radius) continue;
       if (cand.invulnTimer > 0) continue;
 
-      // Если сфера взорвалась рядом (без прямого попадания) — наносим урон по площади воронки
       if (!directTarget || cand.id !== directTarget.id) {
         const splashDmg = Math.round(dmg * 0.72);
         const dealt = applyStylenismoEffectDamage(owner, cand, splashDmg, {
@@ -380,7 +396,6 @@ function triggerGravOrbImpact(pr, directTarget) {
         }
       }
 
-      // Мягко стягиваем врагов к центру воронки
       if (d > 8 && cand.state !== 'dead') {
         const pullA = Math.atan2(pr.y - cand.y, pr.x - cand.x);
         const pullMult = cand.isBoss ? 0.35 : 1.0;
@@ -436,7 +451,10 @@ function updateStylenismoProjectileStep(pr, idx, dt) {
     if (pr.ownerId === mw.ownerId || isFriendly(mwOwner, owner)) continue;
     const dMw = dist(mw.x, mw.y, pr.x, pr.y);
     const aMw = Math.atan2(pr.y - mw.y, pr.x - mw.x);
-    if (Math.abs(dMw - mw.radius) <= mw.thickness * 0.6 + pr.radius && Math.abs(angleDiff(mw.angle, aMw)) <= mw.halfArc + 0.08) {
+    if (
+      Math.abs(dMw - mw.radius) <= mw.thickness * 0.6 + pr.radius &&
+      Math.abs(angleDiff(mw.angle, aMw)) <= mw.halfArc + 0.08
+    ) {
       projectiles.splice(idx, 1);
       triggerGravOrbImpact(pr, null);
       return;
@@ -478,162 +496,95 @@ function updateStylenismoProjectileStep(pr, idx, dt) {
 }
 
 // ============================================================================
-// ПКМ — «ГРАВИ-ТОЛЧОК» (КЛИК < 0.32с) И «ГРАВИТАЦИОННЫЙ ПРЕСС» (УДЕРЖАНИЕ >= 0.32с)
+// ПКМ — «СЖАТИЕ ПРОСТРАНСТВА» (КД 11.5с, БЫСТРЫЙ КАСТ ПО БЛИЖАЙШИМ К КУРСОРУ)
 // ============================================================================
 function tryStylenismoAltStart(p, inp) {
   if (!isStylenismo(p) || p.state === 'dead') return false;
-  if (p.state === 'grav_draw' || p.state === 'grav_ult_cast' || p.gravPressActive) return true;
+  if (p.state === 'grav_draw' || p.state === 'grav_ult_cast') return true;
 
   if ((p.rmbCooldown || 0) > 0 && !isDevInfSkillsFor(p)) {
-    emitText(p.x, p.y - 28, `ПКМ КД: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.84);
+    emitText(p.x, p.y - 28, `СЖАТИЕ КД: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.84);
     return true;
   }
-
-  if (!inp || !inp.block) {
-    castStylenismoPush(p, inp ? inp.aim : p.angle);
-    return true;
-  }
-
-  p.gravRmbHolding = true;
-  p.gravRmbHold = 0;
-  return true;
-}
-
-function castStylenismoPush(p, aimAngle) {
-  if (!isStylenismo(p) || p.state === 'dead') return false;
-  if ((p.rmbCooldown || 0) > 0 && !isDevInfSkillsFor(p)) {
-    emitText(p.x, p.y - 28, `ТОЛЧОК КД: ${p.rmbCooldown.toFixed(1)}с`, '#c084fc', 0.84);
-    return false;
-  }
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(10, STYLENISMO_CFG.pushStamina)) {
+  if (p.exhaustedTimer > 0 || p.stamina < Math.min(18, STYLENISMO_CFG.squeezeStamina)) {
     emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
-    return false;
+    return true;
   }
 
-  spendStamina(p, STYLENISMO_CFG.pushStamina);
+  const aimPos = getStylenismoAimWorld(p, inp, STYLENISMO_CFG.squeezeRange);
+  let targets = [];
+  if (gameMode === 'pvp') {
+    const hostiles = players.filter(
+      (pl) =>
+        pl &&
+        pl.id !== p.id &&
+        pl.state !== 'dead' &&
+        !isFriendly(p, pl) &&
+        dist(p.x, p.y, pl.x, pl.y) <= STYLENISMO_CFG.squeezeRange
+    );
+    hostiles.sort((a, b) => dist(aimPos.x, aimPos.y, a.x, a.y) - dist(aimPos.x, aimPos.y, b.x, b.y));
+    targets = hostiles.slice(0, 1);
+  } else {
+    const hostiles = enemies.filter(
+      (en) =>
+        en &&
+        en.state !== 'dead' &&
+        !isFriendly(p, en) &&
+        dist(p.x, p.y, en.x, en.y) <= STYLENISMO_CFG.squeezeRange
+    );
+    hostiles.sort((a, b) => dist(aimPos.x, aimPos.y, a.x, a.y) - dist(aimPos.x, aimPos.y, b.x, b.y));
+    targets = hostiles.slice(0, STYLENISMO_CFG.squeezePveMaxTargets);
+  }
+
+  if (targets.length === 0) {
+    emitText(p.x, p.y - 28, 'НЕТ ЦЕЛИ', '#c084fc', 0.84);
+    return true;
+  }
+
+  spendStamina(p, STYLENISMO_CFG.squeezeStamina);
   const cdMult = typeof getAltarCooldownMult === 'function' ? getAltarCooldownMult(p) : 1.0;
-  p.rmbCooldown = isDevInfSkillsFor(p) ? 0 : STYLENISMO_CFG.pushCd * cdMult;
-
-  const ang = typeof aimAngle === 'number' ? aimAngle : p.angle || 0;
-  p.angle = ang;
-
-  const reach = STYLENISMO_CFG.pushReach;
-  const halfArc = STYLENISMO_CFG.pushArc * 0.5;
-  const dmg = gameMode === 'pvp' ? STYLENISMO_CFG.pushDmgPvp : STYLENISMO_CFG.pushDmgPve;
-
-  emitSfx('gravPush');
-  emitShake(5.5, 0.16);
-  for (let i = 0; i < 14; i++) {
-    const a = ang - halfArc + (i / 13) * STYLENISMO_CFG.pushArc;
-    const px = p.x + Math.cos(a) * (reach * 0.55);
-    const py = p.y + Math.sin(a) * (reach * 0.55);
-    emitParticles(px, py, i % 2 === 0 ? '#a855f7' : '#e9d5ff', 1, 80, 210, 0.16, 0.34, 3.0);
+  p.rmbCooldown = isDevInfSkillsFor(p) ? 0 : STYLENISMO_CFG.squeezeCd * cdMult;
+  if (inp && typeof inp.aim === 'number') {
+    p.angle = inp.aim;
   }
 
-  // Отбрасываем и раним врагов в секторе
-  for (const cand of [...players, ...enemies]) {
-    if (!cand || cand.id === p.id || cand.state === 'dead') continue;
-    if (isFriendly(p, cand)) continue;
-    const d = dist(p.x, p.y, cand.x, cand.y);
-    if (d > reach + cand.radius) continue;
-    const aTo = Math.atan2(cand.y - p.y, cand.x - p.x);
-    if (Math.abs(angleDiff(ang, aTo)) > halfArc + 0.12) continue;
-    if (cand.invulnTimer > 0) continue;
-
-    const dealt = applyStylenismoEffectDamage(p, cand, dmg, {
-      dmgType: 'ranged',
-      dmgCategory: 'cursed',
-      isHeavyOrSkill: true
+  for (const tgt of targets) {
+    stylenismoSeqId++;
+    stylenismoCages.push({
+      id: `stc_${stylenismoSeqId}`,
+      ownerId: p.id,
+      ownerName: p.name,
+      team: p.team || p.id,
+      targetId: tgt.id,
+      cx: tgt.x,
+      cy: tgt.y,
+      halfSize: STYLENISMO_CFG.squeezeStartHalfSize,
+      startHalfSize: STYLENISMO_CFG.squeezeStartHalfSize,
+      endHalfSize: STYLENISMO_CFG.squeezeEndHalfSize,
+      weakSide: Math.floor(Math.random() * 4), // 0:верх, 1:право, 2:низ, 3:лево
+      timer: STYLENISMO_CFG.squeezeDuration,
+      maxTimer: STYLENISMO_CFG.squeezeDuration,
+      escaped: false,
+      popped: false
     });
-    const kbMult = cand.isBoss ? 0.35 : 1.0;
-    cand.vx += Math.cos(aTo) * STYLENISMO_CFG.pushKnockback * kbMult;
-    cand.vy += Math.sin(aTo) * STYLENISMO_CFG.pushKnockback * kbMult;
-    if (dealt > 0) {
-      emitText(cand.x, cand.y - 32, `-${dealt} ТОЛЧОК!`, '#c084fc', 1.02);
-      registerStylenismoPassiveHit(p, cand, true, p.x, p.y);
-    }
+    emitParticles(tgt.x, tgt.y, '#a855f7', 14, 35, 165, 0.2, 0.45, 3.0);
   }
 
-  // Отражаем/уничтожаем вражеские снаряды в секторе!
-  let destroyedCount = 0;
-  for (let i = projectiles.length - 1; i >= 0; i--) {
-    const pr = projectiles[i];
-    if (!pr || pr.ownerId === p.id) continue;
-    if (typeof pr.vx !== 'number' || typeof pr.vy !== 'number') continue;
-    if (pr.kind === 'jjk_purple') continue;
-    const prOwner = { id: pr.ownerId, isPlayer: pr.ownerIsPlayer, team: pr.team };
-    if (isFriendly(p, prOwner)) continue;
-    const d = dist(p.x, p.y, pr.x, pr.y);
-    if (d > reach + (pr.radius || 8)) continue;
-    const aTo = Math.atan2(pr.y - p.y, pr.x - p.x);
-    if (Math.abs(angleDiff(ang, aTo)) > halfArc + 0.16) continue;
-
-    emitParticles(pr.x, pr.y, '#e9d5ff', 8, 35, 140, 0.15, 0.32, 2.8);
-    projectiles.splice(i, 1);
-    destroyedCount++;
-  }
-  if (destroyedCount > 0) {
-    emitText(p.x + Math.cos(ang) * 70, p.y + Math.sin(ang) * 70 - 20, 'СНАРЯД ОТРАЖЁН!', '#e9d5ff', 0.96);
-  }
-  return true;
-}
-
-function startStylenismoPress(p, inp) {
-  if (!isStylenismo(p) || p.state === 'dead') return false;
-  if ((p.rmbCooldown || 0) > 0 && !isDevInfSkillsFor(p)) return false;
-  if (p.exhaustedTimer > 0 || p.stamina < Math.min(12, STYLENISMO_CFG.pressStamina)) {
-    emitText(p.x, p.y - 28, 'НЕТ ВЫНОСЛИВОСТИ', '#d48b63', 0.85);
-    return false;
-  }
-
-  spendStamina(p, STYLENISMO_CFG.pressStamina);
-  // Удаляем старый пресс этого же героя, если был
-  for (let i = stylenismoPresses.length - 1; i >= 0; i--) {
-    if (stylenismoPresses[i] && stylenismoPresses[i].ownerId === p.id) {
-      stylenismoPresses.splice(i, 1);
-    }
-  }
-
-  const pos = getStylenismoAimWorld(p, inp, STYLENISMO_CFG.pressMaxRange);
-  stylenismoSeqId++;
-  stylenismoPresses.push({
-    id: `stp_${stylenismoSeqId}`,
-    ownerId: p.id,
-    ownerName: p.name,
-    team: p.team || p.id,
-    x: pos.x,
-    y: pos.y,
-    radius: STYLENISMO_CFG.pressRadius,
-    timer: STYLENISMO_CFG.pressMaxDur,
-    maxTimer: STYLENISMO_CFG.pressMaxDur,
-    tickTimer: 0.08 // первый тик быстро для отзывчивости
-  });
-
-  p.gravPressActive = true;
-  p.gravPressTimer = STYLENISMO_CFG.pressMaxDur;
   emitSfx('gravPress');
-  emitText(pos.x, pos.y - 36, 'ГРАВИ-ПРЕСС!', '#a855f7', 1.0);
+  emitShake(4.8, 0.16);
+  emitText(p.x, p.y - 42, 'СЖАТИЕ ПРОСТРАНСТВА!', '#e879f9', 1.08);
   return true;
 }
 
+// Заглушка обратной совместимости (если где-то вызывается при смерти)
 function stopStylenismoPress(p) {
   if (!p) return;
-  const wasActive = !!p.gravPressActive;
   p.gravPressActive = false;
   p.gravPressTimer = 0;
-  for (let i = stylenismoPresses.length - 1; i >= 0; i--) {
-    if (stylenismoPresses[i] && stylenismoPresses[i].ownerId === p.id) {
-      stylenismoPresses.splice(i, 1);
-    }
-  }
-  if (wasActive) {
-    const cdMult = typeof getAltarCooldownMult === 'function' ? getAltarCooldownMult(p) : 1.0;
-    p.rmbCooldown = isDevInfSkillsFor(p) ? 0 : STYLENISMO_CFG.pressCd * cdMult;
-  }
 }
 
 // ============================================================================
-// E — «ДУГА ИСКАЖЕНИЯ» (МЕХАНИКА РИСОВАНИЯ МЫШКОЙ + АНТИ-АБУЗ ЛИМИТ 220 PX)
+// E — «ДУГА ИСКАЖЕНИЯ» (РИСОВАНИЕ МЫШКОЙ + ПОЛНАЯ ЗАЩИТА ОТ БЛИЖНИХ АТАК И СНАРЯДОВ)
 // ============================================================================
 function clampStylenismoArcPoint(p, rawX, rawY) {
   let dx = rawX - p.x;
@@ -662,7 +613,7 @@ function buildAutoStylenismoArcPoints(p, aimAngle) {
   const pts = [];
   const count = 7;
   for (let i = 0; i < count; i++) {
-    const u = (i / (count - 1)) * 2 - 1; // -1 .. +1
+    const u = (i / (count - 1)) * 2 - 1;
     const bulge = (1 - u * u) * 22;
     const rawX = cx + perpX * (u * halfLen) + fwdX * bulge;
     const rawY = cy + perpY * (u * halfLen) + fwdY * bulge;
@@ -702,6 +653,71 @@ function closestPointOnPolyline(px, py, pts) {
     if (c.dist < best.dist) best = c;
   }
   return best;
+}
+
+// Точное пересечение двух отрезков (x1,y1)-(x2,y2) и (x3,y3)-(x4,y4)
+function intersectTwoSegments(x1, y1, x2, y2, x3, y3, x4, y4) {
+  const rX = x2 - x1;
+  const rY = y2 - y1;
+  const sX = x4 - x3;
+  const sY = y4 - y3;
+  const denom = rX * sY - rY * sX;
+  if (Math.abs(denom) < 1e-6) return null;
+  const qpx = x3 - x1;
+  const qpy = y3 - y1;
+  const t = (qpx * sY - qpy * sX) / denom;
+  const u = (qpx * rY - qpy * rX) / denom;
+  if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+    return { x: x1 + t * rX, y: y1 + t * rY };
+  }
+  return null;
+}
+
+// Проверяет, блокирует ли активная враждебная Дуга Искажения отрезок (x1,y1)->(x2,y2)
+function findBlockingStylenismoArc(attacker, x1, y1, x2, y2, extraPad = 0) {
+  if (!stylenismoArcs || stylenismoArcs.length === 0) return null;
+  for (let aIdx = 0; aIdx < stylenismoArcs.length; aIdx++) {
+    const arc = stylenismoArcs[aIdx];
+    if (!arc || arc.drawing || !Array.isArray(arc.points) || arc.points.length < 2) continue;
+    const arcOwnerProxy = {
+      id: arc.ownerId || '',
+      isPlayer: arc.ownerIsPlayer !== undefined ? !!arc.ownerIsPlayer : true,
+      team: arc.team || arc.ownerId || ''
+    };
+    if (attacker && (attacker.id === arcOwnerProxy.id || isFriendly(arcOwnerProxy, attacker))) continue;
+
+    const pts = arc.points;
+    for (let j = 1; j < pts.length; j++) {
+      const ax = pts[j - 1].x;
+      const ay = pts[j - 1].y;
+      const bx = pts[j].x;
+      const by = pts[j].y;
+      const hit = intersectTwoSegments(x1, y1, x2, y2, ax, ay, bx, by);
+      if (hit) {
+        return { x: hit.x, y: hit.y, arc };
+      }
+      if (extraPad > 0) {
+        const cp = closestPointOnSegment(x2, y2, ax, ay, bx, by);
+        if (cp.dist <= extraPad) {
+          return { x: cp.x, y: cp.y, arc };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function emitStylenismoArcBlock(attacker, hitPoint, angle) {
+  const hx = hitPoint ? hitPoint.x : attacker ? attacker.x : 0;
+  const hy = hitPoint ? hitPoint.y : attacker ? attacker.y : 0;
+  const ang = typeof angle === 'number' ? angle : 0;
+  emitSparks(hx, hy, ang + PI, '#c084fc', 7, 185);
+  emitParticles(hx, hy, '#e9d5ff', 5, 25, 115, 0.12, 0.28, 2.5);
+  emitSfx('block');
+  if (attacker && gameTime - (attacker.lastStylenismoArcBlockTextTime || -99) > 0.65) {
+    attacker.lastStylenismoArcBlockTextTime = gameTime;
+    emitText(hx, hy - 24, 'ДУГА', '#c084fc', 0.92);
+  }
 }
 
 function trimPolylineToMaxLength(pts, maxLen) {
@@ -786,10 +802,6 @@ function tryStylenismoSkill(p, aimAngle, inp) {
   }
   if (p.state !== 'idle' && p.state !== 'recovery') return true;
 
-  if (p.gravPressActive) stopStylenismoPress(p);
-  p.gravRmbHolding = false;
-  p.gravRmbHold = 0;
-
   spendStamina(p, STYLENISMO_CFG.arcStamina);
   const cdMult = typeof getAltarCooldownMult === 'function' ? getAltarCooldownMult(p) : 1.0;
   p.skillCooldown = isDevInfSkillsFor(p) ? 0 : STYLENISMO_CFG.arcCd * cdMult;
@@ -808,6 +820,7 @@ function tryStylenismoSkill(p, aimAngle, inp) {
   const arc = {
     id: `sta_${stylenismoSeqId}`,
     ownerId: p.id,
+    ownerIsPlayer: !!p.isPlayer,
     ownerName: p.name,
     team: p.team || p.id,
     points: [startPt],
@@ -837,87 +850,68 @@ function tryStylenismoSkill(p, aimAngle, inp) {
 }
 
 // ============================================================================
-// R — УЛЬТА «СЖАТИЕ ПРОСТРАНСТВА» (СЖИМАЮЩИЕСЯ КВАДРАТЫ + СЛАБАЯ ГРАНЬ)
+// R — УЛЬТА «ЧЁРНАЯ ДЫРА» (УСТАНОВКА В ЛЮБОЙ ТОЧКЕ КАРТЫ, ПРИТЯЖЕНИЕ 540 PX)
 // ============================================================================
+function spawnStylenismoBlackHole(p, bx, by) {
+  if (!p || p.state === 'dead') return null;
+  const sx = clamp(bx, TILE + 40, WORLD_W - TILE - 40);
+  const sy = clamp(by, TILE + 40, WORLD_H - TILE - 40);
+  stylenismoSeqId++;
+  const bh = {
+    id: `stbh_${stylenismoSeqId}`,
+    ownerId: p.id,
+    ownerName: p.name,
+    team: p.team || p.id,
+    x: sx,
+    y: sy,
+    pullRadius: STYLENISMO_CFG.bhPullRadius,
+    coreRadius: STYLENISMO_CFG.bhCoreRadius,
+    timer: STYLENISMO_CFG.bhDuration,
+    maxTimer: STYLENISMO_CFG.bhDuration,
+    tickTimer: 0.12,
+    pvpDamageByTarget: {}
+  };
+  stylenismoBlackHoles.push(bh);
+  emitSfx('gravSnap');
+  emitShake(8.0, 0.24);
+  emitParticles(sx, sy, '#a855f7', 26, 55, 240, 0.22, 0.55, 3.8);
+  emitParticles(sx, sy, '#fdf4ff', 14, 30, 150, 0.16, 0.36, 2.8);
+  emitLog(`${p.name} открывает «Чёрную Дыру»!`, 'gold');
+  return bh;
+}
+
 function tryStylenismoUlt(p, inp) {
   if (!isStylenismo(p) || p.state === 'dead') return false;
   if ((p.superSkillCd || 0) > 0 && !isDevInfSkillsFor(p)) {
-    emitText(p.x, p.y - 32, `СЖАТИЕ КД: ${p.superSkillCd.toFixed(1)}с`, '#c084fc', 0.9);
+    emitText(p.x, p.y - 32, `ЧЁРНАЯ ДЫРА КД: ${p.superSkillCd.toFixed(1)}с`, '#c084fc', 0.9);
     return true;
   }
   if (p.state === 'grav_ult_cast') return true;
 
-  if (p.gravPressActive) stopStylenismoPress(p);
-  p.gravRmbHolding = false;
-  p.gravRmbHold = 0;
   if (p.state === 'grav_draw') {
     const arc = stylenismoArcs.find((a) => a && a.id === p.gravDrawArcId);
     finalizeStylenismoArc(p, arc, inp ? inp.aim : p.angle);
   }
 
+  const maxMapDist = Math.hypot(WORLD_W, WORLD_H);
+  const aimPos = getStylenismoAimWorld(p, inp, maxMapDist);
+  const targetX = clamp(aimPos.x, TILE + 40, WORLD_W - TILE - 40);
+  const targetY = clamp(aimPos.y, TILE + 40, WORLD_H - TILE - 40);
+
   const cdMult = typeof getAltarCooldownMult === 'function' ? getAltarCooldownMult(p) : 1.0;
   p.superSkillCd = isDevInfSkillsFor(p) ? 0 : STYLENISMO_CFG.ultCd * cdMult;
+  p.angle = Math.atan2(targetY - p.y, targetX - p.x);
   p.state = 'grav_ult_cast';
   p.stateTimer = 0;
   p.stateDuration = STYLENISMO_CFG.ultCastDur;
   p.vx *= 0.2;
   p.vy *= 0.2;
-
-  // Выбор целей в радиусе 560 px
-  let targets = [];
-  if (gameMode === 'pvp') {
-    targets = players.filter(
-      (pl) =>
-        pl &&
-        pl.id !== p.id &&
-        pl.state !== 'dead' &&
-        !isFriendly(p, pl) &&
-        dist(p.x, p.y, pl.x, pl.y) <= STYLENISMO_CFG.ultRange
-    );
-  } else {
-    const hostiles = enemies.filter(
-      (en) =>
-        en &&
-        en.state !== 'dead' &&
-        !isFriendly(p, en) &&
-        dist(p.x, p.y, en.x, en.y) <= STYLENISMO_CFG.ultRange
-    );
-    hostiles.sort((a, b) => {
-      const aPri = a.isBoss || a.archetype === 'miniboss_necro' || a.archetype === 'miniboss_paladin' ? 0 : 1;
-      const bPri = b.isBoss || b.archetype === 'miniboss_necro' || b.archetype === 'miniboss_paladin' ? 0 : 1;
-      if (aPri !== bPri) return aPri - bPri;
-      return dist(p.x, p.y, a.x, a.y) - dist(p.x, p.y, b.x, b.y);
-    });
-    targets = hostiles.slice(0, STYLENISMO_CFG.ultPveMaxTargets);
-  }
-
-  for (const tgt of targets) {
-    stylenismoSeqId++;
-    stylenismoCages.push({
-      id: `stc_${stylenismoSeqId}`,
-      ownerId: p.id,
-      ownerName: p.name,
-      team: p.team || p.id,
-      targetId: tgt.id,
-      cx: tgt.x,
-      cy: tgt.y,
-      halfSize: STYLENISMO_CFG.ultStartHalfSize,
-      startHalfSize: STYLENISMO_CFG.ultStartHalfSize,
-      endHalfSize: STYLENISMO_CFG.ultEndHalfSize,
-      weakSide: Math.floor(Math.random() * 4), // 0:верх, 1:право, 2:низ, 3:лево
-      timer: STYLENISMO_CFG.ultDuration,
-      maxTimer: STYLENISMO_CFG.ultDuration,
-      escaped: false,
-      popped: false
-    });
-    emitParticles(tgt.x, tgt.y, '#a855f7', 16, 40, 175, 0.22, 0.5, 3.2);
-  }
+  p._gravBhPending = { x: targetX, y: targetY };
 
   emitSfx('gravPress');
-  emitShake(6.5, 0.24);
-  emitParticles(p.x, p.y, '#c084fc', 22, 45, 200, 0.24, 0.58, 3.6);
-  emitText(p.x, p.y - 52, 'СЖАТИЕ ПРОСТРАНСТВА!', '#e879f9', 1.28);
-  emitLog(`${p.name} активирует «Сжатие Пространства»!`, 'gold');
+  emitShake(5.5, 0.2);
+  emitParticles(p.x, p.y, '#c084fc', 20, 40, 185, 0.22, 0.52, 3.4);
+  emitText(p.x, p.y - 52, 'ЧЁРНАЯ ДЫРА!', '#e879f9', 1.28);
   return true;
 }
 
@@ -944,38 +938,9 @@ function updateStylenismoPreState(p, inp, dt) {
   if (p.gravDrawArcId && p.state !== 'grav_draw') {
     abortOrFinalizeStylenismoDraw(p, p.state === 'dead');
   }
-
-  // Удержание ПКМ: < 0.32с -> Грави-Толчок; >= 0.32с -> Гравитационный Пресс
-  if (p.gravRmbHolding) {
-    if (p.state === 'dead' || p.state === 'stagger' || p.state === 'grav_draw' || p.state === 'grav_ult_cast') {
-      p.gravRmbHolding = false;
-      p.gravRmbHold = 0;
-    } else if (inp && inp.block) {
-      p.gravRmbHold = (p.gravRmbHold || 0) + dt;
-      if (p.gravRmbHold >= STYLENISMO_CFG.rmbHoldThreshold) {
-        p.gravRmbHolding = false;
-        p.gravRmbHold = 0;
-        startStylenismoPress(p, inp);
-      }
-    } else {
-      p.gravRmbHolding = false;
-      p.gravRmbHold = 0;
-      castStylenismoPush(p, inp ? inp.aim : p.angle);
-    }
-  }
-
-  // Активный Гравитационный Пресс: плавно следует за курсором пока зажата ПКМ
-  if (p.gravPressActive) {
-    const press = stylenismoPresses.find((pr) => pr && pr.ownerId === p.id);
-    if (!press || !inp || !inp.block || p.state === 'dead' || p.state === 'stagger' || press.timer <= 0) {
-      stopStylenismoPress(p);
-    } else {
-      p.gravPressTimer = press.timer;
-      const aimPos = getStylenismoAimWorld(p, inp, STYLENISMO_CFG.pressMaxRange);
-      const followRate = clamp(9.5 * dt, 0, 1);
-      press.x = lerp(press.x, aimPos.x, followRate);
-      press.y = lerp(press.y, aimPos.y, followRate);
-    }
+  // Если каст Чёрной Дыры прервался смертью — очищаем отложенный спавн
+  if (p.state === 'dead' && p._gravBhPending) {
+    p._gravBhPending = null;
   }
 }
 
@@ -1051,6 +1016,11 @@ function updateStylenismoCustomState(p, inp, ix, iy, dt) {
     p.vx *= Math.pow(0.05, dt);
     p.vy *= Math.pow(0.05, dt);
     if (p.stateTimer >= p.stateDuration) {
+      if (p._gravBhPending) {
+        const pend = p._gravBhPending;
+        p._gravBhPending = null;
+        spawnStylenismoBlackHole(p, pend.x, pend.y);
+      }
       p.state = 'idle';
       p.stateTimer = 0;
     }
@@ -1061,68 +1031,7 @@ function updateStylenismoCustomState(p, inp, ix, iy, dt) {
 }
 
 function updateStylenismoWorld(dt) {
-  // 1. Обновление зон Гравитационного Пресса
-  for (let i = stylenismoPresses.length - 1; i >= 0; i--) {
-    const press = stylenismoPresses[i];
-    if (!press) {
-      stylenismoPresses.splice(i, 1);
-      continue;
-    }
-    const realOwner =
-      players.find((pl) => pl && pl.id === press.ownerId) ||
-      enemies.find((en) => en && en.id === press.ownerId);
-    if (!realOwner || realOwner.state === 'dead' || realOwner.state === 'stagger' || !realOwner.gravPressActive) {
-      stylenismoPresses.splice(i, 1);
-      if (realOwner && realOwner.gravPressActive) {
-        stopStylenismoPress(realOwner);
-      }
-      continue;
-    }
-
-    press.timer -= dt;
-    press.tickTimer -= dt;
-    const owner = realOwner;
-
-    const shouldTick = press.tickTimer <= 0;
-    if (shouldTick) {
-      press.tickTimer += STYLENISMO_CFG.pressTickInterval;
-    }
-
-    const tickDmg = gameMode === 'pvp' ? STYLENISMO_CFG.pressDmgPvp : STYLENISMO_CFG.pressDmgPve;
-    for (const cand of [...players, ...enemies]) {
-      if (!cand || cand.id === press.ownerId || cand.state === 'dead') continue;
-      if (isFriendly(owner, cand)) continue;
-      const d = dist(press.x, press.y, cand.x, cand.y);
-      if (d > press.radius + cand.radius) continue;
-
-      if (cand.invulnTimer <= 0) {
-        cand.gravPressSlowTimer = Math.max(cand.gravPressSlowTimer || 0, 0.25);
-        cand._gravPressHardTimer = Math.max(cand._gravPressHardTimer || 0, 0.25);
-      }
-
-      if (shouldTick && cand.invulnTimer <= 0) {
-        const dealt = applyStylenismoEffectDamage(owner, cand, tickDmg, {
-          dmgType: 'ranged',
-          dmgCategory: 'cursed',
-          isHeavyOrSkill: false
-        });
-        if (dealt > 0) {
-          emitText(cand.x, cand.y - 26, `-${dealt}`, '#a855f7', 0.86);
-          registerStylenismoPassiveHit(owner, cand, false, press.x, press.y);
-        }
-      }
-    }
-
-    if (press.timer <= 0) {
-      stylenismoPresses.splice(i, 1);
-      const realOwner = players.find((pl) => pl && pl.id === press.ownerId);
-      if (realOwner && realOwner.gravPressActive) {
-        stopStylenismoPress(realOwner);
-      }
-    }
-  }
-
-  // 2. Обновление нарисованных Дуг Искажения
+  // 1. Обновление нарисованных Дуг Искажения (отталкивание врагов; блокировка атак и снарядов идёт в combat.js и projectiles.js)
   for (let i = stylenismoArcs.length - 1; i >= 0; i--) {
     const arc = stylenismoArcs[i];
     if (!arc) {
@@ -1134,7 +1043,11 @@ function updateStylenismoWorld(dt) {
         players.find((pl) => pl && pl.id === arc.ownerId) ||
         enemies.find((en) => en && en.id === arc.ownerId);
       if (!drawOwner || drawOwner.state !== 'grav_draw' || drawOwner.gravDrawArcId !== arc.id) {
-        if (drawOwner && drawOwner.state !== 'dead' && computePolylineLength(arc.points) >= STYLENISMO_CFG.arcMinDrawLength) {
+        if (
+          drawOwner &&
+          drawOwner.state !== 'dead' &&
+          computePolylineLength(arc.points) >= STYLENISMO_CFG.arcMinDrawLength
+        ) {
           finalizeStylenismoArc(drawOwner, arc, drawOwner.angle);
         } else {
           stylenismoArcs.splice(i, 1);
@@ -1157,7 +1070,7 @@ function updateStylenismoWorld(dt) {
 
     const owner = findStylenismoOwner(arc.ownerId, arc.team, arc.ownerName, 0, 0);
 
-    // Отталкивание врагов, подошедших ближе 34 px к любому сегменту дуги (с анти-спам КД против пинбола)
+    // Отталкивание врагов, подошедших ближе 34 px к любому сегменту дуги
     for (const cand of [...players, ...enemies]) {
       if (!cand || cand.id === arc.ownerId || cand.state === 'dead' || cand.invulnTimer > 0) continue;
       if (isFriendly(owner, cand)) continue;
@@ -1179,12 +1092,10 @@ function updateStylenismoWorld(dt) {
           cand.vx = clamp(cand.vx + Math.cos(pushA) * imp, -360, 360);
           cand.vy = clamp(cand.vy + Math.sin(pushA) * imp, -360, 360);
 
-          // Если на враге висит «Перегрузка массы» — контакт с дугой вызывает грави-вспышку!
           if ((cand.gravOverloadTimer || 0) > 0) {
             triggerStylenismoOverloadDetonation(owner, cand, cp.x, cp.y);
           }
         } else if (cp.dist < STYLENISMO_CFG.arcPushDist * 0.72) {
-          // Мягкое удержание барьера без спама импульса
           const softPush = Math.min(6, (STYLENISMO_CFG.arcPushDist * 0.72 - cp.dist) * kbMult);
           cand.x += Math.cos(pushA) * softPush;
           cand.y += Math.sin(pushA) * softPush;
@@ -1192,27 +1103,9 @@ function updateStylenismoWorld(dt) {
         }
       }
     }
-
-    // Замедление вражеских снарядов на 55% при пересечении дуги
-    for (const pr of projectiles) {
-      if (!pr || pr._gravSlowed || pr.ownerId === arc.ownerId) continue;
-      const prOwner = { id: pr.ownerId, isPlayer: pr.ownerIsPlayer, team: pr.team };
-      if (isFriendly(owner, prOwner)) continue;
-      const cp = closestPointOnPolyline(pr.x, pr.y, arc.points);
-      if (cp.dist <= 18 + (pr.radius || 6)) {
-        pr._gravSlowed = true;
-        const deflect = (Math.random() < 0.5 ? -1 : 1) * 0.22;
-        const spd = Math.hypot(pr.vx, pr.vy) * STYLENISMO_CFG.arcProjSlowMult;
-        const nextAng = Math.atan2(pr.vy, pr.vx) + deflect;
-        pr.vx = Math.cos(nextAng) * spd;
-        pr.vy = Math.sin(nextAng) * spd;
-        pr.angle = nextAng;
-        emitParticles(pr.x, pr.y, '#c084fc', 5, 20, 75, 0.14, 0.28, 2.5);
-      }
-    }
   }
 
-  // 3. Обновление сжимающихся квадратов ульты R («Сжатие Пространства»)
+  // 2. Обновление сжимающихся квадратов ПКМ («Сжатие Пространства»)
   for (let i = stylenismoCages.length - 1; i >= 0; i--) {
     const cage = stylenismoCages[i];
     if (!cage) {
@@ -1235,7 +1128,6 @@ function updateStylenismoWorld(dt) {
 
     const dx = tgt.x - cage.cx;
     const dy = tgt.y - cage.cy;
-    // Если цель телепортировалась далеко за пределы клетки — завершаем клетку без притягивания обратно
     if (Math.hypot(dx, dy) > cage.startHalfSize + 140) {
       cage.escaped = true;
       stylenismoCages.splice(i, 1);
@@ -1252,31 +1144,31 @@ function updateStylenismoWorld(dt) {
 
       if (throughWeak) {
         cage.escaped = true;
-        emitParticles(tgt.x, tgt.y, '#67e8f9', 16, 40, 165, 0.18, 0.42, 3.0);
-        emitText(tgt.x, tgt.y - 36, 'ПРОРЫВ!', '#67e8f9', 1.04);
+        emitParticles(tgt.x, tgt.y, '#c084fc', 14, 35, 150, 0.16, 0.38, 2.8);
+        emitText(tgt.x, tgt.y - 36, 'ПРОРЫВ!', '#d8b4fe', 1.0);
         stylenismoCages.splice(i, 1);
         continue;
       }
 
       const canDodgeEscape =
-        elapsed <= STYLENISMO_CFG.ultDodgeEscapeWindow &&
+        elapsed <= STYLENISMO_CFG.squeezeDodgeEscapeWindow &&
         (tgt.state === 'dodge' || (tgt.invulnTimer || 0) > 0);
       if (canDodgeEscape) {
         cage.escaped = true;
-        const grazeDmg = gameMode === 'pvp' ? STYLENISMO_CFG.ultEscapeGrazePvp : STYLENISMO_CFG.ultEscapeGrazePve;
+        const grazeDmg =
+          gameMode === 'pvp' ? STYLENISMO_CFG.squeezeEscapeGrazePvp : STYLENISMO_CFG.squeezeEscapeGrazePve;
         const dealt = applyStylenismoEffectDamage(owner, tgt, grazeDmg, {
           dmgType: 'ranged',
           dmgCategory: 'cursed',
           isHeavyOrSkill: false,
           ignoreInvuln: true
         });
-        emitParticles(tgt.x, tgt.y, '#e879f9', 16, 40, 165, 0.18, 0.42, 3.0);
-        emitText(tgt.x, tgt.y - 36, dealt > 0 ? `-${dealt} ПРОРЫВ!` : 'ПРОРЫВ!', '#f0abfc', 1.02);
+        emitParticles(tgt.x, tgt.y, '#e879f9', 14, 35, 150, 0.16, 0.38, 2.8);
+        emitText(tgt.x, tgt.y - 36, dealt > 0 ? `-${dealt} ПРОРЫВ!` : 'ПРОРЫВ!', '#f0abfc', 1.0);
         stylenismoCages.splice(i, 1);
         continue;
       }
 
-      // Твёрдые грани удерживают цель внутри (кроме слабой грани, через которую можно выйти)
       const lim = Math.max(4, cage.halfSize - 1);
       if (dx > lim && cage.weakSide !== 1) tgt.x = cage.cx + lim;
       if (dx < -lim && cage.weakSide !== 3) tgt.x = cage.cx - lim;
@@ -1285,16 +1177,15 @@ function updateStylenismoWorld(dt) {
       if (typeof resolveCircleRects === 'function') resolveCircleRects(tgt);
     }
 
-    // Цель внутри клетки — замедление -25%
-    tgt.gravPressSlowTimer = Math.max(tgt.gravPressSlowTimer || 0, 0.25);
+    // Цель внутри клетки — замедление -22%
     tgt.gravUltSlowTimer = Math.max(tgt.gravUltSlowTimer || 0, 0.25);
 
-    // Конец 2.2с — СИНГУЛЯРНЫЙ ХЛОПОК!
+    // Конец 2.0с — СИНГУЛЯРНЫЙ ХЛОПОК!
     if (cage.timer <= 0) {
       cage.popped = true;
       stylenismoCages.splice(i, 1);
       const dodgedSnap = (tgt.invulnTimer || 0) > 0;
-      const popDmg = gameMode === 'pvp' ? STYLENISMO_CFG.ultPopDmgPvp : STYLENISMO_CFG.ultPopDmgPve;
+      const popDmg = gameMode === 'pvp' ? STYLENISMO_CFG.squeezePopDmgPvp : STYLENISMO_CFG.squeezePopDmgPve;
       const dealt = applyStylenismoEffectDamage(owner, tgt, popDmg, {
         dmgType: 'ranged',
         dmgCategory: 'cursed',
@@ -1304,23 +1195,153 @@ function updateStylenismoWorld(dt) {
       if (dealt > 0 && !tgt.isBoss && tgt.state !== 'dead') {
         tgt.state = 'stagger';
         tgt.stateTimer = 0;
-        tgt.stateDuration = STYLENISMO_CFG.ultPopStagger;
+        tgt.stateDuration = STYLENISMO_CFG.squeezePopStagger;
         tgt.blocking = false;
       }
       if (dealt > 0) {
         registerStylenismoPassiveHit(owner, tgt, false, cage.cx, cage.cy);
       }
-      emitImpactCrater(cage.cx, cage.cy, 62, 'fp_shatter');
-      emitShake(11, 0.34);
-      emitHitstop(0.07);
+      emitImpactCrater(cage.cx, cage.cy, 48, 'fp_shatter');
+      emitShake(7.5, 0.24);
+      emitHitstop(0.05);
       emitSfx('gravSnap');
-      emitParticles(cage.cx, cage.cy, '#9333ea', 30, 65, 290, 0.24, 0.6, 4.4);
-      emitParticles(cage.cx, cage.cy, '#f3e8ff', 16, 40, 195, 0.18, 0.44, 3.2);
+      emitParticles(cage.cx, cage.cy, '#9333ea', 24, 55, 245, 0.22, 0.52, 3.8);
+      emitParticles(cage.cx, cage.cy, '#f3e8ff', 12, 35, 165, 0.16, 0.38, 2.8);
       if (dodgedSnap && dealt === 0) {
-        emitText(cage.cx, cage.cy - 44, 'УКЛОНЕНИЕ!', '#7be0c3', 1.15);
+        emitText(cage.cx, cage.cy - 40, 'УКЛОНЕНИЕ!', '#7be0c3', 1.08);
       } else {
-        emitText(cage.cx, cage.cy - 44, dealt > 0 ? `-${dealt} СИНГУЛЯРНЫЙ ХЛОПОК!` : 'СИНГУЛЯРНЫЙ ХЛОПОК!', '#e879f9', 1.26);
+        emitText(
+          cage.cx,
+          cage.cy - 40,
+          dealt > 0 ? `-${dealt} СЖАТИЕ!` : 'СЖАТИЕ!',
+          '#e879f9',
+          1.16
+        );
       }
+    }
+  }
+
+  // 3. Обновление ульты R — «Чёрная Дыра» (stylenismoBlackHoles)
+  for (let i = stylenismoBlackHoles.length - 1; i >= 0; i--) {
+    const bh = stylenismoBlackHoles[i];
+    if (!bh) {
+      stylenismoBlackHoles.splice(i, 1);
+      continue;
+    }
+    const owner = findStylenismoOwner(bh.ownerId, bh.team, bh.ownerName, bh.x, bh.y);
+    if (!bh.pvpDamageByTarget) bh.pvpDamageByTarget = {};
+
+    bh.timer -= dt;
+    bh.tickTimer -= dt;
+    const shouldTick = bh.tickTimer <= 0;
+    if (shouldTick) {
+      bh.tickTimer += STYLENISMO_CFG.bhTickInterval;
+    }
+
+    const pullRad = bh.pullRadius || STYLENISMO_CFG.bhPullRadius;
+    const coreRad = bh.coreRadius || STYLENISMO_CFG.bhCoreRadius;
+
+    for (const cand of [...players, ...enemies]) {
+      if (!cand || cand.id === bh.ownerId || cand.state === 'dead') continue;
+      if (isFriendly(owner, cand)) continue;
+
+      const dx = bh.x - cand.x;
+      const dy = bh.y - cand.y;
+      const d = Math.hypot(dx, dy);
+      const candRad = cand.radius || 18;
+
+      // Притяжение в радиусе 540 px
+      if (d <= pullRad + candRad && d > 4) {
+        const closeness = clamp(1 - (d - coreRad) / Math.max(1, pullRad - coreRad), 0, 1);
+        const pullSpeed = lerp(
+          STYLENISMO_CFG.bhPullMin,
+          STYLENISMO_CFG.bhPullMax,
+          closeness * closeness * 0.65 + closeness * 0.35
+        );
+        const bossMult = cand.isBoss ? STYLENISMO_CFG.bhBossPullMult : 1.0;
+        const dodgeMult = cand.state === 'dodge' || (cand.invulnTimer || 0) > 0 ? 0.42 : 1.0;
+        const pullA = Math.atan2(dy, dx);
+        const shift = Math.min(d - 2, pullSpeed * bossMult * dodgeMult * dt);
+        cand.x += Math.cos(pullA) * shift;
+        cand.y += Math.sin(pullA) * shift;
+        if (typeof resolveCircleRects === 'function') resolveCircleRects(cand);
+      }
+
+      // Урон разрыва в эпицентре (66 px) каждые 0.35с
+      if (shouldTick && d <= coreRad + candRad * 0.5 && cand.invulnTimer <= 0) {
+        let rawDmg = gameMode === 'pvp' ? STYLENISMO_CFG.bhTickDmgPvp : STYLENISMO_CFG.bhTickDmgPve;
+        if (gameMode === 'pvp') {
+          const already = bh.pvpDamageByTarget[cand.id] || 0;
+          const rem = Math.max(0, STYLENISMO_CFG.bhPvpMaxTotalDmg - already);
+          if (rem <= 0) rawDmg = 0;
+          else rawDmg = Math.min(rawDmg, rem);
+        }
+        if (rawDmg > 0) {
+          const dealt = applyStylenismoEffectDamage(owner, cand, rawDmg, {
+            dmgType: 'ranged',
+            dmgCategory: 'cursed',
+            isHeavyOrSkill: true
+          });
+          if (dealt > 0) {
+            if (gameMode === 'pvp') {
+              bh.pvpDamageByTarget[cand.id] = (bh.pvpDamageByTarget[cand.id] || 0) + dealt;
+            }
+            emitText(cand.x, cand.y - 28, `-${dealt}`, '#e879f9', 0.94);
+            registerStylenismoPassiveHit(owner, cand, false, bh.x, bh.y);
+          }
+        }
+      }
+    }
+
+    // Финальный Коллапс Чёрной Дыры в конце 4.2с!
+    if (bh.timer <= 0) {
+      stylenismoBlackHoles.splice(i, 1);
+      const colRad = STYLENISMO_CFG.bhCollapseRadius;
+      for (const cand of [...players, ...enemies]) {
+        if (!cand || cand.id === bh.ownerId || cand.state === 'dead') continue;
+        if (isFriendly(owner, cand)) continue;
+        const d = dist(bh.x, bh.y, cand.x, cand.y);
+        if (d > colRad + (cand.radius || 18)) continue;
+        if (cand.invulnTimer > 0) {
+          emitText(cand.x, cand.y - 36, 'УКЛОНЕНИЕ!', '#7be0c3', 1.05);
+          continue;
+        }
+        let rawDmg = gameMode === 'pvp' ? STYLENISMO_CFG.bhCollapseDmgPvp : STYLENISMO_CFG.bhCollapseDmgPve;
+        if (gameMode === 'pvp') {
+          const already = bh.pvpDamageByTarget[cand.id] || 0;
+          const rem = Math.max(0, STYLENISMO_CFG.bhPvpMaxTotalDmg - already);
+          if (rem <= 0) rawDmg = 0;
+          else rawDmg = Math.min(rawDmg, rem);
+        }
+        if (rawDmg > 0) {
+          const dealt = applyStylenismoEffectDamage(owner, cand, rawDmg, {
+            dmgType: 'ranged',
+            dmgCategory: 'cursed',
+            isHeavyOrSkill: true,
+            pierceBarrier: true
+          });
+          if (dealt > 0) {
+            if (gameMode === 'pvp') {
+              bh.pvpDamageByTarget[cand.id] = (bh.pvpDamageByTarget[cand.id] || 0) + dealt;
+            }
+            if (!cand.isBoss && cand.state !== 'dead') {
+              cand.state = 'stagger';
+              cand.stateTimer = 0;
+              cand.stateDuration = STYLENISMO_CFG.bhCollapseStagger;
+              cand.blocking = false;
+            }
+            emitText(cand.x, cand.y - 42, `-${dealt} КОЛЛАПС!`, '#e879f9', 1.22);
+          }
+        }
+      }
+
+      emitImpactCrater(bh.x, bh.y, 76, 'fp_shatter');
+      emitShake(12, 0.35);
+      emitHitstop(0.06);
+      emitSfx('gravSnap');
+      emitParticles(bh.x, bh.y, '#9333ea', 36, 70, 320, 0.26, 0.65, 4.6);
+      emitParticles(bh.x, bh.y, '#fdf4ff', 20, 45, 220, 0.18, 0.45, 3.4);
+      emitText(bh.x, bh.y - 52, 'КОЛЛАПС!', '#f0abfc', 1.24);
     }
   }
 }

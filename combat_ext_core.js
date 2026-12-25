@@ -124,13 +124,15 @@ const JJK_SUPER_SKILL_REGISTRY = {
     getActive: (p) => p.state === 'waxidd_ult_cast'
   },
   stylenismo: {
-    id: 'stylenismo_squeeze',
-    name: 'Сжатие',
-    hint: 'Сжатие Пространства: сжимающиеся грави-клетки с Сингулярным Хлопком',
-    cd: 55,
-    icon: 'stylenismo_squeeze',
+    id: 'stylenismo_blackhole',
+    name: 'Чёрная Дыра',
+    hint: 'Чёрная Дыра: воронка в любой точке карты (радиус 540 px), тянет врагов к эпицентру и взрывается',
+    cd: 58,
+    icon: 'stylenismo_blackhole',
     getCd: (p) => p.superSkillCd || 0,
-    getActive: (p) => p.state === 'grav_ult_cast'
+    getActive: (p) =>
+      p.state === 'grav_ult_cast' ||
+      (typeof stylenismoBlackHoles !== 'undefined' && stylenismoBlackHoles.some((bh) => bh && bh.ownerId === p.id))
   },
   mahito: {
     id: 'mahito_worm',
