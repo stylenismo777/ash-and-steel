@@ -1267,12 +1267,18 @@ function renderHeroListButtons() {
   }
 }
 
+function getDisplayHeroForUi(hero) {
+  return window.HeroSimpleCatalog && typeof window.HeroSimpleCatalog.getDisplayHero === 'function'
+    ? window.HeroSimpleCatalog.getDisplayHero(hero)
+    : hero;
+}
+
 function selectPreviewHero(hid) {
   previewHeroId = window.HeroCatalog.getHero(hid).id;
   const pages = getHeroSelectPages();
   const foundIdx = pages.findIndex((pg) => pg.heroes.includes(previewHeroId));
   heroSelectPage = foundIdx >= 0 ? foundIdx : 0;
-  const h = window.HeroCatalog.getHero(previewHeroId);
+  const h = getDisplayHeroForUi(window.HeroCatalog.getHero(previewHeroId));
   renderHeroListButtons();
 
   ui.heroInfoRole.textContent = h.shortRole.toUpperCase();
@@ -1290,7 +1296,10 @@ function selectPreviewHero(hid) {
 
   ui.heroLmbDesc.textContent = h.lmbDesc;
   ui.heroRmbDesc.textContent = h.rmbDesc;
-  if (ui.heroSkillDesc) ui.heroSkillDesc.textContent = h.skillDesc || '—';
+  if (ui.heroSkillDesc) {
+    const skillText = h.skillDesc || '—';
+    ui.heroSkillDesc.textContent = h.superDesc ? `${skillText} • R: ${h.superDesc}` : skillText;
+  }
   if (ui.heroPassiveDesc) ui.heroPassiveDesc.textContent = h.passiveDesc || '—';
   syncHeroConfirmButton();
 }
@@ -1944,13 +1953,18 @@ function toggleFullscreen() {
   }
 }
 
+let currentHeroDetailsId = null;
+let currentLobbyHeroInfoId = null;
+
 function isHeroDetailsOpen() {
   return ui.heroDetailsModal && !ui.heroDetailsModal.classList.contains('hidden');
 }
 
 function openHeroDetails(heroId) {
   if (!ui.heroDetailsModal) return;
-  const h = window.HeroCatalog.getHero(heroId);
+  const rawHero = window.HeroCatalog.getHero(heroId);
+  currentHeroDetailsId = rawHero.id;
+  const h = getDisplayHeroForUi(rawHero);
   const det = h.details || {};
   ui.hdRole.textContent = h.shortRole.toUpperCase();
   ui.hdName.textContent = h.name;
@@ -1980,9 +1994,20 @@ function openHeroDetails(heroId) {
   const cards = [
     { key: 'ЛКМ', cls: '', data: det.lmb || { title: 'Основная атака', tag: '', bullets: [h.lmbDesc] } },
     { key: 'ПКМ', cls: '', data: det.rmb || { title: 'Особый приём / блок', tag: '', bullets: [h.rmbDesc] } },
-    { key: 'E', cls: '', data: det.skill || { title: h.skillName || 'Особое умение', tag: '', bullets: [h.skillDesc || '—'] } },
-    { key: 'ПАССИВКА', cls: 'hd-passive', data: det.passive || { title: 'Пассивное умение', tag: '', bullets: [h.passiveDesc] } }
+    { key: 'E', cls: '', data: det.skill || { title: h.skillName || 'Особое умение', tag: '', bullets: [h.skillDesc || '—'] } }
   ];
+  if (det.super || h.superName || h.superDesc) {
+    cards.push({
+      key: 'R',
+      cls: 'hd-super',
+      data: det.super || { title: h.superName || 'Супер-приём', tag: '', bullets: [h.superDesc || '—'] }
+    });
+  }
+  cards.push({
+    key: 'ПАССИВКА',
+    cls: 'hd-passive',
+    data: det.passive || { title: 'Пассивное умение', tag: '', bullets: [h.passiveDesc] }
+  });
   ui.hdAbilitiesGrid.innerHTML = cards
     .map(
       (c) => `
@@ -2013,7 +2038,9 @@ function isLobbyHeroInfoOpen() {
 
 function openLobbyHeroInfo(heroId) {
   if (!ui.lobbyHeroInfoModal || !window.HeroCatalog) return;
-  const h = window.HeroCatalog.getHero(heroId || 'knight');
+  const rawHero = window.HeroCatalog.getHero(heroId || 'knight');
+  currentLobbyHeroInfoId = rawHero.id;
+  const h = getDisplayHeroForUi(rawHero);
   const det = h.details || {};
   if (ui.lhiRole) ui.lhiRole.textContent = (h.shortRole || '').toUpperCase();
   if (ui.lhiName) ui.lhiName.textContent = h.name;
@@ -2531,6 +2558,18 @@ function applySettingsToUi(st) {
   }
   if (ui.setSeparateSuperBtn) {
     ui.setSeparateSuperBtn.checked = st.separateSuperBtn !== false;
+  }
+  if (ui.setSimpleDescriptions) {
+    ui.setSimpleDescriptions.checked = !!st.simpleDescriptions;
+  }
+  if (isHeroSelectOpen()) {
+    selectPreviewHero(previewHeroId);
+  }
+  if (isHeroDetailsOpen() && currentHeroDetailsId) {
+    openHeroDetails(currentHeroDetailsId);
+  }
+  if (isLobbyHeroInfoOpen() && currentLobbyHeroInfoId) {
+    openLobbyHeroInfo(currentLobbyHeroInfoId);
   }
 
   const anySfxChannelOn = combatVal > 0 || skillsVal > 0 || envVal > 0;
@@ -3298,6 +3337,11 @@ if (ui.setHitCinematics) {
 if (ui.setSeparateSuperBtn) {
   ui.setSeparateSuperBtn.addEventListener('change', () => {
     window.GameSettings.set({ separateSuperBtn: ui.setSeparateSuperBtn.checked });
+  });
+}
+if (ui.setSimpleDescriptions) {
+  ui.setSimpleDescriptions.addEventListener('change', () => {
+    window.GameSettings.set({ simpleDescriptions: ui.setSimpleDescriptions.checked });
   });
 }
 

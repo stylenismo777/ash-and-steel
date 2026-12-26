@@ -61,6 +61,7 @@
     flashIntensity: 0.6, // Яркость ослепляющих вспышек (флешек) 0..1
     enableHitCinematics: true, // Кинематографичность при особых ударах (зум и замедление времени)
     separateSuperBtn: true, // Отдельная кнопка супер-приёмов (4-й слот HUD)
+    simpleDescriptions: false, // Упрощённое описание способностей героев (коротко и без лишних цифр)
     keybinds: { ...DEFAULT_KEYBINDS }
   };
 
@@ -167,6 +168,9 @@
         }
         if (typeof parsed.separateSuperBtn === 'boolean') {
           out.separateSuperBtn = parsed.separateSuperBtn;
+        }
+        if (typeof parsed.simpleDescriptions === 'boolean') {
+          out.simpleDescriptions = parsed.simpleDescriptions;
         }
         if (parsed.keybinds && typeof parsed.keybinds === 'object') {
           const hadExtraSkill =

@@ -466,6 +466,7 @@ const ui = {
   setTelegraphs: document.getElementById('set-telegraphs'),
   setAimTrajectory: document.getElementById('set-aim-trajectory'),
   setHideOppTrajectory: document.getElementById('set-hide-opp-trajectory'),
+  setSimpleDescriptions: document.getElementById('set-simple-descriptions'),
   keybindsList: document.getElementById('keybinds-list'),
 
   // Сетевое лобби
