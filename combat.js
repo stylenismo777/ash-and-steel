@@ -306,6 +306,23 @@ function checkMeleeHit(attacker, defender) {
 
   // 2. Защитник — ИИ в защитной стойке
   if (!isHakariTriple && !defender.isPlayer && defender.state === 'guard' && inFrontShieldArc) {
+    // Тёмный Скелет-Мечник НикитыМекса гасит 60% урона в блоке (пропускает 40%), после чего сбрасывает стойку
+    if (defender.isFpSkeleton) {
+      const chipSkel = Math.max(1, Math.round(attacker.attackDamage * 0.4));
+      defender.hp = Math.max(0, defender.hp - chipSkel);
+      defender.hurtFlash = 0.16;
+      defender.state = 'idle';
+      defender.stateTimer = 0;
+      defender.vx += Math.cos(angleToDef) * 115;
+      defender.vy += Math.sin(angleToDef) * 115;
+      emitHitstop(0.03);
+      emitShake(2.6, 0.1);
+      emitSfx('block');
+      emitSparks(hitMidX, hitMidY, angleFromDefToAtt, '#c084fc', 10, 210);
+      emitText(defender.x, defender.y - 30, `-${chipSkel} БЛОК`, '#d8b4fe', 0.9);
+      if (defender.hp <= 0) handleEntityDeath(defender, attacker);
+      return;
+    }
     const defCfg = window.EnemyCatalog.getArchetype(defender.archetype);
     const diff = getDifficultyCfg();
     const eBlockMult = diff.enemyPassives ? defCfg.blockMult || 1.0 : 1.0;

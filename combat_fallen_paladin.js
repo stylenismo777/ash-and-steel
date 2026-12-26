@@ -525,6 +525,9 @@ function spawnFpSkeleton(owner, kind, spawnX, spawnY) {
   skel.angle = owner.angle;
   skel.targetAngle = owner.angle;
   skel.spiritAttackCd = 0.45;
+  skel.fpBlockCd = 1.0;
+  skel.fpDodgeCd = 1.5;
+  skel.fpDodgeAngle = owner.angle;
   resolveCircleRects(skel);
   enemies.push(skel);
 
@@ -767,6 +770,8 @@ function updateFpSkeletonAi(e, dt) {
     return;
   }
   if ((e.spiritAttackCd || 0) > 0) e.spiritAttackCd = Math.max(0, e.spiritAttackCd - dt);
+  if ((e.fpBlockCd || 0) > 0) e.fpBlockCd = Math.max(0, e.fpBlockCd - dt);
+  if ((e.fpDodgeCd || 0) > 0) e.fpDodgeCd = Math.max(0, e.fpDodgeCd - dt);
 
   // Если владелец мёртв — скелет рассыпается
   const owner =
@@ -795,6 +800,38 @@ function updateFpSkeletonAi(e, dt) {
 
   const target = pickFpSkeletonTarget(e);
   const isArcher = e.fpSkeletonKind === 'archer';
+
+  if (e.state === 'guard') {
+    e.vx *= Math.pow(0.06, dt);
+    e.vy *= Math.pow(0.06, dt);
+    if (target) {
+      e.angle = rotateToward(e.angle, Math.atan2(target.y - e.y, target.x - e.x), 12 * dt);
+    }
+    e.aiLabel = 'БЛОК ТЬМЫ';
+    if (e.stateTimer >= e.stateDuration) {
+      e.state = 'idle';
+      e.stateTimer = 0;
+    }
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    resolveCircleRects(e);
+    return;
+  }
+
+  if (e.state === 'fp_dodge') {
+    const spd = 365 * (1 - (e.stateTimer / Math.max(0.05, e.stateDuration || 0.22)) * 0.42);
+    e.vx = Math.cos(e.fpDodgeAngle || 0) * spd;
+    e.vy = Math.sin(e.fpDodgeAngle || 0) * spd;
+    e.aiLabel = 'УКЛОНЕНИЕ';
+    if (e.stateTimer >= e.stateDuration) {
+      e.state = 'idle';
+      e.stateTimer = 0;
+    }
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    resolveCircleRects(e);
+    return;
+  }
 
   if (e.state === 'windup') {
     e.vx *= Math.pow(0.06, dt);
@@ -890,22 +927,48 @@ function updateFpSkeletonAi(e, dt) {
           e.vy *= Math.pow(0.12, dt);
         }
       } else {
-        const reach = 64;
-        if (d <= reach + target.radius && (e.spiritAttackCd || 0) <= 0 && hasLineOfSight(e.x, e.y, target.x, target.y)) {
-          e.state = 'windup';
+        // Реакция Скелета-Мечника на замах врага: уклонение (КД 5.5с, шанс 35%) или блок (КД 4.5с, шанс 45%)
+        const enemySwinging =
+          (target.state === 'windup' || target.state === 'active') &&
+          d <= 115 &&
+          hasLineOfSight(e.x, e.y, target.x, target.y);
+        if (enemySwinging && (e.fpDodgeCd || 0) <= 0 && d <= 105 && Math.random() < 0.35) {
+          const sideSign = Math.random() < 0.5 ? 1 : -1;
+          e.fpDodgeAngle = ang + sideSign * (PI * 0.58);
+          e.fpDodgeCd = 5.5;
+          e.invulnTimer = Math.max(e.invulnTimer || 0, 0.18);
+          e.state = 'fp_dodge';
           e.stateTimer = 0;
-          e.stateDuration = 0.28;
-          e.attackOriginAngle = ang;
-          e.attackReach = 70;
-          e.attackArc = 1.5;
-          e.attackType = 'slash';
-          e.swingDir *= -1;
-          e.hitTargets.clear();
+          e.stateDuration = 0.22;
+          emitSfx('dodge');
+          emitParticles(e.x, e.y, '#c084fc', 8, 25, 110, 0.14, 0.3, 2.8);
+          emitText(e.x, e.y - 28, 'УКЛОНЕНИЕ!', '#d8b4fe', 0.88);
+        } else if (enemySwinging && (e.fpBlockCd || 0) <= 0 && Math.random() < 0.45) {
+          e.fpBlockCd = 4.5;
+          e.state = 'guard';
+          e.stateTimer = 0;
+          e.stateDuration = 0.55;
+          e.angle = ang;
+          emitSfx('block');
+          emitText(e.x, e.y - 28, 'БЛОК!', '#c084fc', 0.85);
         } else {
-          const mv = computeSteeredVelocity(e.x, e.y, Math.cos(ang), Math.sin(ang), e.moveSpeed, e.id, e.strafeDir || 1, e.radius);
-          e.vx = lerp(e.vx, mv.vx, 9 * dt);
-          e.vy = lerp(e.vy, mv.vy, 9 * dt);
-          e.stepPhase += dt * 10;
+          const reach = 64;
+          if (d <= reach + target.radius && (e.spiritAttackCd || 0) <= 0 && hasLineOfSight(e.x, e.y, target.x, target.y)) {
+            e.state = 'windup';
+            e.stateTimer = 0;
+            e.stateDuration = 0.28;
+            e.attackOriginAngle = ang;
+            e.attackReach = 70;
+            e.attackArc = 1.5;
+            e.attackType = 'slash';
+            e.swingDir *= -1;
+            e.hitTargets.clear();
+          } else {
+            const mv = computeSteeredVelocity(e.x, e.y, Math.cos(ang), Math.sin(ang), e.moveSpeed, e.id, e.strafeDir || 1, e.radius);
+            e.vx = lerp(e.vx, mv.vx, 9 * dt);
+            e.vy = lerp(e.vy, mv.vy, 9 * dt);
+            e.stepPhase += dt * 10;
+          }
         }
       }
       e.aiLabel = isArcher ? 'ЗАЛП ТЬМЫ' : 'НАТИСК ТЬМЫ';

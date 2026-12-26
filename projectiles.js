@@ -15,7 +15,7 @@ function spawnProjectile(owner, kind, x, y, angle, damage, speed, radius, extra 
     ownerIsGetoSpirit: !!owner.isGetoSpirit,
     ownerEntityId: owner.ownerId || '',
     ownerHeroClass: owner.heroClass || '',
-    noParalyze: owner.archetype === 'skeleton_archer',
+    noParalyze: owner.archetype === 'skeleton_archer' && !owner.isFpSkeleton,
     team: owner.team || '',
     kind, // 'arrow' | 'fireball' | 'bolt' | 'skull'
     x,
@@ -1019,6 +1019,22 @@ function updateProjectiles(dt) {
             applyBurn(hitTarget, killerProxy, 2.7);
           }
           detonateFireball(pr, hitTarget.id);
+        } else if (pr.ownerIsFpSkeleton && !isFire && !isSkull) {
+          // Стрела Тёмного Скелета-Лучника: замедление + короткий микро-стан с КД 3.5с на цель (без перма-стана)
+          applyParalyze(hitTarget, gameMode === 'pvp' ? 0.85 : 1.1);
+          const nowT = typeof gameTime === 'number' ? gameTime : 0;
+          const canMicroStun =
+            !hitTarget.isBoss &&
+            hitTarget.state !== 'dead' &&
+            !(typeof isCastingJjkDomain === 'function' && isCastingJjkDomain(hitTarget)) &&
+            nowT - (hitTarget._fpArrowStunAt || -99) >= 3.5;
+          if (canMicroStun) {
+            hitTarget._fpArrowStunAt = nowT;
+            hitTarget.state = 'stagger';
+            hitTarget.stateTimer = 0;
+            hitTarget.stateDuration = Math.max(hitTarget.stateDuration || 0, gameMode === 'pvp' ? 0.14 : 0.18);
+            emitText(hitTarget.x, hitTarget.y - 44, 'ОЦЕПЕНЕНИЕ!', '#d8b4fe', 0.88);
+          }
         } else if (!pr.noParalyze && (pr.ownerIsPlayer || enemyPassivesOn)) {
           applyParalyze(hitTarget, gameMode === 'pvp' ? PVP_BALANCE.archerParalyzeDuration : 1.2);
         }
