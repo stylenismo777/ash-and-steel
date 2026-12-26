@@ -562,6 +562,7 @@ function returnOnlineMatchToLobby() {
     clearTimeout(endOverlayTimer);
     endOverlayTimer = null;
   }
+  if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
   ui.overlay.classList.add('hidden');
   closeHeroDetails();
   closeLobbyHeroInfo();
@@ -2981,6 +2982,45 @@ if (ui.btnSpectatorHeroes) {
     const me = typeof getMyPlayer === 'function' ? getMyPlayer() : null;
     if (!me || me.state !== 'dead' || !hasStartedGame || gameOver || !(net.isHost() || net.isGuest())) return;
     openHeroSelect(false, true);
+  });
+}
+
+// Плашка наблюдателя: инициировать голосование за досрочное завершение боя
+if (ui.btnSpectatorEndVote) {
+  ui.btnSpectatorEndVote.addEventListener('click', () => {
+    const me = typeof getMyPlayer === 'function' ? getMyPlayer() : null;
+    if (!me || me.state !== 'dead' || !hasStartedGame || gameOver || !(net.isHost() || net.isGuest())) return;
+    if (typeof matchEndVote !== 'undefined' && (matchEndVote.active || (matchEndVote.cooldown || 0) > 0)) return;
+    if (net.isHost()) {
+      if (typeof startMatchEndVote === 'function') startMatchEndVote('p1');
+    } else if (net.isGuest()) {
+      net.send({ t: 'end_vote_start' });
+    }
+  });
+}
+
+// Плашка голосования: «Согласен» / «Против»
+if (ui.btnEndVoteYes) {
+  ui.btnEndVoteYes.addEventListener('click', () => {
+    if (!hasStartedGame || gameOver || !(net.isHost() || net.isGuest())) return;
+    if (typeof matchEndVote === 'undefined' || !matchEndVote.active) return;
+    if (net.isHost()) {
+      if (typeof castMatchEndVote === 'function') castMatchEndVote('p1', true);
+    } else if (net.isGuest()) {
+      net.send({ t: 'end_vote_cast', agree: true });
+    }
+  });
+}
+
+if (ui.btnEndVoteNo) {
+  ui.btnEndVoteNo.addEventListener('click', () => {
+    if (!hasStartedGame || gameOver || !(net.isHost() || net.isGuest())) return;
+    if (typeof matchEndVote === 'undefined' || !matchEndVote.active) return;
+    if (net.isHost()) {
+      if (typeof castMatchEndVote === 'function') castMatchEndVote('p1', false);
+    } else if (net.isGuest()) {
+      net.send({ t: 'end_vote_cast', agree: false });
+    }
   });
 }
 

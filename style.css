@@ -5000,3 +5000,132 @@ body {
 .spectator-heroes-btn:active {
   transform: translateY(0);
 }
+
+.spectator-btn {
+  appearance: none;
+  border: 1px solid rgba(212, 175, 55, 0.58);
+  background: linear-gradient(180deg, rgba(168, 122, 46, 0.34) 0%, rgba(92, 62, 22, 0.48) 100%);
+  color: #fce8b2;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+}
+
+.spectator-btn-danger {
+  border-color: rgba(220, 82, 82, 0.62);
+  background: linear-gradient(180deg, rgba(154, 42, 42, 0.44) 0%, rgba(88, 22, 26, 0.6) 100%);
+  color: #ffd6d6;
+}
+
+.spectator-btn-danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(196, 54, 54, 0.58) 0%, rgba(118, 28, 32, 0.72) 100%);
+  border-color: rgba(255, 126, 126, 0.88);
+  transform: translateY(-1px);
+}
+
+.spectator-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.spectator-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* ========================================================================== */
+/* ПЛАШКА ГОЛОСОВАНИЯ ЗА ДОСРОЧНОЕ ЗАВЕРШЕНИЕ БОЯ (#end-vote-bar)             */
+/* ========================================================================== */
+.end-vote-bar {
+  position: absolute;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 16px;
+  background: linear-gradient(180deg, rgba(24, 17, 15, 0.94) 0%, rgba(12, 10, 12, 0.96) 100%);
+  border: 1px solid rgba(228, 184, 72, 0.62);
+  border-radius: 999px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 228, 156, 0.18);
+  z-index: 18;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.end-vote-bar.hidden {
+  display: none;
+}
+
+.end-vote-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f6e7c4;
+}
+
+.end-vote-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.end-vote-actions.hidden {
+  display: none;
+}
+
+.end-vote-btn {
+  appearance: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.end-vote-btn-yes {
+  border: 1px solid rgba(92, 204, 134, 0.68);
+  background: linear-gradient(180deg, rgba(44, 132, 78, 0.5) 0%, rgba(24, 82, 48, 0.66) 100%);
+  color: #d7ffe5;
+}
+
+.end-vote-btn-yes:hover {
+  background: linear-gradient(180deg, rgba(58, 166, 98, 0.64) 0%, rgba(32, 104, 62, 0.78) 100%);
+  border-color: rgba(134, 240, 174, 0.92);
+  transform: translateY(-1px);
+}
+
+.end-vote-btn-no {
+  border: 1px solid rgba(226, 92, 92, 0.64);
+  background: linear-gradient(180deg, rgba(148, 42, 42, 0.48) 0%, rgba(86, 22, 26, 0.64) 100%);
+  color: #ffd8d8;
+}
+
+.end-vote-btn-no:hover {
+  background: linear-gradient(180deg, rgba(188, 54, 54, 0.62) 0%, rgba(114, 28, 34, 0.78) 100%);
+  border-color: rgba(255, 134, 134, 0.9);
+  transform: translateY(-1px);
+}
+
+.end-vote-btn:active {
+  transform: translateY(0);
+}
+
+.end-vote-waiting {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9ee6b8;
+  letter-spacing: 0.02em;
+}
+
+.end-vote-waiting.hidden {
+  display: none;
+}

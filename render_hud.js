@@ -2127,14 +2127,47 @@ function syncHud() {
   renderFpShardsHud(me);
   updateHudOcclusion();
 
-  const canSpectateBrowse =
+  const inActiveOnlineMatch =
     hasStartedGame &&
     !gameOver &&
     !(typeof onlineLobby !== 'undefined' && onlineLobby.active) &&
-    (net.isHost() || net.isGuest()) &&
-    me.state === 'dead';
+    (net.isHost() || net.isGuest());
+  const canSpectateBrowse = inActiveOnlineMatch && me.state === 'dead';
   if (ui.spectatorBar) {
     ui.spectatorBar.classList.toggle('hidden', !canSpectateBrowse);
+  }
+  if (ui.btnSpectatorEndVote && typeof matchEndVote !== 'undefined') {
+    const voteActive = !!matchEndVote.active;
+    const voteCd = Math.max(0, Math.ceil(matchEndVote.cooldown || 0));
+    ui.btnSpectatorEndVote.disabled = !canSpectateBrowse || voteActive || voteCd > 0;
+    if (voteActive) {
+      ui.btnSpectatorEndVote.textContent = '🏳 Голосование идёт...';
+    } else if (voteCd > 0) {
+      ui.btnSpectatorEndVote.textContent = `🏳 Завершить бой (${voteCd}с)`;
+    } else {
+      ui.btnSpectatorEndVote.textContent = '🏳 Завершить бой';
+    }
+  }
+  if (ui.endVoteBar && typeof matchEndVote !== 'undefined') {
+    const showVoteBar = inActiveOnlineMatch && !!matchEndVote.active;
+    ui.endVoteBar.classList.toggle('hidden', !showVoteBar);
+    if (showVoteBar) {
+      const totalPlayers = players.length;
+      const yesCount = players.filter((pl) => matchEndVote.votes && matchEndVote.votes[pl.id] === true).length;
+      const secLeft = Math.max(0, Math.ceil(matchEndVote.timer || 0));
+      const initName = matchEndVote.initiatorName || 'Игрок';
+      if (ui.endVoteText) {
+        ui.endVoteText.textContent = `🏳 ${initName} предлагает завершить бой (${yesCount}/${totalPlayers}) • ${secLeft}с`;
+      }
+      const myId = getMyPlayerId();
+      const iAgreed = !!(matchEndVote.votes && matchEndVote.votes[myId] === true);
+      if (ui.endVoteActions) {
+        ui.endVoteActions.classList.toggle('hidden', iAgreed);
+      }
+      if (ui.endVoteWaiting) {
+        ui.endVoteWaiting.classList.toggle('hidden', !iAgreed);
+      }
+    }
   }
   if (
     !canSpectateBrowse &&

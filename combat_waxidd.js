@@ -215,7 +215,8 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
     return 0;
   }
 
-  let dmg = Math.max(1, Math.round(rawDmg));
+  const tierMult = typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(attacker) : 1.0;
+  let dmg = Math.max(1, Math.round(rawDmg * tierMult));
   let ultLeft = Infinity;
   let mineBurstLeft = Infinity;
 
@@ -227,7 +228,8 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
       waxiddUltDamageLedger.set(opts.ultId, perTarget);
     }
     const already = perTarget.get(target.id) || 0;
-    ultLeft = Math.max(0, WAXIDD_CFG.ultPvpTargetCap - already);
+    const ultCap = Math.round(WAXIDD_CFG.ultPvpTargetCap * tierMult);
+    ultLeft = Math.max(0, ultCap - already);
     if (ultLeft <= 0) return 0;
     dmg = Math.min(dmg, ultLeft);
   }
@@ -240,7 +242,8 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
       rec = { startTime: now, dealt: 0 };
       waxiddMinePvpLedger.set(target.id, rec);
     }
-    mineBurstLeft = Math.max(0, WAXIDD_CFG.minePvpBurstCap - rec.dealt);
+    const mineCap = Math.round(WAXIDD_CFG.minePvpBurstCap * tierMult);
+    mineBurstLeft = Math.max(0, mineCap - rec.dealt);
     if (mineBurstLeft <= 0) return 0;
     dmg = Math.min(dmg, mineBurstLeft);
   }
@@ -471,7 +474,8 @@ function updateWaxiddProjectileStep(pr, idx, dt) {
     const clOwner = { id: cl.ownerId, isPlayer: cl.ownerIsPlayer, team: cl.team };
     if (isFriendly(owner, clOwner)) continue;
     if (dist(pr.x, pr.y, cl.x, cl.y) <= pr.radius + cl.radius) {
-      cl.hp = Math.max(0, cl.hp - pr.damage);
+      const cloneDmg = Math.max(1, Math.round(pr.damage * (typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(owner) : 1.0)));
+      cl.hp = Math.max(0, cl.hp - cloneDmg);
       projectiles.splice(idx, 1);
       detonateWaxiddBomb(pr, null);
       return;

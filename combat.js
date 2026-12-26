@@ -590,7 +590,7 @@ function checkMeleeHit(attacker, defender) {
         const woundDur = isPvp ? PVP_BALANCE.samuraiWoundDuration : 2.4;
         const woundPct = isPvp ? Math.round((1 - PVP_BALANCE.samuraiWoundSlowMult) * 100) : 32;
         defender.woundSlowTimer = Math.max(defender.woundSlowTimer || 0, woundDur);
-        const woundDmg = 13; // ~68% от быстрой атаки (19)
+        const woundDmg = Math.max(1, Math.round(13 * getPvpTierDmgMult(attacker))); // ~68% от быстрой атаки (19)
         emitSfx('hit');
         emitParticles(defender.x, defender.y, '#3efcd8', 18, 45, 200, 0.22, 0.5, 3.8);
         emitParticles(defender.x, defender.y, '#d62839', 12, 35, 160, 0.2, 0.45, 3.4);
@@ -778,6 +778,9 @@ function updateStatusEffects(e, dt) {
       e.bleedTick = 0.8;
       if (isBossTransitionInvuln(e)) return;
       let bleedDmg = e.bleedDmg || 4;
+      if (e.bleedOwner && e.bleedOwner.isPlayer) {
+        bleedDmg = Math.max(1, Math.round(bleedDmg * getPvpTierDmgMult(e.bleedOwner)));
+      }
       if (typeof applyJjkDamageModifiers === 'function') {
         const bleedCat = e.bleedOwner && e.bleedOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'blade';
         bleedDmg = applyJjkDamageModifiers(e.bleedOwner, e, bleedDmg, { dmgType: 'dot', dmgCategory: bleedCat });
@@ -847,7 +850,10 @@ function updateBurn(e, dt) {
 
   if (e.burnTick <= 0 && e.burnTimer > 0) {
     e.burnTick = 0.75;
-    const baseBurnTick = e.burnOwner && e.burnOwner.isPlayer ? 4 : 3;
+    const baseBurnTick =
+      e.burnOwner && e.burnOwner.isPlayer
+        ? Math.max(1, Math.round(4 * getPvpTierDmgMult(e.burnOwner)))
+        : 3;
     let burnDmg = mitigateAltarHazardDamage(e, baseBurnTick);
     if (typeof applyJjkDamageModifiers === 'function') {
       const burnCat = e.burnOwner && e.burnOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'hakari_pure';

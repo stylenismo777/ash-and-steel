@@ -1552,7 +1552,15 @@ function tryJjkPack3SuperSkill(p, inp) {
 }
 
 function updateJjkPack3PlayerPreState(p, _inp, dt) {
-  // Таймеры Махито
+  // Таймеры Махито (если форму Червя прервали оглушением/смертью — сразу сбрасываем, чтобы не зависал вечным червём!)
+  if (p.state !== 'mahito_worm' && (p.mahitoWormTimer || 0) > 0) {
+    p.mahitoWormTimer = 0;
+    p.mahitoWormHitMap = null;
+    p.mahitoWormSoulStacksMap = null;
+  }
+  if (p.state !== 'hakari_gamble_stance' && (p.hakariGambleStanceTimer || 0) > 0) {
+    p.hakariGambleStanceTimer = 0;
+  }
   p.mahitoExhaustTimer = Math.max(0, (p.mahitoExhaustTimer || 0) - dt);
   if ((p.mahitoTrueFormTimer || 0) > 0) {
     p.mahitoTrueFormTimer = Math.max(0, p.mahitoTrueFormTimer - dt);

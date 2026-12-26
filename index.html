@@ -108,6 +108,17 @@
     <div id="spectator-bar" class="spectator-bar hidden" aria-live="polite">
       <span class="spectator-status">ВЫ ПОВЕРЖЕНЫ • НАБЛЮДЕНИЕ ЗА БОЕМ</span>
       <button id="btn-spectator-heroes" class="spectator-heroes-btn" type="button">📖 Почитать о героях</button>
+      <button type="button" id="btn-spectator-end-vote" class="spectator-btn spectator-btn-danger">🏳 Завершить бой</button>
+    </div>
+
+    <!-- Плашка голосования за досрочное завершение боя -->
+    <div id="end-vote-bar" class="end-vote-bar hidden" aria-live="polite">
+      <span id="end-vote-text" class="end-vote-text">🏳 Игрок предлагает завершить бой (1/2) • 20с</span>
+      <div id="end-vote-actions" class="end-vote-actions">
+        <button type="button" id="btn-end-vote-yes" class="end-vote-btn end-vote-btn-yes">✓ Согласен</button>
+        <button type="button" id="btn-end-vote-no" class="end-vote-btn end-vote-btn-no">✕ Против</button>
+      </div>
+      <span id="end-vote-waiting" class="end-vote-waiting hidden">Вы согласны — ждём остальных...</span>
     </div>
 
     <!-- Нижний HUD: здоровье, выносливость, инвентарь на 3 слота -->

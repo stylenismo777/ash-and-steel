@@ -162,7 +162,12 @@ function applyStylenismoEffectDamage(attacker, target, rawDmg, opts = {}) {
     return 0;
   }
 
-  let dmg = Math.max(1, Math.round(rawDmg));
+  const tierMult = typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(attacker) : 1.0;
+  let dmg = Math.max(1, Math.round(rawDmg * tierMult));
+  if (typeof opts.maxDmg === 'number') {
+    if (opts.maxDmg <= 0) return 0;
+    dmg = Math.min(dmg, opts.maxDmg);
+  }
 
   if (!opts.pierceArmor && target.armor > 0 && target.state !== 'stagger') {
     const effArmor = (target.armorPierceTimer || 0) > 0 ? target.armor * 0.4 : target.armor;
@@ -182,6 +187,11 @@ function applyStylenismoEffectDamage(attacker, target, rawDmg, opts = {}) {
       dmgCategory: opts.dmgCategory || 'cursed',
       pierceBarrier: !!opts.pierceBarrier
     });
+    if (dmg <= 0) return 0;
+  }
+
+  if (typeof opts.maxDmg === 'number') {
+    dmg = Math.min(dmg, opts.maxDmg);
     if (dmg <= 0) return 0;
   }
 
@@ -469,7 +479,8 @@ function updateStylenismoProjectileStep(pr, idx, dt) {
     const clOwner = { id: cl.ownerId, isPlayer: cl.ownerIsPlayer, team: cl.team };
     if (isFriendly(owner, clOwner)) continue;
     if (dist(pr.x, pr.y, cl.x, cl.y) <= pr.radius + cl.radius) {
-      cl.hp = Math.max(0, cl.hp - pr.damage);
+      const cloneDmg = Math.max(1, Math.round(pr.damage * (typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(owner) : 1.0)));
+      cl.hp = Math.max(0, cl.hp - cloneDmg);
       projectiles.splice(idx, 1);
       triggerGravOrbImpact(pr, null);
       return;
@@ -1248,18 +1259,20 @@ function updateStylenismoWorld(dt) {
 
       // Урон разрыва в эпицентре (66 px) каждые 0.35с
       if (shouldTick && d <= coreRad + candRad * 0.5 && cand.invulnTimer <= 0) {
-        let rawDmg = gameMode === 'pvp' ? STYLENISMO_CFG.bhTickDmgPvp : STYLENISMO_CFG.bhTickDmgPve;
+        const rawDmg = gameMode === 'pvp' ? STYLENISMO_CFG.bhTickDmgPvp : STYLENISMO_CFG.bhTickDmgPve;
+        let rem = Infinity;
         if (gameMode === 'pvp') {
+          const bhTierMult = typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(owner) : 1.0;
+          const bhCap = Math.round(STYLENISMO_CFG.bhPvpMaxTotalDmg * bhTierMult);
           const already = bh.pvpDamageByTarget[cand.id] || 0;
-          const rem = Math.max(0, STYLENISMO_CFG.bhPvpMaxTotalDmg - already);
-          if (rem <= 0) rawDmg = 0;
-          else rawDmg = Math.min(rawDmg, rem);
+          rem = Math.max(0, bhCap - already);
         }
-        if (rawDmg > 0) {
+        if (rem > 0) {
           const dealt = applyStylenismoEffectDamage(owner, cand, rawDmg, {
             dmgType: 'ranged',
             dmgCategory: 'cursed',
-            isHeavyOrSkill: true
+            isHeavyOrSkill: true,
+            maxDmg: rem < Infinity ? rem : undefined
           });
           if (dealt > 0) {
             if (gameMode === 'pvp') {
@@ -1285,19 +1298,21 @@ function updateStylenismoWorld(dt) {
           emitText(cand.x, cand.y - 36, 'УКЛОНЕНИЕ!', '#7be0c3', 1.05);
           continue;
         }
-        let rawDmg = gameMode === 'pvp' ? STYLENISMO_CFG.bhCollapseDmgPvp : STYLENISMO_CFG.bhCollapseDmgPve;
+        const rawDmg = gameMode === 'pvp' ? STYLENISMO_CFG.bhCollapseDmgPvp : STYLENISMO_CFG.bhCollapseDmgPve;
+        let rem = Infinity;
         if (gameMode === 'pvp') {
+          const bhTierMult = typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(owner) : 1.0;
+          const bhCap = Math.round(STYLENISMO_CFG.bhPvpMaxTotalDmg * bhTierMult);
           const already = bh.pvpDamageByTarget[cand.id] || 0;
-          const rem = Math.max(0, STYLENISMO_CFG.bhPvpMaxTotalDmg - already);
-          if (rem <= 0) rawDmg = 0;
-          else rawDmg = Math.min(rawDmg, rem);
+          rem = Math.max(0, bhCap - already);
         }
-        if (rawDmg > 0) {
+        if (rem > 0) {
           const dealt = applyStylenismoEffectDamage(owner, cand, rawDmg, {
             dmgType: 'ranged',
             dmgCategory: 'cursed',
             isHeavyOrSkill: true,
-            pierceBarrier: true
+            pierceBarrier: true,
+            maxDmg: rem < Infinity ? rem : undefined
           });
           if (dealt > 0) {
             if (gameMode === 'pvp') {

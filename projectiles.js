@@ -63,7 +63,9 @@ function detonateFireball(pr, directHitId = null) {
 
   // Ударная волна наносит урон всем враждебным целям в радиусе (кроме уже получившей прямой удар)
   const diff = getDifficultyCfg();
-  const scaledBlast = pr.ownerIsPlayer ? blastDamage : Math.max(1, Math.round(blastDamage * diff.damageMult));
+  const scaledBlast = pr.ownerIsPlayer
+    ? Math.max(1, Math.round(blastDamage * getPvpTierDmgMult(ownerProxy)))
+    : Math.max(1, Math.round(blastDamage * diff.damageMult));
   for (const cand of [...players, ...enemies]) {
     if (cand.id === pr.ownerId || cand.id === directHitId || cand.state === 'dead' || cand.invulnTimer > 0 || isDevGodModeFor(cand) || isBossTransitionInvuln(cand)) continue;
     if (isFriendly(ownerProxy, cand)) continue;
@@ -449,7 +451,7 @@ function updateFireZones(dt) {
         if (dist(fz.x, fz.y, cand.x, cand.y) <= fz.radius + cand.radius * 0.6) {
           const diff = getDifficultyCfg();
           let tickDmg = fz.ownerIsPlayer
-            ? 4
+            ? Math.max(1, Math.round(4 * getPvpTierDmgMult(ownerProxy)))
             : mitigateAltarHazardDamage(cand, Math.max(1, Math.round(4 * diff.damageMult)));
           if (typeof applyJjkDamageModifiers === 'function') {
             tickDmg = applyJjkDamageModifiers(ownerProxy, cand, tickDmg, 'dot');

@@ -71,7 +71,8 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
     p.stateTimer = 0;
     p.stateDuration = gameMode === 'pvp' ? PVP_BALANCE.samuraiUltWindup : 0.14;
     p.attackType = 'samurai_ult';
-    p.attackDamage = gameMode === 'pvp' ? Math.round(54 * PVP_BALANCE.samuraiUltDamageMult) : 54;
+    const rawSamuraiUltDmg = gameMode === 'pvp' ? Math.round(54 * PVP_BALANCE.samuraiUltDamageMult) : 54;
+    p.attackDamage = Math.max(1, Math.round(rawSamuraiUltDmg * getPvpTierDmgMult(p)));
     p.attackReach = 215;
     p.attackArc = 2.55;
     p.hitConnected = false;
@@ -130,7 +131,7 @@ function tryPlayerAttack(p, aimAngle, isVolley = false, inp = null) {
     emitText(p.x, p.y - 36, 'БЫСТРЫЙ УКОЛ!', '#f5d982', 1.0);
   }
 
-  p.attackDamage = baseDmg;
+  p.attackDamage = Math.max(1, Math.round(baseDmg * getPvpTierDmgMult(p)));
   const p3ReachMult = typeof getJjkPack3ReachMult === 'function' ? getJjkPack3ReachMult(p) : 1.0;
   p.attackReach = Math.round(hero.attackReach * p3ReachMult);
   p.attackArc = hero.attackArc;
@@ -336,7 +337,8 @@ function updateMagmaWalls(dt) {
 
         if (!mw.contactCooldowns.has(ent.id) && !isDevGodModeFor(ent) && !isBossTransitionInvuln(ent)) {
           mw.contactCooldowns.set(ent.id, 0.7);
-          const heatDmg = mitigateAltarHazardDamage(ent, 4);
+          const baseHeatDmg = mw.ownerIsPlayer ? Math.max(1, Math.round(4 * getPvpTierDmgMult(ownerProxy))) : 4;
+          const heatDmg = mitigateAltarHazardDamage(ent, baseHeatDmg);
           const prevHp = ent.hp;
           ent.hp = Math.max(0, ent.hp - heatDmg);
           if (mw.ownerIsPlayer) recordPlayerDamage(ownerProxy, ent, prevHp - ent.hp);
@@ -424,13 +426,14 @@ function updateArcherClones(dt) {
         cl.hasShot = true;
         const shotAngle = nearest ? Math.atan2(nearest.y - cl.y, nearest.x - cl.x) : cl.angle;
         cl.angle = shotAngle;
+        const cloneShotDmg = cl.ownerIsPlayer ? Math.max(1, Math.round(24 * getPvpTierDmgMult(ownerProxy))) : 24;
         spawnProjectile(
           { id: cl.ownerId, name: `${cl.ownerName} (клон)`, isPlayer: cl.ownerIsPlayer, heroClass: 'archer', team: cl.team },
           'arrow',
           cl.x + Math.cos(shotAngle) * 20,
           cl.y + Math.sin(shotAngle) * 20,
           shotAngle,
-          24,
+          cloneShotDmg,
           680,
           5,
           { fromClone: true }
@@ -558,7 +561,7 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
           cand.guarding = false;
         }
         if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
-          let dmg = applyAltarAttackModifiers(p, cand, 26);
+          let dmg = applyAltarAttackModifiers(p, cand, Math.max(1, Math.round(26 * getPvpTierDmgMult(p))));
           if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'ranged');
           if (tryApplyBossDamage(cand, dmg, p)) {
             applyBurn(cand, p, 3.0);
@@ -998,7 +1001,7 @@ function updatePlayer(p, inp, dt) {
         continue;
       }
       if (kind === 'knight_bash') {
-        let dmg = 24;
+        let dmg = Math.max(1, Math.round(24 * getPvpTierDmgMult(p)));
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
@@ -1029,7 +1032,7 @@ function updatePlayer(p, inp, dt) {
         emitText(cand.x, cand.y - 34, `-${dmg} ОГЛУШЁН!`, '#f5d982', 1.05);
         p.stateTimer = p.stateDuration;
       } else if (kind === 'assassin_pierce') {
-        let dmg = 15;
+        let dmg = Math.max(1, Math.round(15 * getPvpTierDmgMult(p)));
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
@@ -1062,7 +1065,7 @@ function updatePlayer(p, inp, dt) {
           }
         }
       } else if (kind === 'spear_pierce') {
-        let dmg = applyAltarAttackModifiers(p, cand, 36, { isHeavyOrSkill: true });
+        let dmg = applyAltarAttackModifiers(p, cand, Math.max(1, Math.round(36 * getPvpTierDmgMult(p))), { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
         if (tryApplyBossDamage(cand, dmg, p)) {
           continue;
@@ -1079,7 +1082,7 @@ function updatePlayer(p, inp, dt) {
         emitBlood(cand.x, cand.y, p.skillDashAngle, true);
         emitText(cand.x, cand.y - 32, `-${dmg} ПРОБИТИЕ!`, '#f5d982', 1.05);
       } else if (kind === 'berserk_spin') {
-        let dmg = p.enraged ? 44 : 34;
+        let dmg = Math.max(1, Math.round((p.enraged ? 44 : 34) * getPvpTierDmgMult(p)));
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
@@ -1144,7 +1147,8 @@ function updatePlayer(p, inp, dt) {
       p.stateTimer = 0;
       p.stateDuration = isCharged ? 0.08 : 0.09;
       p.attackType = isCharged ? 'samurai_charge' : 'slash';
-      p.attackDamage = isCharged ? Math.round(30 + chargeK * 16) : hero.attackDamage;
+      const rawSamuraiDmg = isCharged ? Math.round(30 + chargeK * 16) : hero.attackDamage;
+      p.attackDamage = Math.max(1, Math.round(rawSamuraiDmg * getPvpTierDmgMult(p)));
       p.attackReach = isCharged ? 122 : hero.attackReach;
       p.attackArc = isCharged ? 2.35 : hero.attackArc;
       p.hitConnected = false;
@@ -1485,9 +1489,13 @@ function updatePlayer(p, inp, dt) {
         const rawJjkHeal = Math.max(1, Math.round(p.maxHp * (PVP_BALANCE.jjkPotionHealRatio || 0.25)));
         healed = applyJjkHeal(p, rawJjkHeal);
       } else {
+        const pvpPotRatio =
+          p.pvpMatchTier === 'jjk'
+            ? PVP_BALANCE.jjkPotionHealRatio || 0.25
+            : PVP_BALANCE.potionHealRatio;
         const healCap =
           gameMode === 'pvp'
-            ? Math.max(1, Math.round(p.maxHp * PVP_BALANCE.potionHealRatio))
+            ? Math.max(1, Math.round(p.maxHp * pvpPotRatio))
             : Math.max(55, Math.round(p.maxHp * 0.45));
         healed = Math.min(healCap, p.maxHp - p.hp);
         p.hp += healed;

@@ -2646,6 +2646,35 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
   }
 
   // Годжо: кнопка R — короткое нажатие (< 0.65с) запускает обычный Пустой Фиолетовый, удержание (>= 0.65с) — 200% Пустой Фиолетовый
+  if (p.heroClass === 'gojo') {
+    if (!inp.superHold) p._gojoRConsumed = false;
+    // Если каст 200% Фиолетового был прерван оглушением/смертью — сбрасываем зависший индикатор
+    if (p.state !== 'gojo_r_hold' && p.state !== 'gojo_purple200_cast' && p.superCastKind === 'gojo_purple200') {
+      p.superCastTimer = 0;
+      p.superCastKind = '';
+      p.gojoChargeKind = '';
+      p.gojoChargeTimer = 0;
+    }
+    // Буфер удержания R: если игрок зажал R во время переката/атаки и продолжает держать — начинаем заряд сразу в idle
+    if (
+      p.state === 'idle' &&
+      inp.superHold &&
+      !p._gojoRConsumed &&
+      (p.gojoBrainOverheatTimer || 0) <= 0 &&
+      (p.gojoOrbitLockTimer || 0) <= 0 &&
+      (p.gojoPurple200Cd || 0) <= 0
+    ) {
+      p.blocking = false;
+      p.blockHoldDuration = 0;
+      p.state = 'gojo_r_hold';
+      p.stateTimer = 0;
+      p.gojoChargeKind = 'purple_r';
+      p.gojoChargeTimer = 0;
+      p.attackOriginAngle = inp.aim;
+      p.angle = inp.aim;
+    }
+  }
+
   if (p.state === 'gojo_r_hold') {
     p.gojoChargeKind = 'purple_r';
     p.gojoChargeTimer = (p.gojoChargeTimer || 0) + dt;
@@ -2655,10 +2684,12 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
     p.vx = lerp(p.vx, ix * slowSpd, 10 * dt);
     p.vy = lerp(p.vy, iy * slowSpd, 10 * dt);
 
-    if (!inp.superHold) {
+    // Небольшой 90мс грейс на случай рассинхрона сетевого флага superHold в 1-м кадре у гостя
+    if (!inp.superHold && p.gojoChargeTimer >= 0.09) {
       p.gojoChargeKind = '';
       p.gojoChargeTimer = 0;
       p.state = 'idle';
+      p._gojoRConsumed = true;
       tryStartGojoPurple(p, p.angle, { fromR: true });
       return true;
     }
@@ -2668,6 +2699,7 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
         p.gojoChargeKind = '';
         p.gojoChargeTimer = 0;
         p.state = 'idle';
+        p._gojoRConsumed = true;
         return true;
       }
       if ((p.gojoPurple200Cd || 0) > 0) {
@@ -2675,6 +2707,7 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
         p.gojoChargeKind = '';
         p.gojoChargeTimer = 0;
         p.state = 'idle';
+        p._gojoRConsumed = true;
         return true;
       }
       if (Math.random() < 32 * dt) {
@@ -2690,6 +2723,7 @@ function updateJjkPlayerCustomState(p, inp, ix, iy, dt) {
       p.superCastTimer = 0.65;
       p.superCastMax = 1.3;
       p.superCastKind = 'gojo_purple200';
+      p._gojoRConsumed = true;
       return true;
     }
     return true;

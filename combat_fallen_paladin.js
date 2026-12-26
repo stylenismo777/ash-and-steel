@@ -233,7 +233,11 @@ function onFallenPaladinBlockHit(defender, attacker) {
   if ((defender.fpBlockRetaliateCd || 0) > 0) return;
 
   defender.fpBlockRetaliateCd = FP_CFG.blockRetaliateCd;
-  const retDmg = gameMode === 'pvp' ? FP_CFG.blockRetaliatePvp : FP_CFG.blockRetaliatePve;
+  const baseRetDmg = gameMode === 'pvp' ? FP_CFG.blockRetaliatePvp : FP_CFG.blockRetaliatePve;
+  const retDmg = Math.max(
+    1,
+    Math.round(baseRetDmg * (typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(defender) : 1.0))
+  );
   const dealt = applyFallenPaladinEffectDamage(defender, attacker, retDmg, {
     dmgType: 'melee',
     dmgCategory: 'cursed',
@@ -262,7 +266,8 @@ function performFallenPaladinHammerSwing(p, aimAngle) {
   }
 
   const baseDmg = gameMode === 'pvp' ? FP_CFG.lmbDmgPvp : FP_CFG.lmbDmgPve;
-  const dmg = ascended ? Math.round(baseDmg * FP_CFG.ascendDmgMult) : baseDmg;
+  const tierDmgMult = typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(p) : 1.0;
+  const dmg = Math.max(1, Math.round((ascended ? baseDmg * FP_CFG.ascendDmgMult : baseDmg) * tierDmgMult));
   const windup = ascended ? FP_CFG.lmbWindup * FP_CFG.ascendSwingSpeedMult : FP_CFG.lmbWindup;
 
   p.blocking = false;
@@ -359,7 +364,8 @@ function triggerFallenPaladinEarthSlam(p) {
   const ascended = isFallenPaladinAscended(p);
   const slamRadius = getFallenPaladinSlamRadius(p);
   const rawDmg = gameMode === 'pvp' ? FP_CFG.slamDmgPvp : FP_CFG.slamDmgPve;
-  const slamDmg = ascended ? Math.round(rawDmg * FP_CFG.ascendDmgMult) : rawDmg;
+  const tierDmgMult = typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(p) : 1.0;
+  const slamDmg = Math.max(1, Math.round((ascended ? rawDmg * FP_CFG.ascendDmgMult : rawDmg) * tierDmgMult));
 
   p.fpSlamCharge = 0;
   p.fpSlamCd = FP_CFG.slamCooldown * (typeof getAltarCooldownMult === 'function' ? getAltarCooldownMult(p) : 1.0);
@@ -486,7 +492,7 @@ function spawnFpSkeleton(owner, kind, spawnX, spawnY) {
   fpSkelSeqId++;
   const skel = createEnemy(`fp_sk_${owner.id}_${fpSkelSeqId}`, spawnX, spawnY, arch, 1.0);
   const isPvp = gameMode === 'pvp';
-  const hp =
+  const baseHp =
     kind === 'archer'
       ? isPvp
         ? FP_CFG.skelArcherHpPvp
@@ -494,7 +500,7 @@ function spawnFpSkeleton(owner, kind, spawnX, spawnY) {
       : isPvp
         ? FP_CFG.skelMeleeHpPvp
         : FP_CFG.skelMeleeHpPve;
-  const dmg =
+  const baseDmg =
     kind === 'archer'
       ? isPvp
         ? FP_CFG.skelArcherDmgPvp
@@ -502,6 +508,10 @@ function spawnFpSkeleton(owner, kind, spawnX, spawnY) {
       : isPvp
         ? FP_CFG.skelMeleeDmgPvp
         : FP_CFG.skelMeleeDmgPve;
+  const skelHpMult = isPvp && typeof getPvpTierHpMult === 'function' ? getPvpTierHpMult(owner) : 1.0;
+  const skelDmgMult = isPvp && typeof getPvpTierDmgMult === 'function' ? getPvpTierDmgMult(owner) : 1.0;
+  const hp = Math.max(1, Math.round(baseHp * skelHpMult));
+  const dmg = Math.max(1, Math.round(baseDmg * skelDmgMult));
 
   skel.hp = hp;
   skel.maxHp = hp;
@@ -604,7 +614,10 @@ function tryFallenPaladinAscend(p) {
     emitText(sk.x, sk.y - 30, 'ЖЕРТВА ТЬМЕ!', '#e879f9', 0.95);
   }
 
-  const shieldPerSkel = gameMode === 'pvp' ? FP_CFG.ascendShieldPvp : FP_CFG.ascendShieldPve;
+  const shieldTierMult = gameMode === 'pvp' && typeof getPvpTierHpMult === 'function' ? getPvpTierHpMult(p) : 1.0;
+  const shieldPerSkel = Math.round(
+    (gameMode === 'pvp' ? FP_CFG.ascendShieldPvp : FP_CFG.ascendShieldPve) * shieldTierMult
+  );
   const shieldGain = sacrificed * shieldPerSkel;
   const totalDur = FP_CFG.ascendDuration + sacrificed * FP_CFG.ascendBonusPerSkel;
 

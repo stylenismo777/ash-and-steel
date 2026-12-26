@@ -342,6 +342,7 @@ function resetGame(overrideMode = null) {
   if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
   if (typeof resetJjkBattleTimers === 'function') resetJjkBattleTimers();
   if (typeof resetAltarState === 'function') resetAltarState();
+  if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
   ui.combatLog.innerHTML = '';
 
   // Перемешиваем колоду врагов, чтобы каждый новый забег порядок был другим
@@ -373,6 +374,7 @@ function resetGame(overrideMode = null) {
   shopState = { open: false, wave: 0, offers: [] };
 
   const activeIds = getConnectedPlayerIds();
+  let pvpCrossTierLog = '';
 
   if (gameMode === 'training') {
     if (typeof setupTrainingArena === 'function') {
@@ -397,6 +399,9 @@ function resetGame(overrideMode = null) {
       const sp = pvpSpawns[pid] || pvpSpawns.p1;
       return createPlayer(pid, sp.x, sp.y, sp.a);
     });
+    if (typeof applyPvpCrossTierBalance === 'function') {
+      pvpCrossTierLog = applyPvpCrossTierBalance({ silent: true }) || '';
+    }
     enemies = [];
   } else {
     // Кооператив для 2 или 3 союзников
@@ -470,6 +475,9 @@ function resetGame(overrideMode = null) {
   } else if (gameMode === 'pvp') {
     const label = players.length >= 3 ? 'Схватка 1×1×1 началась! Каждый сам за себя.' : 'Дуэль 1 на 1 началась!';
     emitLog(`Арена: ${currentMap.name}. ${label}`, 'gold');
+    if (pvpCrossTierLog) {
+      emitLog(pvpCrossTierLog, 'gold');
+    }
   } else {
     emitLog(`Арена: ${currentMap.name} • Сложность: ${diffCfg.name}.`, 'steel');
     spawnWave(1);
@@ -711,6 +719,111 @@ function scheduleEndOverlay(payload) {
   }, 650);
 }
 
+// ============================================================================
+// ГОЛОСОВАНИЕ ЗА ДОСРОЧНОЕ ЗАВЕРШЕНИЕ ОНЛАЙН-БОЯ (АВТОРИТЕТНЫЙ ХОСТ)
+// ============================================================================
+function endMatchByConsensus() {
+  if (gameOver) return;
+  gameOver = true;
+  if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
+  const payload = {
+    mode: gameMode,
+    winner: 'consensus',
+    consensus: true,
+    wave: waveNumber,
+    playerCount: players.length,
+    pvpScore: { ...pvpScore },
+    difficulty: selectedDifficulty,
+    tainted: devTaintedRun,
+    time: gameTime,
+    stats: { ...stats },
+    playerStats: buildPlayerStatsPayload()
+  };
+  sendNetEvent({ k: 'end', payload });
+  scheduleEndOverlay(payload);
+}
+
+function startMatchEndVote(pid) {
+  if (!net.isHost()) return;
+  if (!hasStartedGame || gameOver) return;
+  if (typeof matchEndVote === 'undefined') return;
+  if (matchEndVote.active || (matchEndVote.cooldown || 0) > 0) return;
+
+  const initiator = players.find((p) => p && p.id === pid);
+  if (!initiator || initiator.state !== 'dead') return;
+
+  const initName = initiator.name || String(initiator.id || 'Игрок').toUpperCase();
+  matchEndVote.active = true;
+  matchEndVote.initiatorId = initiator.id;
+  matchEndVote.initiatorName = initName;
+  matchEndVote.timer = matchEndVote.maxTimer || 20;
+  matchEndVote.votes = {};
+  matchEndVote.votes[initiator.id] = true;
+
+  emitLog(`${initName} предлагает завершить бой досрочно (нужно согласие всех игроков).`, 'gold');
+
+  if (players.length > 0 && players.every((pl) => matchEndVote.votes[pl.id] === true)) {
+    matchEndVote.active = false;
+    matchEndVote.timer = 0;
+    matchEndVote.votes = {};
+    emitLog('Бой завершён досрочно по общему согласию всех игроков!', 'gold');
+    endMatchByConsensus();
+  }
+  sendSnapshot();
+}
+
+function castMatchEndVote(pid, agree) {
+  if (!net.isHost()) return;
+  if (typeof matchEndVote === 'undefined' || !matchEndVote.active || gameOver) return;
+
+  const voter = players.find((p) => p && p.id === pid);
+  if (!voter) return;
+
+  if (!agree) {
+    matchEndVote.active = false;
+    matchEndVote.initiatorId = '';
+    matchEndVote.initiatorName = '';
+    matchEndVote.votes = {};
+    matchEndVote.timer = 0;
+    matchEndVote.cooldown = 12;
+    emitLog(`${voter.name} против досрочного завершения боя.`, 'steel');
+    sendSnapshot();
+    return;
+  }
+
+  matchEndVote.votes[pid] = true;
+  if (players.length > 0 && players.every((pl) => matchEndVote.votes[pl.id] === true)) {
+    matchEndVote.active = false;
+    matchEndVote.timer = 0;
+    matchEndVote.votes = {};
+    emitLog('Бой завершён досрочно по общему согласию всех игроков!', 'gold');
+    endMatchByConsensus();
+  }
+  sendSnapshot();
+}
+
+function updateMatchEndVote(dt) {
+  if (!net.isHost() || typeof matchEndVote === 'undefined') return;
+  if (matchEndVote.cooldown > 0) {
+    matchEndVote.cooldown = Math.max(0, matchEndVote.cooldown - dt);
+  }
+  if (!matchEndVote.active) return;
+  if (gameOver) {
+    if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
+    return;
+  }
+  matchEndVote.timer = Math.max(0, matchEndVote.timer - dt);
+  if (matchEndVote.timer <= 0) {
+    matchEndVote.active = false;
+    matchEndVote.initiatorId = '';
+    matchEndVote.initiatorName = '';
+    matchEndVote.votes = {};
+    matchEndVote.cooldown = 10;
+    emitLog('Время голосования за завершение боя истекло.', 'steel');
+    sendSnapshot();
+  }
+}
+
 function formatPvpScore(scoreObj, count) {
   if (count >= 3) {
     return `${scoreObj.p1 || 0} : ${scoreObj.p2 || 0} : ${scoreObj.p3 || 0}`;
@@ -774,20 +887,28 @@ function showEndOverlay(payload) {
   if (payload.mode === 'pvp') {
     if (overlayCard) overlayCard.classList.remove('wide');
     ui.overlayStats.classList.remove('coop-mode');
-    const iWon = payload.winner === myId;
-    if (!runRecorded && !devTaintedRun && !payload.tainted && window.ProgressStore) {
+    const isConsensus = !!payload.consensus;
+    const iWon = !isConsensus && payload.winner === myId;
+    if (!isConsensus && !runRecorded && !devTaintedRun && !payload.tainted && window.ProgressStore) {
       runRecorded = true;
       window.ProgressStore.recordPvpResult(getLocalHeroIdForProgress(), iWon);
     }
     pvpScore = payload.pvpScore || pvpScore;
     const pCount = payload.playerCount || players.length;
     const scoreStr = formatPvpScore(pvpScore, pCount);
-    ui.overlaySubtitle.textContent = `${pCount >= 3 ? 'СХВАТКА 1×1×1' : 'ДУЭЛЬ 1 НА 1'} • СЧЁТ ${scoreStr}`;
-    ui.overlayTitle.textContent = iWon ? 'ВЫ ПОБЕДИЛИ' : 'ВЫ ПАЛИ';
-    ui.overlayTitle.classList.toggle('victory', iWon);
-    ui.overlayDesc.textContent = iWon
-      ? 'Ваша сталь оказалась быстрее и точнее в этом раунде.'
-      : 'Соперники переиграли вас. Поднимите щит и возьмите реванш!';
+    if (isConsensus) {
+      ui.overlaySubtitle.textContent = 'Матч завершён досрочно по соглашению всех сторон';
+      ui.overlayTitle.textContent = 'БОЙ ЗАВЕРШЁН';
+      ui.overlayTitle.classList.remove('victory');
+      ui.overlayDesc.textContent = `${pCount >= 3 ? 'Схватка 1×1×1' : 'Дуэль 1 на 1'} • Общий счёт ${scoreStr} • Ничья по общему согласию.`;
+    } else {
+      ui.overlaySubtitle.textContent = `${pCount >= 3 ? 'СХВАТКА 1×1×1' : 'ДУЭЛЬ 1 НА 1'} • СЧЁТ ${scoreStr}`;
+      ui.overlayTitle.textContent = iWon ? 'ВЫ ПОБЕДИЛИ' : 'ВЫ ПАЛИ';
+      ui.overlayTitle.classList.toggle('victory', iWon);
+      ui.overlayDesc.textContent = iWon
+        ? 'Ваша сталь оказалась быстрее и точнее в этом раунде.'
+        : 'Соперники переиграли вас. Поднимите щит и возьмите реванш!';
+    }
     ui.overlayBtn.textContent = net.isGuest() ? 'ЗАПРОСИТЬ РЕВАНШ [R]' : 'СЛЕДУЮЩИЙ РАУНД [R]';
     ui.overlayStats.innerHTML = `
       <div class="stat-cell"><span>Время раунда</span><strong>${formatMatchTime(payload.time)}</strong></div>
@@ -798,13 +919,21 @@ function showEndOverlay(payload) {
   } else if (payload.mode === 'coop') {
     if (overlayCard) overlayCard.classList.add('wide');
     ui.overlayStats.classList.add('coop-mode');
-    const isVictory = payload.winner === 'players';
-    ui.overlaySubtitle.textContent = `КООПЕРАТИВ • ЗАЛ ${payload.wave || waveNumber}`;
-    ui.overlayTitle.textContent = isVictory ? 'ПОБЕДА ОТРЯДА' : 'ОТРЯД ПАЛ';
-    ui.overlayTitle.classList.toggle('victory', isVictory);
-    ui.overlayDesc.textContent = isVictory
-      ? `Отряд покорил зал ${payload.wave || waveNumber} и сразил ${payload.stats.kills} противников!`
-      : `Вы продержались до зала ${payload.wave || waveNumber} и сразили ${payload.stats.kills} стражей.`;
+    const isConsensus = !!payload.consensus;
+    const isVictory = !isConsensus && payload.winner === 'players';
+    if (isConsensus) {
+      ui.overlaySubtitle.textContent = 'Матч завершён досрочно по соглашению всех сторон';
+      ui.overlayTitle.textContent = 'БОЙ ЗАВЕРШЁН';
+      ui.overlayTitle.classList.remove('victory');
+      ui.overlayDesc.textContent = `Кооперативный забег остановлен на зале ${payload.wave || waveNumber} по общему согласию отряда.`;
+    } else {
+      ui.overlaySubtitle.textContent = `КООПЕРАТИВ • ЗАЛ ${payload.wave || waveNumber}`;
+      ui.overlayTitle.textContent = isVictory ? 'ПОБЕДА ОТРЯДА' : 'ОТРЯД ПАЛ';
+      ui.overlayTitle.classList.toggle('victory', isVictory);
+      ui.overlayDesc.textContent = isVictory
+        ? `Отряд покорил зал ${payload.wave || waveNumber} и сразил ${payload.stats.kills} противников!`
+        : `Вы продержались до зала ${payload.wave || waveNumber} и сразили ${payload.stats.kills} стражей.`;
+    }
     ui.overlayBtn.textContent = net.isGuest() ? 'ПРЕДЛОЖИТЬ РЕСТАРТ [R]' : 'НАЧАТЬ ЗАНОВО [R]';
 
     const rows = pStats.slice().sort((a, b) => {
@@ -1052,6 +1181,7 @@ function tick(now) {
     }
 
     if (net.isHost()) {
+      updateMatchEndVote(rawDt);
       snapSendAccum += rawDt;
       if (snapSendAccum >= 1 / 30) {
         snapSendAccum = 0;

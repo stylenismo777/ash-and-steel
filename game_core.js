@@ -49,7 +49,7 @@ const PVP_BALANCE = {
     hakari: 830,
     yuta: 850,
     geto: 820,
-    fallen_paladin: 1320,
+    fallen_paladin: 290,
     waxidd: 260,
     stylenismo: 275
   },
@@ -103,6 +103,139 @@ function isFriendsHero(clsOrEntity) {
     return FRIENDS_HERO_IDS.includes(clsOrEntity);
   }
   return !!(clsOrEntity.isPlayer && FRIENDS_HERO_IDS.includes(clsOrEntity.heroClass));
+}
+
+// ============================================================================
+// АДАПТИВНЫЙ КРОСС-ТИРОВЫЙ БАЛАНС PVP (ТОЛЬКО gameMode === 'pvp')
+// ============================================================================
+function getHeroPvpTier(heroClass) {
+  if (isJjkHero(heroClass)) return 'jjk';
+  if (isFriendsHero(heroClass)) return 'friends';
+  return 'classic';
+}
+
+function getPvpTierDmgMult(entity) {
+  if (gameMode !== 'pvp' || !entity) return 1.0;
+  if (typeof entity.pvpTierDmgMult === 'number' && entity.pvpTierDmgMult > 0) {
+    return entity.pvpTierDmgMult;
+  }
+  if (entity.isPlayer && entity.id && typeof players !== 'undefined' && Array.isArray(players)) {
+    const real = players.find((pl) => pl && pl.id === entity.id);
+    if (real && typeof real.pvpTierDmgMult === 'number' && real.pvpTierDmgMult > 0) {
+      return real.pvpTierDmgMult;
+    }
+  }
+  if (entity.ownerId && typeof players !== 'undefined' && Array.isArray(players)) {
+    const owner = players.find((pl) => pl && pl.id === entity.ownerId);
+    if (owner && typeof owner.pvpTierDmgMult === 'number' && owner.pvpTierDmgMult > 0) {
+      return owner.pvpTierDmgMult;
+    }
+  }
+  return 1.0;
+}
+
+function getPvpTierHpMult(entity) {
+  if (gameMode !== 'pvp' || !entity) return 1.0;
+  if (typeof entity.pvpTierHpMult === 'number' && entity.pvpTierHpMult > 0) {
+    return entity.pvpTierHpMult;
+  }
+  if (entity.isPlayer && entity.id && typeof players !== 'undefined' && Array.isArray(players)) {
+    const real = players.find((pl) => pl && pl.id === entity.id);
+    if (real && typeof real.pvpTierHpMult === 'number' && real.pvpTierHpMult > 0) {
+      return real.pvpTierHpMult;
+    }
+  }
+  return 1.0;
+}
+
+function applyPvpCrossTierBalance(opts = {}) {
+  if (gameMode !== 'pvp' || typeof players === 'undefined' || !Array.isArray(players) || players.length === 0) {
+    if (typeof players !== 'undefined' && Array.isArray(players)) {
+      for (const p of players) {
+        if (!p) continue;
+        p.pvpTierDmgMult = 1.0;
+        p.pvpTierHpMult = 1.0;
+        p.pvpMatchTier = '';
+      }
+    }
+    return '';
+  }
+
+  let hasJjk = false;
+  let hasFriends = false;
+  let hasClassic = false;
+  for (const p of players) {
+    if (!p) continue;
+    const tier = getHeroPvpTier(p.heroClass);
+    if (tier === 'jjk') hasJjk = true;
+    else if (tier === 'friends') hasFriends = true;
+    else hasClassic = true;
+  }
+
+  // Все игроки одного тира — классический баланс сохранён на 100%
+  if ((hasJjk ? 1 : 0) + (hasFriends ? 1 : 0) + (hasClassic ? 1 : 0) <= 1) {
+    const sameTier = hasJjk ? 'jjk' : hasFriends ? 'friends' : 'classic';
+    for (const p of players) {
+      if (!p) continue;
+      p.pvpTierDmgMult = 1.0;
+      p.pvpTierHpMult = 1.0;
+      p.pvpMatchTier = sameTier;
+    }
+    return '';
+  }
+
+  let logMsg = '';
+  if (hasJjk) {
+    // Тир 3 — уровень Магической битвы (~720–880 ОЗ)
+    for (const p of players) {
+      if (!p) continue;
+      const tier = getHeroPvpTier(p.heroClass);
+      p.pvpMatchTier = 'jjk';
+      if (tier === 'jjk') {
+        p.pvpTierHpMult = 1.0;
+        p.pvpTierDmgMult = 1.0;
+      } else if (tier === 'friends') {
+        const prevMax = p.maxHp;
+        p.maxHp = Math.round(prevMax * 2.85);
+        p.hp = p.maxHp;
+        p.pvpTierHpMult = prevMax > 0 ? p.maxHp / prevMax : 2.85;
+        p.pvpTierDmgMult = 1.35;
+        p.attackDamage = Math.max(1, Math.round(p.attackDamage * p.pvpTierDmgMult));
+      } else {
+        const prevMax = p.maxHp;
+        p.maxHp = clamp(Math.round(prevMax * 4.9), 700, 880);
+        p.hp = p.maxHp;
+        p.pvpTierHpMult = prevMax > 0 ? p.maxHp / prevMax : 4.9;
+        p.pvpTierDmgMult = 1.5;
+        p.attackDamage = Math.max(1, Math.round(p.attackDamage * p.pvpTierDmgMult));
+      }
+    }
+    logMsg = 'Баланс арены: характеристики уравнены под уровень Магической битвы!';
+  } else if (hasFriends && hasClassic) {
+    // Тир 2 — уровень «Своих героев» (~260–290 ОЗ)
+    for (const p of players) {
+      if (!p) continue;
+      const tier = getHeroPvpTier(p.heroClass);
+      p.pvpMatchTier = 'friends';
+      if (tier === 'friends') {
+        p.pvpTierHpMult = 1.0;
+        p.pvpTierDmgMult = 1.0;
+      } else {
+        const prevMax = p.maxHp;
+        p.maxHp = clamp(Math.round(prevMax * 1.8), 240, 305);
+        p.hp = p.maxHp;
+        p.pvpTierHpMult = prevMax > 0 ? p.maxHp / prevMax : 1.8;
+        p.pvpTierDmgMult = 1.18;
+        p.attackDamage = Math.max(1, Math.round(p.attackDamage * p.pvpTierDmgMult));
+      }
+    }
+    logMsg = 'Баланс арены: характеристики уравнены под дуэль с «Своими героями»!';
+  }
+
+  if (logMsg && !opts.silent && typeof emitLog === 'function') {
+    emitLog(logMsg, 'gold');
+  }
+  return logMsg;
 }
 
 const MAP_STORAGE_KEY = 'ashsteel_map_v1';
@@ -346,6 +479,13 @@ const ui = {
   heroSelectTitle: document.getElementById('hero-select-title'),
   spectatorBar: document.getElementById('spectator-bar'),
   btnSpectatorHeroes: document.getElementById('btn-spectator-heroes'),
+  btnSpectatorEndVote: document.getElementById('btn-spectator-end-vote'),
+  endVoteBar: document.getElementById('end-vote-bar'),
+  endVoteText: document.getElementById('end-vote-text'),
+  endVoteActions: document.getElementById('end-vote-actions'),
+  endVoteWaiting: document.getElementById('end-vote-waiting'),
+  btnEndVoteYes: document.getElementById('btn-end-vote-yes'),
+  btnEndVoteNo: document.getElementById('btn-end-vote-no'),
   btnHeroBackX: document.getElementById('btn-hero-back-x'),
   btnHeroBack: document.getElementById('btn-hero-back'),
   btnHeroTraining: document.getElementById('btn-hero-training'),
@@ -667,6 +807,9 @@ function createPlayer(id, x, y, angle, paletteOverride = null, heroClassOverride
 
     hp: baseMaxHp,
     maxHp: baseMaxHp,
+    pvpTierDmgMult: 1.0,
+    pvpTierHpMult: 1.0,
+    pvpMatchTier: '',
     stamina: hero.stamina,
     maxStamina: hero.stamina,
     moveSpeed: hero.moveSpeed,
@@ -1585,6 +1728,26 @@ let shopState = {
   wave: 0,
   offers: []
 };
+
+// Авторитетное состояние голосования за досрочное завершение онлайн-боя (синхронизируется в снапшоте)
+let matchEndVote = {
+  active: false,
+  initiatorId: '',
+  initiatorName: '',
+  votes: {},
+  timer: 0,
+  maxTimer: 20,
+  cooldown: 0
+};
+
+function resetMatchEndVote() {
+  matchEndVote.active = false;
+  matchEndVote.initiatorId = '';
+  matchEndVote.initiatorName = '';
+  matchEndVote.votes = {};
+  matchEndVote.timer = 0;
+  matchEndVote.cooldown = 0;
+}
 
 // Единый фасад для подключения будущих модулей (training.js, shop.js, summary_ui.js)
 window.AshSteel = {

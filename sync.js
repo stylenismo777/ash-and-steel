@@ -734,7 +734,20 @@ function sendSnapshot() {
             off: altarState.offersByPlayer,
             ch: altarState.chosenByPlayer
           }
-        : null
+        : null,
+    ev:
+      typeof matchEndVote !== 'undefined' && matchEndVote.active
+        ? {
+            a: 1,
+            iid: matchEndVote.initiatorId || '',
+            in: matchEndVote.initiatorName || '',
+            v: { ...matchEndVote.votes },
+            t: Math.round((matchEndVote.timer || 0) * 10) / 10
+          }
+        : {
+            a: 0,
+            cd: typeof matchEndVote !== 'undefined' ? Math.round((matchEndVote.cooldown || 0) * 10) / 10 : 0
+          }
   });
 }
 
@@ -774,6 +787,23 @@ function applySnapshot(msg) {
   if (msg.sc) pvpScore = msg.sc;
   gameOver = !!msg.go;
   shopState = msg.shop || { open: false, wave: 0, offers: [] };
+  if (msg.ev && typeof matchEndVote !== 'undefined') {
+    if (msg.ev.a) {
+      matchEndVote.active = true;
+      matchEndVote.initiatorId = msg.ev.iid || '';
+      matchEndVote.initiatorName = msg.ev.in || '';
+      matchEndVote.votes = msg.ev.v && typeof msg.ev.v === 'object' ? { ...msg.ev.v } : {};
+      matchEndVote.timer = typeof msg.ev.t === 'number' ? msg.ev.t : 0;
+      matchEndVote.cooldown = 0;
+    } else {
+      matchEndVote.active = false;
+      matchEndVote.initiatorId = '';
+      matchEndVote.initiatorName = '';
+      matchEndVote.votes = {};
+      matchEndVote.timer = 0;
+      matchEndVote.cooldown = typeof msg.ev.cd === 'number' ? msg.ev.cd : 0;
+    }
+  }
 
   players = reconcileList(players, msg.pl, true);
   enemies = reconcileList(enemies, msg.en, false);
@@ -1532,6 +1562,7 @@ function handleNetworkEvent(ev) {
       if (typeof clearArenaHazards === 'function') clearArenaHazards();
       if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
       if (typeof resetAltarState === 'function') resetAltarState();
+      if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
       ui.combatLog.innerHTML = '';
       ui.overlay.classList.add('hidden');
       ui.overlayTitle.classList.remove('victory');
@@ -1550,6 +1581,7 @@ function handleNetworkEvent(ev) {
         clearTimeout(endOverlayTimer);
         endOverlayTimer = null;
       }
+      if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
       ui.overlay.classList.add('hidden');
       closeHeroDetails();
       closeHeroSelect();
@@ -1734,6 +1766,16 @@ net.onGuestLeft = (guestId) => {
           delete altarState.chosenByPlayer[guestId];
           if (typeof checkAltarCompletionOnHost === 'function') checkAltarCompletionOnHost();
         }
+        if (typeof matchEndVote !== 'undefined' && matchEndVote.active) {
+          delete matchEndVote.votes[guestId];
+          if (players.length > 0 && players.every((pl) => matchEndVote.votes[pl.id] === true)) {
+            matchEndVote.active = false;
+            matchEndVote.timer = 0;
+            matchEndVote.votes = {};
+            emitLog('Бой завершён досрочно по общему согласию всех игроков!', 'gold');
+            if (typeof endMatchByConsensus === 'function') endMatchByConsensus();
+          }
+        }
         sendSnapshot();
       }
     } else {
@@ -1746,6 +1788,7 @@ net.onGuestLeft = (guestId) => {
 
 net.onDisconnected = (reason) => {
   const wasInMatch = hasStartedGame && onlineLobby.phase === 'in_match';
+  if (typeof resetMatchEndVote === 'function') resetMatchEndVote();
   resetOnlineLobbyState();
   closeHeroDetails();
   closeHeroSelect();
@@ -1824,6 +1867,16 @@ net.onMessage = (msg, fromPlayerId) => {
     const pid = fromPlayerId || 'p2';
     if (typeof handleAltarPickOnHost === 'function') {
       handleAltarPickOnHost(pid, msg.bid);
+    }
+  } else if (msg.t === 'end_vote_start' && net.isHost()) {
+    const pid = fromPlayerId || 'p2';
+    if (typeof startMatchEndVote === 'function') {
+      startMatchEndVote(pid);
+    }
+  } else if (msg.t === 'end_vote_cast' && net.isHost()) {
+    const pid = fromPlayerId || 'p2';
+    if (typeof castMatchEndVote === 'function') {
+      castMatchEndVote(pid, !!msg.agree);
     }
   }
 };
