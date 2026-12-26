@@ -37,18 +37,18 @@ const PVP_BALANCE = {
 
   assassinLmbDamageMult: 1.12, // 18 -> 20
 
-  // Баланс PvP для секретных героев «Магической битвы» (кривая 5–10 минутного боя)
+  // Баланс PvP для секретных героев «Магической битвы» (бодрый 2.5–4 минутный бой, −35% ОЗ пропорционально)
   jjkBaseHp: {
-    gojo: 1330,
-    sukuna: 1350,
-    mahoraga: 1310,
-    itadori: 1190,
-    toji: 1100,
-    mahito: 1260,
-    kashimo: 1270,
-    hakari: 1280,
-    yuta: 1300,
-    geto: 1260,
+    gojo: 860,
+    sukuna: 880,
+    mahoraga: 850,
+    itadori: 770,
+    toji: 720,
+    mahito: 820,
+    kashimo: 830,
+    hakari: 830,
+    yuta: 850,
+    geto: 820,
     fallen_paladin: 1320,
     waxidd: 260,
     stylenismo: 275
