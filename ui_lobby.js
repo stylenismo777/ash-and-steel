@@ -655,7 +655,7 @@ function syncLobbyPodiumsDom(connectedIds, myId, pings, showReadyState, totalPla
               <span class="lobby-status-badge" data-podium-status="${pid}">ВЫБИРАЕТ</span>
             </div>
             <div class="lobby-podium-stage">
-              <canvas class="lobby-podium-canvas" width="210" height="215" data-pid="${pid}" data-hero-id="knight" title="Потяните, чтобы повернуть героя"></canvas>
+              <canvas class="lobby-podium-canvas" width="250" height="295" data-pid="${pid}" data-hero-id="knight" title="Потяните, чтобы повернуть героя"></canvas>
             </div>
             <div class="lobby-podium-meta">
               <div class="lobby-podium-hero-name" data-podium-hero-name="${pid}">—</div>
