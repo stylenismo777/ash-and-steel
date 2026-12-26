@@ -35,10 +35,11 @@ function sanitizePvpMapId(mapId) {
 }
 
 function getPveStageOptions() {
-  const opts = [
-    { id: 'castle_auto', label: 'Глава I: Цитадель Пепла (Авто)' },
-    { id: 'ch2_forest_auto', label: 'Глава II: Древний Лес (Авто)' }
-  ];
+  const ch2Unlocked = typeof isChapter2Unlocked === 'function' && isChapter2Unlocked();
+  const opts = [{ id: 'castle_auto', label: 'Глава I: Цитадель Пепла (Авто)' }];
+  if (ch2Unlocked) {
+    opts.push({ id: 'ch2_forest_auto', label: 'Глава II: Древний Лес (Авто)' });
+  }
   if (window.MapCatalog && Array.isArray(window.MapCatalog.CASTLE_SUBROOMS)) {
     for (const rid of window.MapCatalog.CASTLE_SUBROOMS) {
       const r = window.MapCatalog.ROOMS && window.MapCatalog.ROOMS[rid];
@@ -46,7 +47,7 @@ function getPveStageOptions() {
       opts.push({ id: rid, label: `Глава I — ${r.name}` });
     }
   }
-  if (window.MapCatalog && Array.isArray(window.MapCatalog.CH2_SUBROOMS)) {
+  if (ch2Unlocked && window.MapCatalog && Array.isArray(window.MapCatalog.CH2_SUBROOMS)) {
     for (const rid of window.MapCatalog.CH2_SUBROOMS) {
       const r = window.MapCatalog.ROOMS && window.MapCatalog.ROOMS[rid];
       if (!r || r.isLargeJjkArena) continue;
@@ -1232,7 +1233,8 @@ function openHeroSelect(forOnline = false) {
 function renderChapterSelectButtons() {
   if (!ui.chapterSelectList || !window.MapCatalog || !window.MapCatalog.CHAPTERS) return;
   const order = window.MapCatalog.CHAPTER_ORDER || ['castle', 'ch2_forest'];
-  if (!window.MapCatalog.CHAPTERS[selectedChapterId]) {
+  const ch2Unlocked = typeof isChapter2Unlocked === 'function' && isChapter2Unlocked();
+  if (!window.MapCatalog.CHAPTERS[selectedChapterId] || (selectedChapterId === 'ch2_forest' && !ch2Unlocked)) {
     selectedChapterId = 'castle';
   }
   const activeCh = window.MapCatalog.CHAPTERS[selectedChapterId] || window.MapCatalog.CHAPTERS.castle;
@@ -1243,6 +1245,15 @@ function renderChapterSelectButtons() {
     .map((cid) => {
       const ch = window.MapCatalog.CHAPTERS[cid];
       if (!ch) return '';
+      const isLocked = cid === 'ch2_forest' && !ch2Unlocked;
+      if (isLocked) {
+        return `
+        <button type="button" class="chapter-btn chapter-${ch.id} locked" data-chapter="${ch.id}" disabled title="Глава II пока закрыта (в разработке)">
+          <strong>🔒 ${ch.title}</strong>
+          <span>В разработке • Скоро откроется</span>
+        </button>
+      `;
+      }
       return `
         <button type="button" class="chapter-btn chapter-${ch.id} ${selectedChapterId === ch.id ? 'active' : ''}" data-chapter="${ch.id}">
           <strong>${ch.title}</strong>
@@ -1256,6 +1267,7 @@ function renderChapterSelectButtons() {
     btn.addEventListener('click', () => {
       const cid = btn.dataset.chapter;
       if (!window.MapCatalog.CHAPTERS[cid]) return;
+      if (cid === 'ch2_forest' && !(typeof isChapter2Unlocked === 'function' && isChapter2Unlocked())) return;
       selectedChapterId = cid;
       try {
         window.localStorage.setItem(CHAPTER_STORAGE_KEY, selectedChapterId);
@@ -1679,6 +1691,8 @@ function tryUnlockDevPanel() {
     syncSecretJjkUi();
     syncSecretFriendsUi();
     syncDevWaveBtn();
+    renderChapterSelectButtons();
+    if (typeof renderLobbyUi === 'function') renderLobbyUi();
   } else {
     ui.devPassErr.classList.remove('hidden');
     ui.devPassInput.select();

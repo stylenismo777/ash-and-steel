@@ -2538,6 +2538,21 @@ body {
   background: rgba(22, 42, 28, 0.86);
 }
 
+.chapter-btn.locked {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: rgba(12, 11, 13, 0.78);
+  border: 1px dashed #3d3732;
+}
+
+.chapter-btn.locked:hover {
+  border-color: #3d3732;
+}
+
+.chapter-btn.locked strong {
+  color: #9e9386;
+}
+
 .diff-select-bar {
   margin-bottom: 14px;
   padding: 10px 12px;

@@ -118,7 +118,13 @@ const CHAPTER_STORAGE_KEY = 'ashsteel_chapter_v1';
 let selectedChapterId = 'castle'; // 'castle' | 'ch2_forest'
 try {
   const savedChapter = window.localStorage.getItem(CHAPTER_STORAGE_KEY);
-  if (savedChapter && window.MapCatalog && window.MapCatalog.CHAPTERS && window.MapCatalog.CHAPTERS[savedChapter]) {
+  if (
+    savedChapter &&
+    savedChapter !== 'ch2_forest' &&
+    window.MapCatalog &&
+    window.MapCatalog.CHAPTERS &&
+    window.MapCatalog.CHAPTERS[savedChapter]
+  ) {
     selectedChapterId = savedChapter;
   }
 } catch (_err) {}
@@ -174,6 +180,10 @@ try {
 
 function isFriendsHeroesUnlocked() {
   return !!friendsHeroesUnlocked;
+}
+
+function isChapter2Unlocked() {
+  return !!(typeof devState !== 'undefined' && devState && devState.unlocked);
 }
 
 function setFriendsHeroesUnlocked() {
