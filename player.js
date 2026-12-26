@@ -560,8 +560,7 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
         if (!isDevGodModeFor(cand) && !isBossTransitionInvuln(cand)) {
           let dmg = applyAltarAttackModifiers(p, cand, 26);
           if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'ranged');
-          if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-            damageNecromancer(cand, dmg, p);
+          if (tryApplyBossDamage(cand, dmg, p)) {
             applyBurn(cand, p, 3.0);
             continue;
           }
@@ -997,8 +996,7 @@ function updatePlayer(p, inp, dt) {
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
-        if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-          damageNecromancer(cand, dmg, p);
+        if (tryApplyBossDamage(cand, dmg, p)) {
           p.stateTimer = p.stateDuration;
           continue;
         }
@@ -1029,8 +1027,7 @@ function updatePlayer(p, inp, dt) {
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
-        if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-          damageNecromancer(cand, dmg, p);
+        if (tryApplyBossDamage(cand, dmg, p)) {
           continue;
         }
         const prevHp = cand.hp;
@@ -1061,8 +1058,7 @@ function updatePlayer(p, inp, dt) {
       } else if (kind === 'spear_pierce') {
         let dmg = applyAltarAttackModifiers(p, cand, 36, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
-        if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-          damageNecromancer(cand, dmg, p);
+        if (tryApplyBossDamage(cand, dmg, p)) {
           continue;
         }
         const prevHp = cand.hp;
@@ -1081,8 +1077,7 @@ function updatePlayer(p, inp, dt) {
         if (cand.armor > 0 && cand.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - cand.armor)));
         dmg = applyAltarAttackModifiers(p, cand, dmg, { isHeavyOrSkill: true });
         if (typeof applyJjkDamageModifiers === 'function') dmg = applyJjkDamageModifiers(p, cand, dmg, 'melee');
-        if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-          damageNecromancer(cand, dmg, p);
+        if (tryApplyBossDamage(cand, dmg, p)) {
           continue;
         }
         const prevHp = cand.hp;
@@ -1536,7 +1531,7 @@ function updatePlayer(p, inp, dt) {
 
   p.x += p.vx * dt;
   p.y += p.vy * dt;
-  if (p.state !== 'mahoraga_leap') {
+  if (p.state !== 'mahoraga_leap' && p.state !== 'waxidd_jump') {
     resolveCircleRects(p);
   }
 }

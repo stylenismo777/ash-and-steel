@@ -1,6 +1,21 @@
 'use strict';
 // БОЕВАЯ СИСТЕМА: БЛИЖНИЙ БОЙ, БЛОК, ПАРИРОВАНИЕ И СТАТУС-ЭФФЕКТЫ
 
+// Единый роутер урона по боссам/мини-боссам (Некромант / Паладин / Колосс)
+function tryApplyBossDamage(target, dmg, attacker) {
+  if (!target) return false;
+  if (target.archetype === 'miniboss_necro') {
+    return typeof damageNecromancer === 'function' ? !!damageNecromancer(target, dmg, attacker) : false;
+  }
+  if (target.archetype === 'miniboss_paladin') {
+    return typeof damagePaladin === 'function' ? !!damagePaladin(target, dmg, attacker) : false;
+  }
+  if (target.archetype === 'boss_knight') {
+    return typeof damageColossus === 'function' ? !!damageColossus(target, dmg, attacker) : false;
+  }
+  return false;
+}
+
 // ============================================================================
 // ПРОВЕРКА ПЕРЕСЕЧЕНИЯ СО СТЕНОЙ МАГМЫ (ДЛЯ БЛИЖНЕГО БОЯ И ИИ)
 // ============================================================================
@@ -346,7 +361,7 @@ function checkMeleeHit(attacker, defender) {
     emitSfx('block');
     emitSparks(hitMidX, hitMidY, angleFromDefToAtt, isStage2 ? '#ff9d42' : '#c8d8eb', 12, 230);
     emitText(defender.x, defender.y - 44, 'ЩИТ!', isStage2 ? '#ffb454' : '#c8d8eb', 0.98);
-    damageNecromancer(defender, shieldDmg, attacker);
+    tryApplyBossDamage(defender, shieldDmg, attacker);
     if (attacker.isPlayer) onAltarSuccessfulHit(attacker, defender);
     return;
   }
@@ -489,11 +504,9 @@ function checkMeleeHit(attacker, defender) {
     triggerKashimoAuraRetaliation(defender, attacker, true, meleePierceBarrier);
   }
 
-  if (defender.archetype === 'miniboss_necro' || defender.archetype === 'miniboss_paladin' || defender.archetype === 'boss_knight') {
-    if (damageNecromancer(defender, dmg, attacker)) {
-      if (attacker.isPlayer) onAltarSuccessfulHit(attacker, defender);
-      return;
-    }
+  if (tryApplyBossDamage(defender, dmg, attacker)) {
+    if (attacker.isPlayer) onAltarSuccessfulHit(attacker, defender);
+    return;
   }
 
   const prevHp = defender.hp;
@@ -583,8 +596,8 @@ function checkMeleeHit(attacker, defender) {
         emitParticles(defender.x, defender.y, '#d62839', 12, 35, 160, 0.2, 0.45, 3.4);
         emitText(defender.x, defender.y - 46, `РАНА! -${woundDmg} • ЗАМЕДЛЕН`, '#4affdf', 1.15);
         emitLog(`Глубокая рана Самурая срабатывает на ${defender.name} (+${woundDmg} ур., −${woundPct}% скорости)!`, 'gold');
-        if (defender.archetype === 'miniboss_necro' || defender.archetype === 'miniboss_paladin' || defender.archetype === 'boss_knight') {
-          damageNecromancer(defender, woundDmg, attacker);
+        if (tryApplyBossDamage(defender, woundDmg, attacker)) {
+          // Урон по боссу обработан единым роутером
         } else if (!isDevGodModeFor(defender)) {
           const prevWoundHp = defender.hp;
           defender.hp = Math.max(0, defender.hp - woundDmg);
@@ -769,8 +782,7 @@ function updateStatusEffects(e, dt) {
         const bleedCat = e.bleedOwner && e.bleedOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'blade';
         bleedDmg = applyJjkDamageModifiers(e.bleedOwner, e, bleedDmg, { dmgType: 'dot', dmgCategory: bleedCat });
       }
-      if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
-        damageNecromancer(e, bleedDmg, e.bleedOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Кровотечение' });
+      if (tryApplyBossDamage(e, bleedDmg, e.bleedOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Кровотечение' })) {
         return;
       }
       const prevHp = e.hp;
@@ -841,8 +853,7 @@ function updateBurn(e, dt) {
       const burnCat = e.burnOwner && e.burnOwner.heroClass === 'sukuna' ? 'sukuna_slash' : 'hakari_pure';
       burnDmg = applyJjkDamageModifiers(e.burnOwner, e, burnDmg, { dmgType: 'dot', dmgCategory: burnCat });
     }
-    if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
-      damageNecromancer(e, burnDmg, e.burnOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Пламя' });
+    if (tryApplyBossDamage(e, burnDmg, e.burnOwner || { x: e.x, y: e.y, isPlayer: false, name: 'Пламя' })) {
       return;
     }
     const prevHp = e.hp;

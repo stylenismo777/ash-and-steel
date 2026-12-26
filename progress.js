@@ -4,8 +4,20 @@
   const STORAGE_KEY = 'ash_steel_progress_v1';
 
   const HERO_IDS = ['knight', 'assassin', 'spearman', 'berserker', 'archer', 'mage', 'samurai'];
-  const SECRET_HERO_IDS = ['gojo', 'sukuna', 'mahoraga'];
-  const ALL_HERO_IDS = [...HERO_IDS, ...SECRET_HERO_IDS];
+  const SECRET_HERO_IDS = [
+    'gojo',
+    'sukuna',
+    'mahoraga',
+    'itadori',
+    'toji',
+    'mahito',
+    'kashimo',
+    'hakari',
+    'yuta',
+    'geto'
+  ];
+  const FRIENDS_HERO_IDS = ['fallen_paladin', 'waxidd', 'stylenismo'];
+  const ALL_HERO_IDS = [...HERO_IDS, ...SECRET_HERO_IDS, ...FRIENDS_HERO_IDS];
   const DIFF_IDS = ['easy', 'normal', 'hard'];
   const DIFF_RANK = { easy: 1, normal: 2, hard: 3 };
 

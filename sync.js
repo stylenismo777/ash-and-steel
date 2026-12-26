@@ -374,12 +374,11 @@ function serializeEntity(e) {
     spJz: Math.round((Number.isFinite(e.springJumpZ) ? e.springJumpZ : 0) * 10) / 10,
     wxSc: Math.round((Number.isFinite(e.waxiddStickyCd) ? e.waxiddStickyCd : 0) * 10) / 10,
     wxSl: (e.waxiddStickySlowTimer || 0) > 0 ? 1 : 0,
-    stPs: Math.round((Number.isFinite(e.gravPressSlowTimer) ? e.gravPressSlowTimer : 0) * 100) / 100,
+    stUs: Math.round((Number.isFinite(e.gravUltSlowTimer) ? e.gravUltSlowTimer : 0) * 100) / 100,
     stOv: Math.round((Number.isFinite(e.gravOverloadTimer) ? e.gravOverloadTimer : 0) * 100) / 100,
     stSt: Number.isFinite(e.gravStacks) ? e.gravStacks : 0,
     stOc: Number.isFinite(e.gravOrbCount) ? e.gravOrbCount : 0,
     stDr: Math.round((Number.isFinite(e.gravDrawTimer) ? e.gravDrawTimer : 0) * 100) / 100,
-    stPa: e.gravPressActive ? 1 : 0,
     spK: e.spiritKind || '',
     spT: e.spiritTier || '',
     owId: e.ownerId || '',
@@ -662,15 +661,6 @@ function sendSnapshot() {
       l: Math.round((Number.isFinite(a.life) ? a.life : 0) * 100) / 100,
       ml: Number.isFinite(a.maxLife) ? a.maxLife : 4.5,
       dr: a.drawing ? 1 : 0
-    })),
-    stP: (typeof stylenismoPresses !== 'undefined' ? stylenismoPresses : []).map((pr) => ({
-      id: pr.id,
-      o: pr.ownerId,
-      tm: pr.team || '',
-      x: Math.round(Number.isFinite(pr.x) ? pr.x : 0),
-      y: Math.round(Number.isFinite(pr.y) ? pr.y : 0),
-      r: pr.radius || 74,
-      t: Math.round((Number.isFinite(pr.timer) ? pr.timer : 0) * 100) / 100
     })),
     stC: (typeof stylenismoCages !== 'undefined' ? stylenismoCages : []).map((c) => ({
       id: c.id,
@@ -1042,17 +1032,6 @@ function applySnapshot(msg) {
       drawing: !!a.dr
     }));
   }
-  if (typeof stylenismoPresses !== 'undefined') {
-    stylenismoPresses = (Array.isArray(msg.stP) ? msg.stP : []).map((pr) => ({
-      id: pr.id || '',
-      ownerId: pr.o || '',
-      team: pr.tm || '',
-      x: Number.isFinite(pr.x) ? pr.x : 0,
-      y: Number.isFinite(pr.y) ? pr.y : 0,
-      radius: Number.isFinite(pr.r) ? pr.r : 74,
-      timer: Number.isFinite(pr.t) ? pr.t : 0
-    }));
-  }
   if (typeof stylenismoCages !== 'undefined') {
     stylenismoCages = (Array.isArray(msg.stC) ? msg.stC : []).map((c) => ({
       id: c.id || '',
@@ -1253,12 +1232,11 @@ function reconcileList(currentList, incoming, isPlayerList) {
     e.springJumpZ = s.spJz || 0;
     e.waxiddStickyCd = s.wxSc || 0;
     e.waxiddStickySlowTimer = s.wxSl ? 0.5 : 0;
-    e.gravPressSlowTimer = s.stPs || 0;
+    e.gravUltSlowTimer = s.stUs || 0;
     e.gravOverloadTimer = s.stOv || 0;
     e.gravStacks = s.stSt || 0;
     e.gravOrbCount = s.stOc || 0;
     e.gravDrawTimer = s.stDr || 0;
-    e.gravPressActive = !!s.stPa;
     e.spiritKind = s.spK || '';
     e.spiritTier = s.spT || '';
     e.ownerId = s.owId || '';
@@ -1535,6 +1513,7 @@ function handleNetworkEvent(ev) {
       golemDrops.length = 0;
       necroCutscene = null;
       clearPaladinState();
+      if (typeof clearArenaHazards === 'function') clearArenaHazards();
       if (typeof clearJjkWorldState === 'function') clearJjkWorldState();
       if (typeof resetAltarState === 'function') resetAltarState();
       ui.combatLog.innerHTML = '';
@@ -1761,7 +1740,7 @@ net.onMessage = (msg, fromPlayerId) => {
       ix: clamp(Number(msg.ix) || 0, -1, 1),
       iy: clamp(Number(msg.iy) || 0, -1, 1),
       aim: Number(msg.aim) || 0,
-      aimDist: clamp(Number(msg.ad) || 160, 0, 1600),
+      aimDist: clamp(Number(msg.ad) || 160, 0, 2400),
       block: !!msg.blk,
       atkHold: !!msg.ah,
       skillHold: !!msg.skh,

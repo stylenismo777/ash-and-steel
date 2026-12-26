@@ -77,7 +77,6 @@ const STYLENISMO_CFG = {
 
 // Синхронизируемые мировые массивы Stylenismo
 let stylenismoArcs = [];
-let stylenismoPresses = []; // оставлено пустым для обратной совместимости снапшотов
 let stylenismoCages = [];
 let stylenismoBlackHoles = [];
 
@@ -93,7 +92,6 @@ function isStylenismoProjectile(pr) {
 
 function clearStylenismoWorldState() {
   stylenismoArcs.length = 0;
-  stylenismoPresses.length = 0;
   stylenismoCages.length = 0;
   stylenismoBlackHoles.length = 0;
 }
@@ -187,17 +185,11 @@ function applyStylenismoEffectDamage(attacker, target, rawDmg, opts = {}) {
     if (dmg <= 0) return 0;
   }
 
-  if (
-    target.archetype === 'miniboss_necro' ||
-    target.archetype === 'miniboss_paladin' ||
-    target.archetype === 'boss_knight'
-  ) {
-    if (typeof damageNecromancer === 'function' && damageNecromancer(target, dmg, attacker)) {
-      if (attacker.isPlayer && typeof onAltarSuccessfulHit === 'function') {
-        onAltarSuccessfulHit(attacker, target);
-      }
-      return dmg;
+  if (typeof tryApplyBossDamage === 'function' && tryApplyBossDamage(target, dmg, attacker)) {
+    if (attacker.isPlayer && typeof onAltarSuccessfulHit === 'function') {
+      onAltarSuccessfulHit(attacker, target);
     }
+    return dmg;
   }
 
   const prevHp = target.hp;
@@ -576,13 +568,6 @@ function tryStylenismoAltStart(p, inp) {
   return true;
 }
 
-// Заглушка обратной совместимости (если где-то вызывается при смерти)
-function stopStylenismoPress(p) {
-  if (!p) return;
-  p.gravPressActive = false;
-  p.gravPressTimer = 0;
-}
-
 // ============================================================================
 // E — «ДУГА ИСКАЖЕНИЯ» (РИСОВАНИЕ МЫШКОЙ + ПОЛНАЯ ЗАЩИТА ОТ БЛИЖНИХ АТАК И СНАРЯДОВ)
 // ============================================================================
@@ -920,12 +905,6 @@ function tryStylenismoUlt(p, inp) {
 // ============================================================================
 function updateStylenismoPreState(p, inp, dt) {
   if (!p) return;
-  if ((p.gravPressSlowTimer || 0) > 0) {
-    p.gravPressSlowTimer = Math.max(0, p.gravPressSlowTimer - dt);
-  }
-  if ((p._gravPressHardTimer || 0) > 0) {
-    p._gravPressHardTimer = Math.max(0, p._gravPressHardTimer - dt);
-  }
   if ((p.gravUltSlowTimer || 0) > 0) {
     p.gravUltSlowTimer = Math.max(0, p.gravUltSlowTimer - dt);
   }

@@ -655,6 +655,9 @@
     ctx.restore();
   }
 
+  let _vignetteCache = { w: 0, h: 0, tint: '', grad: null };
+  let _bloodVignetteCache = { w: 0, h: 0, grad: null };
+
   // 6. Атмосферная виньетка + кровавый край при низком ОЗ
   function drawAtmosphereVignette(ctx, canvasW, canvasH, me, gameTime, room) {
     const preset = room && room.decorPreset ? room.decorPreset : '';
@@ -665,35 +668,53 @@
           ? 'rgba(12, 10, 6, 0.58)'
           : 'rgba(4, 4, 7, 0.7)';
 
-    const vg = ctx.createRadialGradient(
-      canvasW * 0.5,
-      canvasH * 0.5,
-      canvasH * 0.26,
-      canvasW * 0.5,
-      canvasH * 0.5,
-      canvasW * 0.66
-    );
-    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vg.addColorStop(0.72, 'rgba(4, 4, 8, 0.18)');
-    vg.addColorStop(1, edgeTint);
-    ctx.fillStyle = vg;
+    if (
+      !_vignetteCache.grad ||
+      _vignetteCache.w !== canvasW ||
+      _vignetteCache.h !== canvasH ||
+      _vignetteCache.tint !== edgeTint
+    ) {
+      const vg = ctx.createRadialGradient(
+        canvasW * 0.5,
+        canvasH * 0.5,
+        canvasH * 0.26,
+        canvasW * 0.5,
+        canvasH * 0.5,
+        canvasW * 0.66
+      );
+      vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vg.addColorStop(0.72, 'rgba(4, 4, 8, 0.18)');
+      vg.addColorStop(1, edgeTint);
+      _vignetteCache = { w: canvasW, h: canvasH, tint: edgeTint, grad: vg };
+    }
+    ctx.fillStyle = _vignetteCache.grad;
     ctx.fillRect(0, 0, canvasW, canvasH);
 
     if (me && me.hp > 0 && me.hp <= 40) {
       const lowRatio = 1 - me.hp / 40;
       const pulse = 0.65 + 0.35 * Math.sin(gameTime * 5.8);
-      const bloodVg = ctx.createRadialGradient(
-        canvasW * 0.5,
-        canvasH * 0.5,
-        canvasH * 0.3,
-        canvasW * 0.5,
-        canvasH * 0.5,
-        canvasW * 0.62
-      );
-      bloodVg.addColorStop(0, 'rgba(130, 12, 16, 0)');
-      bloodVg.addColorStop(1, `rgba(148, 14, 20, ${(0.38 * lowRatio * pulse).toFixed(3)})`);
-      ctx.fillStyle = bloodVg;
+      if (
+        !_bloodVignetteCache.grad ||
+        _bloodVignetteCache.w !== canvasW ||
+        _bloodVignetteCache.h !== canvasH
+      ) {
+        const bloodVg = ctx.createRadialGradient(
+          canvasW * 0.5,
+          canvasH * 0.5,
+          canvasH * 0.3,
+          canvasW * 0.5,
+          canvasH * 0.5,
+          canvasW * 0.62
+        );
+        bloodVg.addColorStop(0, 'rgba(130, 12, 16, 0)');
+        bloodVg.addColorStop(1, 'rgba(148, 14, 20, 1)');
+        _bloodVignetteCache = { w: canvasW, h: canvasH, grad: bloodVg };
+      }
+      ctx.save();
+      ctx.globalAlpha = 0.38 * lowRatio * pulse;
+      ctx.fillStyle = _bloodVignetteCache.grad;
       ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.restore();
     }
   }
 

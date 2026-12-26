@@ -3666,7 +3666,15 @@ function render() {
   ctx.save();
   ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-  ctx.drawImage(arenaBuffer, 0, 0);
+  if (arenaBuffer && arenaBuffer.width > 0 && arenaBuffer.height > 0) {
+    const sx = Math.max(0, Math.floor(cam.x - 32));
+    const sy = Math.max(0, Math.floor(cam.y - 32));
+    const sw = Math.min(arenaBuffer.width - sx, Math.ceil(CANVAS_W + 64));
+    const sh = Math.min(arenaBuffer.height - sy, Math.ceil(CANVAS_H + 64));
+    if (sw > 0 && sh > 0) {
+      ctx.drawImage(arenaBuffer, sx, sy, sw, sh, sx, sy, sw, sh);
+    }
+  }
   if (typeof drawArenaFractures === 'function') {
     drawArenaFractures(ctx);
   }

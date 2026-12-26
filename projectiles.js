@@ -75,8 +75,7 @@ function detonateFireball(pr, directHitId = null) {
       if (typeof applyJjkDamageModifiers === 'function') {
         finalBlast = applyJjkDamageModifiers(ownerProxy, cand, finalBlast, 'ranged');
       }
-      if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-        damageNecromancer(cand, finalBlast, ownerProxy);
+      if (tryApplyBossDamage(cand, finalBlast, ownerProxy)) {
         if (necroCutscene || paladinCutscene || colossusCutscene) return;
         continue;
       }
@@ -455,8 +454,7 @@ function updateFireZones(dt) {
           if (typeof applyJjkDamageModifiers === 'function') {
             tickDmg = applyJjkDamageModifiers(ownerProxy, cand, tickDmg, 'dot');
           }
-          if (cand.archetype === 'miniboss_necro' || cand.archetype === 'miniboss_paladin' || cand.archetype === 'boss_knight') {
-            damageNecromancer(cand, tickDmg, ownerProxy);
+          if (tryApplyBossDamage(cand, tickDmg, ownerProxy)) {
             if (necroCutscene || paladinCutscene || colossusCutscene) return;
             continue;
           }
@@ -511,6 +509,12 @@ function updateProjectiles(dt) {
         projectiles.splice(i, 1);
         continue;
       }
+    }
+    // Проверка попадания по катящимся взрывным бочкам (Глава II) — до веток JJK/Waxidd/Stylenismo
+    if (typeof tryHitRollingBarrelProjectile === 'function' && tryHitRollingBarrelProjectile(pr)) {
+      if (pr.kind === 'fireball') detonateFireball(pr, null);
+      projectiles.splice(i, 1);
+      continue;
     }
     if (typeof isJjkProjectile === 'function' && isJjkProjectile(pr)) {
       updateJjkProjectileStep(pr, i, dt);
@@ -620,13 +624,6 @@ function updateProjectiles(dt) {
     if (blockedByMagma) {
       emitSparks(pr.x, pr.y, normalizeAngle(pr.angle + PI), '#ff9c42', 10, 220);
       emitSfx('block');
-      if (pr.kind === 'fireball') detonateFireball(pr, null);
-      projectiles.splice(i, 1);
-      continue;
-    }
-
-    // Проверка попадания по катящимся взрывным бочкам (Глава II)
-    if (typeof tryHitRollingBarrelProjectile === 'function' && tryHitRollingBarrelProjectile(pr)) {
       if (pr.kind === 'fireball') detonateFireball(pr, null);
       projectiles.splice(i, 1);
       continue;
@@ -749,6 +746,8 @@ function updateProjectiles(dt) {
         pr.y = defender.y + Math.sin(newAngle) * offset;
         pr.angle = newAngle;
         pr.speed = Math.max(460, Math.round(pr.speed * (isParry ? 0.92 : 0.78)));
+        pr.vx = Math.cos(pr.angle) * pr.speed;
+        pr.vy = Math.sin(pr.angle) * pr.speed;
         pr.damage = Math.max(1, Math.round(pr.damage * (isParry ? 1.0 : 0.75)));
         pr.life = 1.1;
         pr.ownerId = defender.id;
@@ -895,7 +894,7 @@ function updateProjectiles(dt) {
         emitSfx('block');
         emitSparks(pr.x, pr.y, angleFromDefToProj, isStage2 ? '#ff9d42' : '#c8d8eb', 12, 230);
         emitText(hitTarget.x, hitTarget.y - 42, 'ЩИТ!', isStage2 ? '#ffb454' : '#c8d8eb', 0.95);
-        damageNecromancer(hitTarget, shieldDmg, killerProxy);
+        tryApplyBossDamage(hitTarget, shieldDmg, killerProxy);
         if (pr.ownerIsPlayer) onAltarSuccessfulHit(killerProxy, hitTarget);
         if (necroCutscene || paladinCutscene || colossusCutscene) {
           removeProjectile(pr);
@@ -942,8 +941,7 @@ function updateProjectiles(dt) {
           dmg = applyJjkDamageModifiers(killerProxy, hitTarget, dmg, 'ranged');
         }
 
-        if (hitTarget.archetype === 'miniboss_necro' || hitTarget.archetype === 'miniboss_paladin' || hitTarget.archetype === 'boss_knight') {
-          damageNecromancer(hitTarget, dmg, killerProxy);
+        if (tryApplyBossDamage(hitTarget, dmg, killerProxy)) {
           if (pr.ownerIsPlayer) onAltarSuccessfulHit(killerProxy, hitTarget);
           if (necroCutscene || paladinCutscene || colossusCutscene) {
             removeProjectile(pr);

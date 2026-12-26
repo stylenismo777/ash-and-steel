@@ -1572,12 +1572,24 @@ function updateHudHeroIcons(heroClass) {
 // ============================================================================
 // СИНХРОНИЗАЦИЯ HUD И ЛОББИ
 // ============================================================================
+let _lastAlliesSig = null;
+
 function renderSubBars(list, isAlly) {
   if (!list || list.length === 0) {
-    ui.alliesList.classList.add('hidden');
-    ui.alliesList.innerHTML = '';
+    if (_lastAlliesSig !== '') {
+      _lastAlliesSig = '';
+      ui.alliesList.classList.add('hidden');
+      ui.alliesList.innerHTML = '';
+    }
     return;
   }
+  let sig = isAlly ? 'A|' : 'E|';
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    sig += `${p.id}:${p.name}:${Math.ceil(p.hp)}/${p.maxHp}:${p.state === 'dead' ? 1 : 0}:${p.palette || ''}|`;
+  }
+  if (sig === _lastAlliesSig) return;
+  _lastAlliesSig = sig;
   ui.alliesList.classList.remove('hidden');
   ui.alliesList.innerHTML = list
     .map((p) => {
@@ -2161,7 +2173,8 @@ function getHudOcclusionElements() {
       ui.inventoryPanel || document.getElementById('inventory-panel'),
       ui.jjkSlotBar || document.getElementById('jjk-slot-bar'),
       ui.mahoAdaptHud || document.getElementById('maho-adapt-hud'),
-      document.getElementById('altar-hud-badges'),
+      ui.fpShardsHud || document.getElementById('fp-shards-hud'),
+      document.getElementById('blessings-bar'),
       ui.combatLog || document.getElementById('combat-log'),
       ui.controlsHint || document.getElementById('controls-hint'),
       ui.trainingPanel || document.getElementById('training-panel')

@@ -83,8 +83,8 @@
       <div class="training-heroes-label">Образ манекена</div>
       <select id="training-dummy-select" class="training-dummy-select" title="Выбрать героя для манекена / спарринга"></select>
 
-      <div class="training-heroes-label" id="training-jjk-label">Битва Территорий (JJK)</div>
-      <div class="training-domain-box" id="training-jjk-box">
+      <div class="training-heroes-label hidden" id="training-jjk-label">Битва Территорий (JJK)</div>
+      <div class="training-domain-box hidden" id="training-jjk-box">
         <button id="btn-training-jjk-spawn" class="training-domain-btn" title="Призвать 3 ИИ-героев JJK с Территориями в режиме FFA-спарринга">3 JJK-спарринга</button>
         <button id="btn-training-jjk-domains" class="training-domain-btn accent" title="Обнулить КД, дать 100% энергии и одновременно раскрыть Территории">Запустить Территории!</button>
         <button id="btn-training-jjk-reset" class="training-domain-btn subtle" title="Убрать 3 JJK-спаррингов и вернуть обычный манекен">Сброс спаррингов</button>
@@ -391,7 +391,7 @@
         <div id="dev-friends-view" class="dev-controls-view hidden">
           <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
             <p class="setting-note" style="margin: 0; font-size: 13px; color: #d8cfc4;">
-              Секретный код 777 открывает особую вкладку «Свои герои» (Легенды Цитадели): Падший Паладин и будущие герои друзей. Прогресс забегов сохраняется честно.
+              Секретный код 777 открывает особую вкладку «Свои герои» (Легенды Цитадели): НикитаМекс (Падший Паладин), Waxidd и Stylenismo. Прогресс забегов сохраняется честно.
             </p>
             <button id="btn-secret-unlock-friends" class="primary-btn">Открыть героев друзей (Свои герои)</button>
             <div id="secret-friends-status" class="setting-note hidden" style="color: #c084fc; font-weight: 700; text-align: center;">
@@ -903,6 +903,8 @@
     </div>
   </div>
 
+  <canvas id="sukuna-storm-overlay" aria-hidden="true"></canvas>
+
   <!-- Локальный PeerJS с резервной загрузкой с CDN, если файл ещё не скачан -->
   <script src="peerjs.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';"></script>
   <script src="settings.js"></script>
@@ -955,6 +957,5 @@
   <script src="ui_lobby.js"></script>
   <script src="training.js"></script>
   <script src="game.js"></script>
-  <canvas id="sukuna-storm-overlay" aria-hidden="true"></canvas>
 </body>
 </html>

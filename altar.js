@@ -244,7 +244,16 @@ function isHeroWithBlockOrParry(heroClass) {
     hero.offhandKind !== 'magma_wall' &&
     hero.offhandKind !== 'gojo_red' &&
     hero.offhandKind !== 'maho_dash' &&
-    hero.offhandKind !== 'sukuna_fuga'
+    hero.offhandKind !== 'sukuna_fuga' &&
+    hero.offhandKind !== 'itadori_blood' &&
+    hero.offhandKind !== 'toji_swap' &&
+    hero.offhandKind !== 'mahito_domain' &&
+    hero.offhandKind !== 'kashimo_bolt' &&
+    hero.offhandKind !== 'hakari_stance' &&
+    hero.offhandKind !== 'yuta_rika' &&
+    hero.offhandKind !== 'geto_summon' &&
+    hero.offhandKind !== 'waxidd_mines' &&
+    hero.offhandKind !== 'grav_focus'
   );
 }
 
@@ -384,8 +393,8 @@ function onAltarSuccessfulHit(attackerOrProxy, defender) {
         emitParticles(defender.x, defender.y, '#ff8533', 8, 30, 125, 0.16, 0.34, 2.6);
       }
       if (!isDevGodModeFor(defender)) {
-        if (defender.archetype === 'miniboss_necro' || defender.archetype === 'miniboss_paladin' || defender.archetype === 'boss_knight') {
-          damageNecromancer(defender, sparkDmg, p);
+        if (typeof tryApplyBossDamage === 'function' && tryApplyBossDamage(defender, sparkDmg, p)) {
+          // Урон по боссу обработан единым роутером
         } else {
           const prevHp = defender.hp;
           defender.hp = Math.max(0, defender.hp - sparkDmg);
@@ -469,8 +478,6 @@ function getAltarDodgeCost(p, baseCost) {
   let mult = 1.0;
   if (hasAltarBlessing(p, 'wind_lightness')) mult *= 0.75;
   if (hasAltarBlessing(p, 'swift_stride')) mult *= 0.85;
-  // Мягкий кап суммарного множителя урона от Алтаря (чтобы 2 Алтаря не ломали боссов ваншотами)
-  mult = Math.min(mult, 1.45);
   if (mult === 1.0) return base;
   return Math.max(1, Math.round(base * mult));
 }

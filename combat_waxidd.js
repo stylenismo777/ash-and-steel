@@ -271,17 +271,11 @@ function applyWaxiddEffectDamage(attacker, target, rawDmg, opts = {}) {
   if (mineBurstLeft < Infinity) dmg = Math.min(dmg, mineBurstLeft);
   if (dmg <= 0) return 0;
 
-  if (
-    target.archetype === 'miniboss_necro' ||
-    target.archetype === 'miniboss_paladin' ||
-    target.archetype === 'boss_knight'
-  ) {
-    if (typeof damageNecromancer === 'function' && damageNecromancer(target, dmg, attacker)) {
-      if (attacker.isPlayer && typeof onAltarSuccessfulHit === 'function') {
-        onAltarSuccessfulHit(attacker, target);
-      }
-      return dmg;
+  if (typeof tryApplyBossDamage === 'function' && tryApplyBossDamage(target, dmg, attacker)) {
+    if (attacker.isPlayer && typeof onAltarSuccessfulHit === 'function') {
+      onAltarSuccessfulHit(attacker, target);
     }
+    return dmg;
   }
 
   const prevHp = target.hp;

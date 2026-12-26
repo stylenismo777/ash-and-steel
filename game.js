@@ -149,7 +149,7 @@ function advanceToNextRoom() {
     p.sukunaStormCharge = 0;
     p.sukunaExhaustTimer = 0;
     p.mahoAdaptCd = 0;
-    p.yutaExtraCd = 0;
+    p.yutaCopyCd = 0;
     p.getoSwapCd = 0;
     p.itadoriBfCd = 0;
     p.kashimoExhaustTimer = 0;
@@ -523,9 +523,6 @@ function handleEntityDeath(victim, killer) {
   }
   victim.gravDrawTimer = 0;
   victim.gravDrawArcId = '';
-  if (victim.gravPressActive && typeof stopStylenismoPress === 'function') {
-    stopStylenismoPress(victim);
-  }
   victim.mahoragaExhaustTimer = 0;
   victim.hakariGambleStanceTimer = 0;
   victim.hakariGambleBank = 0;
@@ -539,7 +536,13 @@ function handleEntityDeath(victim, killer) {
   }
   emitHitstop(0.11);
   emitShake(10, 0.35);
-  emitBlood(victim.x, victim.y, Math.atan2(victim.y - killer.y, victim.x - killer.x), true);
+  const bloodAngle =
+    killer && typeof killer.x === 'number' && typeof killer.y === 'number'
+      ? Math.atan2(victim.y - killer.y, victim.x - killer.x)
+      : typeof victim.angle === 'number'
+        ? victim.angle + PI
+        : 0;
+  emitBlood(victim.x, victim.y, bloodAngle, true);
   emitParticles(victim.x, victim.y, '#9c171b', 26, 40, 220, 0.3, 0.75, 4);
 
   if (!victim.isPlayer) {
@@ -913,7 +916,7 @@ function refreshLocalMovementInput() {
   const me = getMyPlayer();
   if (me) {
     localInput.aim = Math.atan2(mouse.y - me.y, mouse.x - me.x);
-    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 1600);
+    localInput.aimDist = clamp(Math.round(dist(me.x, me.y, mouse.x, mouse.y)), 0, 2400);
   }
 }
 

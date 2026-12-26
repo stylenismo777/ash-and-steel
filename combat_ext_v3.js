@@ -1743,8 +1743,8 @@ function updateJjkPack3StatusEffects(e, dt) {
         if (typeof applyJjkDamageModifiers === 'function') {
           tickDmg = applyJjkDamageModifiers(owner, e, tickDmg, { dmgType: 'dot', dmgCategory: 'mahito_soul' });
         }
-        if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
-          damageNecromancer(e, tickDmg, owner);
+        if (typeof tryApplyBossDamage === 'function' && tryApplyBossDamage(e, tickDmg, owner)) {
+          // Урон по боссу обработан единым роутером
         } else {
           const prevHp = e.hp;
           e.hp = Math.max(isHakariJackpotImmortal(e) ? 1 : 0, e.hp - tickDmg);
@@ -1787,8 +1787,8 @@ function updateJjkPack3StatusEffects(e, dt) {
             dmgCategory: e.kashimoShockIsUlt ? 'kashimo_elec_ult' : 'kashimo_elec'
           });
         }
-        if (e.archetype === 'miniboss_necro' || e.archetype === 'miniboss_paladin' || e.archetype === 'boss_knight') {
-          damageNecromancer(e, tickDmg, owner);
+        if (typeof tryApplyBossDamage === 'function' && tryApplyBossDamage(e, tickDmg, owner)) {
+          // Урон по боссу обработан единым роутером
         } else {
           const prevHp = e.hp;
           e.hp = Math.max(isHakariJackpotImmortal(e) ? 1 : 0, e.hp - tickDmg);

@@ -158,17 +158,33 @@ function applyHazardDamageToEntity(ent, dmg, knockX, knockY, isBarrel = false) {
   if (!ent || ent.state === 'dead') return;
   const godMode = typeof isDevGodModeFor === 'function' && isDevGodModeFor(ent);
 
-  // Отброс применяется всегда (если не бессмертный в godMode)
-  if (!godMode) {
+  // Отброс применяется (если не бессмертный в godMode и вектор не нулевой)
+  if (!godMode && (knockX || knockY)) {
     ent.vx = (ent.vx || 0) + knockX;
     ent.vy = (ent.vy || 0) + knockY;
   }
 
   if (godMode || (ent.invulnTimer || 0) > 0) return;
 
-  // Урон с уважением щитов/ОЗ и обработки смерти
-  const finalDmg = Math.max(1, Math.round(dmg));
-  ent.hp = Math.max(0, ent.hp - finalDmg);
+  // Урон с уважением благословений Алтаря, щитов, бессмертия Хакари и роутера боссов
+  let finalDmg = Math.max(1, Math.round(dmg));
+  if (ent.isPlayer && typeof mitigateAltarHazardDamage === 'function') {
+    finalDmg = mitigateAltarHazardDamage(ent, finalDmg);
+  }
+  if (typeof absorbFallenPaladinShield === 'function') {
+    finalDmg = absorbFallenPaladinShield(ent, finalDmg);
+  }
+  if (finalDmg <= 0) return;
+
+  if (typeof tryApplyBossDamage === 'function' && tryApplyBossDamage(ent, finalDmg, null)) {
+    return;
+  }
+
+  const isHakariImmortal =
+    (typeof isHakariJackpotImmortal === 'function' && isHakariJackpotImmortal(ent)) ||
+    (ent.isPlayer && ent.heroClass === 'hakari' && (ent.hakariJackpotTimer || 0) > 0);
+  const minHp = isHakariImmortal ? 1 : 0;
+  ent.hp = Math.max(minHp, ent.hp - finalDmg);
   ent.hurtFlash = Math.max(ent.hurtFlash || 0, 0.22);
 
   if (isBarrel) {
@@ -225,14 +241,28 @@ function triggerSpringTrap(trap, victim) {
   emitText(trap.x, trap.y - 34, 'ПРУЖИНА!', '#ffe08a', 1.12);
 }
 
-function pickBarrelSpawnY(map) {
+function pickBarrelSpawnY(map, side) {
+  const w = map.worldW || WORLD_W;
   const h = map.worldH || WORLD_H;
   const minY = TILE + 64;
   const maxY = h - TILE - 64;
-  // Пробуем выбрать коридор, который не сразу упирается в колонну у края
-  for (let i = 0; i < 12; i++) {
+  const entryMinX = side === 'right' ? w - TILE - 220 : TILE;
+  const entryMaxX = side === 'right' ? w - TILE : TILE + 220;
+  // Пробуем выбрать коридор, который не упирается в колонну рядом со стартом (<= 220 px от края входа)
+  for (let i = 0; i < 16; i++) {
     const y = minY + Math.random() * Math.max(10, maxY - minY);
-    return Math.round(y);
+    let blocked = false;
+    for (const rect of OBSTACLES) {
+      if (rect.kind !== 'pillar') continue;
+      if (rect.x + rect.w < entryMinX || rect.x > entryMaxX) continue;
+      if (y + BARREL_RADIUS + 6 >= rect.y && y - BARREL_RADIUS - 6 <= rect.y + rect.h) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked) {
+      return Math.round(y);
+    }
   }
   return Math.round(h * 0.5);
 }
@@ -242,7 +272,7 @@ function spawnRollingBarrel(map) {
   const side = Math.random() < 0.5 ? 'left' : 'right';
   const dirX = side === 'left' ? 1 : -1;
   const startX = side === 'left' ? TILE + BARREL_RADIUS + 4 : w - TILE - BARREL_RADIUS - 4;
-  const y = pickBarrelSpawnY(map);
+  const y = pickBarrelSpawnY(map, side);
 
   const barrel = {
     id: `br_${arenaHazardNextId++}`,
@@ -297,18 +327,28 @@ function detonateRollingBarrel(barrel) {
       const falloff = clamp(1 - d / (BARREL_EXPLODE_RADIUS + 40), 0.45, 1);
       const knock = 420 * falloff;
       const dmg = t.isPlayer ? 36 : 55;
+      let appliedSpringKnock = false;
       if (t.isPlayer && t.state !== 'dodge') {
         t.blocking = false;
         t.state = 'spring_knock';
         t.stateTimer = 0;
         t.stateDuration = 0.22;
+        t.springKnockDuration = 0.22;
+        t.springKnockTimer = 0.22;
         t.springKnockVx = Math.cos(ang) * knock;
         t.springKnockVy = Math.sin(ang) * knock;
         t.springJumpZ = 0;
         t.vx = t.springKnockVx;
         t.vy = t.springKnockVy;
+        appliedSpringKnock = true;
       }
-      applyHazardDamageToEntity(t, dmg, Math.cos(ang) * knock, Math.sin(ang) * knock, true);
+      applyHazardDamageToEntity(
+        t,
+        dmg,
+        appliedSpringKnock ? 0 : Math.cos(ang) * knock,
+        appliedSpringKnock ? 0 : Math.sin(ang) * knock,
+        true
+      );
     }
   }
 }

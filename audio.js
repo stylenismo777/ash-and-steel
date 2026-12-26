@@ -22,6 +22,10 @@
       this.musicNodes = [];
       this.musicTimer = null;
       this.musicStarted = false;
+
+      // Кэшированный шумовой буфер (избегаем аллокации AudioBuffer на каждый звук)
+      this._noiseBuffer = null;
+      this._noiseBufferCtx = null;
     }
 
     applySettings(st) {
@@ -207,6 +211,21 @@
       this.musicGain.gain.setTargetAtTime(target, now, 0.08);
     }
 
+    getNoiseBuffer(ac) {
+      if (this._noiseBuffer && this._noiseBufferCtx === ac) {
+        return this._noiseBuffer;
+      }
+      const length = Math.max(1, Math.floor(ac.sampleRate * 2.0));
+      const buffer = ac.createBuffer(1, length, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this._noiseBuffer = buffer;
+      this._noiseBufferCtx = ac;
+      return buffer;
+    }
+
     playNoise(duration, filterFreq, gainVal, type = 'bandpass', pitchDrop = 0, volMul = null) {
       const mul = volMul !== null ? volMul : this.getEffectiveSfxVolume('combat');
       if (!this.sfxEnabled || mul <= 0.001) return;
@@ -214,30 +233,31 @@
       if (!ac) return;
       const scaledGain = Math.max(0.002, gainVal * mul);
       const now = ac.currentTime;
-      const bufferSize = Math.max(1, Math.floor(ac.sampleRate * duration));
-      const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.4);
-      }
+      const noiseBuf = this.getNoiseBuffer(ac);
       const src = ac.createBufferSource();
-      src.buffer = buffer;
+      src.buffer = noiseBuf;
+      const dur = Math.max(0.01, duration);
+      if (dur > noiseBuf.duration) {
+        src.loop = true;
+      }
+      const maxOffset = Math.max(0, noiseBuf.duration - dur - 0.02);
+      const offset = maxOffset > 0 ? Math.random() * maxOffset : 0;
 
       const filter = ac.createBiquadFilter();
       filter.type = type;
       filter.frequency.setValueAtTime(filterFreq, now);
       if (pitchDrop) {
-        filter.frequency.exponentialRampToValueAtTime(Math.max(80, filterFreq * pitchDrop), now + duration);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(80, filterFreq * pitchDrop), now + dur);
       }
 
       const gain = ac.createGain();
       gain.gain.setValueAtTime(scaledGain, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(ac.destination);
-      src.start(now);
+      src.start(now, offset, dur + 0.02);
     }
 
     playTone(freqStart, freqEnd, duration, type, gainVal, volMul = null) {

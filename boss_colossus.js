@@ -225,21 +225,7 @@ function updateColossusCutscene(dt) {
     }
   }
 
-  if (cs.kind === 'stage2') {
-    if (Math.random() < 0.3) emitParticles(cs.x, cs.y, '#ffaa38', 4, 35, 160, 0.25, 0.55, 3.8);
-    if (!cs.transformed && cs.timer >= 5.5 && boss) {
-      cs.transformed = true;
-      boss.crossbowLoaded = true;
-      boss.moveSpeed = Math.round(126 * getDifficultyCfg().speedMult);
-      emitFireRing(cs.x, cs.y, 210, 0.65);
-      emitCraterCircle(cs.x, cs.y, 130);
-      emitDebris(cs.x, cs.y, 20, '#6c6258', 110, 320, 5.2);
-      emitShake(13, 0.5);
-      emitSfx('fireHit');
-      emitSfx('bossRoar');
-      emitText(cs.x, cs.y - 60, 'КРАСНЫЙ КОЛОСС • МЕЧ ПЛАМЕНИ!', '#ffd052', 1.45);
-    }
-  } else if (cs.kind === 'demon') {
+  if (cs.kind === 'demon') {
     // 1.5с → 5.0с: Чертёнок подбегает к телу Колосса
     if (cs.timer >= 1.5 && cs.timer < 5.0) {
       const k = clamp((cs.timer - 1.5) / 3.5, 0, 1);
@@ -274,10 +260,10 @@ function updateColossusCutscene(dt) {
         boss.colossusTotemIndex = 0;
         boss.aiLabel = 'ДЕМОНИЧЕСКАЯ ФОРМА!';
         boss.aiLabelTone = 'danger';
-        // «Второе дыхание» игрокам: +1 фляга (до 5) и +20% макс. ОЗ!
+        // «Второе дыхание» игрокам: +1 фляга (до макс. фляг) и +20% макс. ОЗ!
         for (const p of players) {
           if (p.state === 'dead') continue;
-          p.potions = Math.min(5, p.potions + 1);
+          p.potions = Math.min(p.maxPotions || 5, p.potions + 1);
           const bonusHeal = Math.round(p.maxHp * 0.2);
           p.hp = Math.min(p.maxHp, p.hp + bonusHeal);
           emitText(p.x, p.y - 44, `ВТОРОЕ ДЫХАНИЕ! +1 ФЛЯГА, +${bonusHeal} ОЗ`, '#7fe0a0', 1.1);

@@ -6,13 +6,21 @@
 
   function drawHeroBloodFlask(ctx, bodyScale) {
     ctx.save();
-    ctx.shadowColor = '#ff3b46';
-    ctx.shadowBlur = 10;
-    fillShadedCircle(ctx, 14 * bodyScale, 6.5 * bodyScale, 5.2 * bodyScale, '#d92632', '#ff9ea6', '#5e0a12');
+    const fx = 14 * bodyScale;
+    const fy = 6.5 * bodyScale;
+    const fr = 5.2 * bodyScale;
+    const glow = ctx.createRadialGradient(fx, fy, fr * 0.4, fx, fy, fr * 2.1);
+    glow.addColorStop(0, 'rgba(255, 59, 70, 0.55)');
+    glow.addColorStop(1, 'rgba(255, 59, 70, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr * 2.1, 0, TAU);
+    ctx.fill();
+    fillShadedCircle(ctx, fx, fy, fr, '#d92632', '#ff9ea6', '#5e0a12');
     ctx.strokeStyle = '#ffd2d6';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(14 * bodyScale, 6.5 * bodyScale, 5.2 * bodyScale, 0, TAU);
+    ctx.arc(fx, fy, fr, 0, TAU);
     ctx.stroke();
     ctx.restore();
   }
@@ -120,8 +128,15 @@
     };
 
     if (isSkillDash) {
-      ctx.shadowColor = 'rgba(56, 189, 248, 0.92)';
-      ctx.shadowBlur = 12;
+      ctx.save();
+      traceBladePath();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.lineWidth = 6.4 * s;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
+      ctx.lineWidth = 3.0 * s;
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Базовая заливка клинка
@@ -138,7 +153,6 @@
     ctx.fillStyle = baseG;
     traceBladePath();
     ctx.fill();
-    ctx.shadowBlur = 0;
 
     // Кристаллические фасетки, обрезанные строго по силуэту клинка
     ctx.save();
@@ -724,8 +738,11 @@
 
     // Светящиеся ледяно-голубые глаза (#38BDF8 / #7DD3FC)
     ctx.save();
-    ctx.shadowColor = '#38BDF8';
-    ctx.shadowBlur = 9;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+    ctx.beginPath();
+    ctx.arc(7.2 * bodyScale, -2.1 * bodyScale, 3.3 * bodyScale, 0, TAU);
+    ctx.arc(7.2 * bodyScale, 2.1 * bodyScale, 3.3 * bodyScale, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
     ctx.moveTo(6.3 * bodyScale, -3.1 * bodyScale);
@@ -751,16 +768,7 @@
 
     // 3. Фляга крови в руке при лечении
     if (e.state === 'drinking') {
-      ctx.save();
-      ctx.shadowColor = '#ff3b46';
-      ctx.shadowBlur = 10;
-      fillShadedCircle(ctx, 14 * bodyScale, 6.5 * bodyScale, 5.2 * bodyScale, '#d92632', '#ff9ea6', '#5e0a12');
-      ctx.strokeStyle = '#ffd2d6';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(14 * bodyScale, 6.5 * bodyScale, 5.2 * bodyScale, 0, TAU);
-      ctx.stroke();
-      ctx.restore();
+      drawHeroBloodFlask(ctx, bodyScale);
     }
 
     ctx.restore();
@@ -1433,8 +1441,16 @@
 
     // 6. Кованый листовидный наконечник с крылышками (заканчивается ровно на 74 * s!)
     if (isPierce) {
-      ctx.shadowColor = 'rgba(245, 217, 130, 0.92)';
-      ctx.shadowBlur = 13;
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 217, 130, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(61.5 * s, 0, 16.5 * s, 8.8 * s, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 240, 168, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(62.5 * s, 0, 12.2 * s, 5.6 * s, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
     }
     const spG = ctx.createLinearGradient(51 * s, -5.8 * s, 74 * s, 5.8 * s);
     if (hurt) {
@@ -1463,7 +1479,6 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     // Центральное ребро и яркий стальной блик наконечника
     ctx.strokeStyle = '#2A313A';
@@ -1777,10 +1792,6 @@
     ctx.stroke();
 
     // 2. Два полностью СИММЕТРИЧНЫХ полулунных кованых лезвия (вверх -Y и вниз +Y)
-    if (enraged) {
-      ctx.shadowColor = 'rgba(235, 52, 38, 0.9)';
-      ctx.shadowBlur = 14;
-    }
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.scale(1, side);
@@ -1795,9 +1806,6 @@
         blG.addColorStop(0.82, '#C8D2DE');
         blG.addColorStop(1, '#F2F6FA');
       }
-      ctx.fillStyle = blG;
-      ctx.strokeStyle = '#111418';
-      ctx.lineWidth = 1.75;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(34.5 * s, 3.5 * s);
@@ -1809,6 +1817,14 @@
       ctx.quadraticCurveTo(51.5 * s, 20.6 * s, 54.5 * s, 16.0 * s);
       ctx.quadraticCurveTo(49.2 * s, 10.2 * s, 46.5 * s, 3.5 * s);
       ctx.closePath();
+      if (enraged) {
+        ctx.strokeStyle = 'rgba(235, 52, 38, 0.32)';
+        ctx.lineWidth = 7.0 * s;
+        ctx.stroke();
+      }
+      ctx.fillStyle = blG;
+      ctx.strokeStyle = '#111418';
+      ctx.lineWidth = 1.75;
       ctx.fill();
       ctx.stroke();
 
@@ -1843,7 +1859,6 @@
 
       ctx.restore();
     }
-    ctx.shadowBlur = 0;
 
     // 3. Массивная центральная проушина-обух с X-образным железным креплением и заклёпками
     const hubG = ctx.createLinearGradient(34 * s, -5 * s, 47 * s, 5 * s);
@@ -2130,8 +2145,12 @@
     ctx.fillStyle = '#0D1117';
     ctx.fillRect(7.0 * bodyScale, -4.4 * bodyScale, 3.4 * bodyScale, 8.8 * bodyScale);
     ctx.save();
-    ctx.shadowColor = e.enraged ? '#FF3B28' : '#D93829';
-    ctx.shadowBlur = e.enraged ? 11 : 6;
+    ctx.fillStyle = e.enraged ? 'rgba(255, 59, 40, 0.36)' : 'rgba(217, 56, 41, 0.28)';
+    const eyeGlowR = (e.enraged ? 3.8 : 2.6) * bodyScale;
+    ctx.beginPath();
+    ctx.arc(8.7 * bodyScale, -1.9 * bodyScale, eyeGlowR, 0, TAU);
+    ctx.arc(8.7 * bodyScale, 1.9 * bodyScale, eyeGlowR, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = e.enraged ? '#FF8866' : '#E84838';
     ctx.fillRect(7.8 * bodyScale, -2.9 * bodyScale, 1.8 * bodyScale, 2.0 * bodyScale);
     ctx.fillRect(7.8 * bodyScale, 0.9 * bodyScale, 1.8 * bodyScale, 2.0 * bodyScale);
@@ -2326,8 +2345,10 @@
 
         // Острый стальной наконечник с бликом
         if (pullRatio > 0.72) {
-          ctx.shadowColor = 'rgba(134, 239, 172, 0.9)';
-          ctx.shadowBlur = 8;
+          ctx.fillStyle = 'rgba(134, 239, 172, 0.34)';
+          ctx.beginPath();
+          ctx.arc(arrowLen + 2.5 * s, 0, 6.2 * s, 0, TAU);
+          ctx.fill();
         }
         ctx.fillStyle = pullRatio > 0.72 ? '#F0FDF4' : '#E2EBF2';
         ctx.strokeStyle = '#111418';
@@ -2340,7 +2361,6 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.shadowBlur = 0;
 
         ctx.restore();
       }
@@ -2553,8 +2573,11 @@
     ctx.fill();
 
     ctx.save();
-    ctx.shadowColor = '#7BD88F';
-    ctx.shadowBlur = 7;
+    ctx.fillStyle = 'rgba(123, 216, 143, 0.32)';
+    ctx.beginPath();
+    ctx.arc(7.6 * bodyScale, -1.8 * bodyScale, 2.7 * bodyScale, 0, TAU);
+    ctx.arc(7.6 * bodyScale, 1.8 * bodyScale, 2.7 * bodyScale, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = '#A8F0B4';
     ctx.fillRect(6.8 * bodyScale, -2.5 * bodyScale, 1.6 * bodyScale, 1.4 * bodyScale);
     ctx.fillRect(6.8 * bodyScale, 1.1 * bodyScale, 1.6 * bodyScale, 1.4 * bodyScale);
@@ -2621,11 +2644,6 @@
     ctx.strokeRect(2.1 * s, -2.1 * s, 3.2 * s, 4.2 * s);
 
     // 4. Изящно изогнутый стальной клинок катаны с волнистым хамоном и бегущим бликом
-    if (energized || isParry) {
-      ctx.shadowColor = isParry ? '#FFF0A8' : '#3EFCD8';
-      ctx.shadowBlur = isUlt ? 26 : isParry ? 16 : isStance ? 14 : 16 * chargeK;
-    }
-
     const bx = 5.0 * s;
     const tipX = bladeLen + 10 * s;
     const kG = ctx.createLinearGradient(bx, -bladeW, bx, bladeW);
@@ -2643,9 +2661,6 @@
       kG.addColorStop(1, '#3D4B54');
     }
 
-    ctx.fillStyle = kG;
-    ctx.strokeStyle = isUlt ? '#FFFFFF' : isParry ? '#FFF3B8' : '#111418';
-    ctx.lineWidth = isUlt ? 1.8 : 1.45;
     ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(bx, -bladeW * 0.56);
@@ -2654,9 +2669,22 @@
     ctx.lineTo(tipX - 5.2 * s, bladeW * 0.52);
     ctx.quadraticCurveTo(bladeLen * 0.56, bladeW * 0.92, bx, bladeW * 0.62);
     ctx.closePath();
+
+    if (energized || isParry) {
+      const glowW = (isUlt ? 11 : isParry ? 7 : isStance ? 6 : 7 * chargeK) * s;
+      ctx.strokeStyle = isParry ? 'rgba(255, 240, 168, 0.26)' : 'rgba(62, 252, 216, 0.24)';
+      ctx.lineWidth = glowW;
+      ctx.stroke();
+      ctx.strokeStyle = isParry ? 'rgba(255, 240, 168, 0.44)' : 'rgba(62, 252, 216, 0.42)';
+      ctx.lineWidth = glowW * 0.48;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = kG;
+    ctx.strokeStyle = isUlt ? '#FFFFFF' : isParry ? '#FFF3B8' : '#111418';
+    ctx.lineWidth = isUlt ? 1.8 : 1.45;
     ctx.fill();
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     // Волнистая светлая кромка закалки (хамон) вдоль режущей грани
     ctx.strokeStyle = isUlt
@@ -2965,8 +2993,12 @@
     ctx.fillStyle = '#0B0E11';
     ctx.fillRect(6.5 * bodyScale, -4.0 * bodyScale, 2.8 * bodyScale, 8.0 * bodyScale);
     ctx.save();
-    ctx.shadowColor = '#3EFCD8';
-    ctx.shadowBlur = isIaido || isUlt ? 10 : 6;
+    ctx.fillStyle = isIaido || isUlt ? 'rgba(62, 252, 216, 0.36)' : 'rgba(62, 252, 216, 0.26)';
+    const samEyeR = (isIaido || isUlt ? 3.4 : 2.5) * bodyScale;
+    ctx.beginPath();
+    ctx.arc(8.0 * bodyScale, -1.65 * bodyScale, samEyeR, 0, TAU);
+    ctx.arc(8.0 * bodyScale, 1.65 * bodyScale, samEyeR, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = isIaido || isUlt ? '#74FFEA' : '#35C6D4';
     ctx.fillRect(7.2 * bodyScale, -2.5 * bodyScale, 1.5 * bodyScale, 1.7 * bodyScale);
     ctx.fillRect(7.2 * bodyScale, 0.8 * bodyScale, 1.5 * bodyScale, 1.7 * bodyScale);
@@ -3335,20 +3367,25 @@
       ctx.fillStyle = '#e0bd6c';
       ctx.fillRect(swordOffset - 1, -7.2, 3.4, 14.4);
 
-      if (isUlt || chargeK > 0.2) {
-        ctx.shadowColor = '#3efcd8';
-        ctx.shadowBlur = isUlt ? 26 : 14 * chargeK;
-      }
       const kG = ctx.createLinearGradient(swordOffset + 2, 0, swordOffset + bladeLen + 10, 0);
       kG.addColorStop(0, hurt ? '#ffffff' : isUlt ? '#74ffea' : '#9cb8b5');
       kG.addColorStop(0.6, hurt ? '#ffffff' : isUlt ? '#d2fff7' : chargeK > 0.55 ? '#c4fff4' : '#e6faf6');
       kG.addColorStop(1, '#ffffff');
-      ctx.fillStyle = kG;
       ctx.beginPath();
       ctx.moveTo(swordOffset + 2, -bladeW * 0.6);
       ctx.quadraticCurveTo(swordOffset + bladeLen * 0.55, -bladeW * 1.45, swordOffset + bladeLen + 11, -bladeW * 0.3);
       ctx.quadraticCurveTo(swordOffset + bladeLen * 0.55, bladeW * 0.95, swordOffset + 2, bladeW * 0.65);
       ctx.closePath();
+      if (isUlt || chargeK > 0.2) {
+        const gW = isUlt ? 11 : 6.5 * chargeK;
+        ctx.strokeStyle = 'rgba(62, 252, 216, 0.24)';
+        ctx.lineWidth = gW;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(62, 252, 216, 0.42)';
+        ctx.lineWidth = gW * 0.48;
+        ctx.stroke();
+      }
+      ctx.fillStyle = kG;
       ctx.fill();
       ctx.strokeStyle = isUlt ? '#ffffff' : 'rgba(74, 255, 223, 0.65)';
       ctx.lineWidth = isUlt ? 1.8 : 1;
@@ -4227,8 +4264,11 @@
     if (isPlayerMage) {
       // Светящиеся огненно-янтарные глаза в тени капюшона
       ctx.save();
-      ctx.shadowColor = '#D9531E';
-      ctx.shadowBlur = 8;
+      ctx.fillStyle = 'rgba(217, 83, 30, 0.36)';
+      ctx.beginPath();
+      ctx.arc(7.8 * bodyScale, -1.65 * bodyScale, 3.1 * bodyScale, 0, TAU);
+      ctx.arc(7.8 * bodyScale, 1.65 * bodyScale, 3.1 * bodyScale, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = '#FFE28A';
       ctx.fillRect(6.8 * bodyScale, -2.6 * bodyScale, 2.0 * bodyScale, 1.9 * bodyScale);
       ctx.fillRect(6.8 * bodyScale, 0.7 * bodyScale, 2.0 * bodyScale, 1.9 * bodyScale);
@@ -4238,9 +4278,13 @@
       ctx.fillRect(6 * bodyScale, -4.6 * bodyScale, 3.6 * bodyScale, 9.2 * bodyScale);
       if (eCol.eye) {
         ctx.save();
-        ctx.shadowColor = eCol.eye;
-        ctx.shadowBlur = 7;
+        ctx.globalAlpha = 0.32;
         ctx.fillStyle = eCol.eye;
+        ctx.beginPath();
+        ctx.arc(7.9 * bodyScale, -1.7 * bodyScale, 2.8 * bodyScale, 0, TAU);
+        ctx.arc(7.9 * bodyScale, 1.7 * bodyScale, 2.8 * bodyScale, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
         ctx.fillRect(7 * bodyScale, -2.7 * bodyScale, 1.8 * bodyScale, 2 * bodyScale);
         ctx.fillRect(7 * bodyScale, 0.7 * bodyScale, 1.8 * bodyScale, 2 * bodyScale);
         ctx.restore();
@@ -4249,16 +4293,7 @@
 
     // Фляга крови в руке при лечении (с рубиновым свечением)
     if (e.state === 'drinking') {
-      ctx.save();
-      ctx.shadowColor = '#ff3b46';
-      ctx.shadowBlur = 10;
-      fillShadedCircle(ctx, 14 * bodyScale, 6.5 * bodyScale, 5.2 * bodyScale, '#d92632', '#ff9ea6', '#5e0a12');
-      ctx.strokeStyle = '#ffd2d6';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(14 * bodyScale, 6.5 * bodyScale, 5.2 * bodyScale, 0, TAU);
-      ctx.stroke();
-      ctx.restore();
+      drawHeroBloodFlask(ctx, bodyScale);
     }
 
     ctx.restore();

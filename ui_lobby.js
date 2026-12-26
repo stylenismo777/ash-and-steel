@@ -1567,6 +1567,7 @@ function handleUnlockJjkHeroes() {
   if (isHeroSelectOpen()) renderHeroListButtons();
   if (isProgressModalOpen()) renderProgressModal();
   if (typeof renderTrainingHeroSwitcher === 'function') renderTrainingHeroSwitcher();
+  if (typeof syncTrainingJjkBlockVisibility === 'function') syncTrainingJjkBlockVisibility();
 }
 
 function syncSecretFriendsUi() {
@@ -1593,7 +1594,7 @@ function handleUnlockFriendsHeroes() {
     setFriendsHeroesUnlocked();
     sfx.ensureContext();
     sfx.playByName('parry');
-    addLogLocal('Открыта секретная вкладка «Свои герои» (код 777): НикитаМекс доступен в выборе героев и на Полигоне!', 'gold');
+    addLogLocal('Открыта секретная вкладка «Свои герои» (код 777): НикитаМекс, Waxidd и Stylenismo доступны в выборе героев и на Полигоне!', 'gold');
   }
   syncSecretFriendsUi();
   if (window.GameSettings) {
@@ -1964,7 +1965,7 @@ function bindProgressTabsOnce() {
     const groupBtn = ev.target.closest('[data-progress-hero-group]');
     if (groupBtn) {
       const nextGroup = groupBtn.getAttribute('data-progress-hero-group');
-      if (nextGroup === 'classic' || nextGroup === 'jjk') {
+      if (nextGroup === 'classic' || nextGroup === 'jjk' || nextGroup === 'friends') {
         if (progressHeroesFilter !== nextGroup) {
           progressHeroesFilter = nextGroup;
           renderProgressModal();
@@ -1983,11 +1984,19 @@ function renderProgressModal() {
   const unlockedCount = achs.filter((a) => a.unlocked).length;
   const pvpWinrate = t.pvpMatches > 0 ? `${Math.round((t.pvpWins / t.pvpMatches) * 100)}%` : '—';
   const jjkUnlocked = isJjkUnlocked();
-  if (!jjkUnlocked) progressHeroesFilter = 'classic';
+  const friendsUnlocked = isFriendsHeroesUnlocked();
+  if (progressHeroesFilter === 'jjk' && !jjkUnlocked) progressHeroesFilter = 'classic';
+  if (progressHeroesFilter === 'friends' && !friendsUnlocked) progressHeroesFilter = 'classic';
 
   const classicOrder = window.HeroCatalog.HERO_ORDER || [];
   const secretOrder = window.HeroCatalog.SECRET_HERO_ORDER || [];
-  const activeHeroesOrder = jjkUnlocked && progressHeroesFilter === 'jjk' ? secretOrder : classicOrder;
+  const friendsOrder = window.HeroCatalog.FRIENDS_HERO_ORDER || [];
+  const activeHeroesOrder =
+    jjkUnlocked && progressHeroesFilter === 'jjk'
+      ? secretOrder
+      : friendsUnlocked && progressHeroesFilter === 'friends'
+        ? friendsOrder
+        : classicOrder;
 
   let tabBodyHtml = '';
   if (progressActiveTab === 'heroes') {
@@ -2019,14 +2028,16 @@ function renderProgressModal() {
       })
       .join('');
 
-    const subToggleHtml = jjkUnlocked
-      ? `
+    const subToggleHtml =
+      jjkUnlocked || friendsUnlocked
+        ? `
         <div class="progress-subtoggle" role="tablist" aria-label="Категория героев">
           <button type="button" class="progress-subtoggle-btn ${progressHeroesFilter === 'classic' ? 'active' : ''}" data-progress-hero-group="classic">Классические (${classicOrder.length})</button>
-          <button type="button" class="progress-subtoggle-btn ${progressHeroesFilter === 'jjk' ? 'active' : ''}" data-progress-hero-group="jjk">Магическая битва (${secretOrder.length})</button>
+          ${jjkUnlocked ? `<button type="button" class="progress-subtoggle-btn ${progressHeroesFilter === 'jjk' ? 'active' : ''}" data-progress-hero-group="jjk">Магическая битва (${secretOrder.length})</button>` : ''}
+          ${friendsUnlocked ? `<button type="button" class="progress-subtoggle-btn ${progressHeroesFilter === 'friends' ? 'active' : ''}" data-progress-hero-group="friends">Свои герои (${friendsOrder.length})</button>` : ''}
         </div>
       `
-      : '';
+        : '';
 
     tabBodyHtml = `
       <div class="progress-tab-pane">

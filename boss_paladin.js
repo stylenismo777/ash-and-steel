@@ -644,29 +644,6 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
     return;
   }
 
-  // Короткий неуязвимый переход на 50% ХП прямо в бою (игрок свободно двигается и уходит из зоны!)
-  if (e.state === 'colossus_stage2_trans') {
-    e.stateTimer += dt;
-    e.vx = 0;
-    e.vy = 0;
-    if (Math.random() < 0.35) {
-      emitParticles(e.x, e.y, '#ffaa38', 3, 30, 150, 0.22, 0.5, 3.6);
-    }
-    if (e.stateTimer >= e.stateDuration) {
-      e.state = 'idle';
-      e.stateTimer = 0;
-      e.crossbowLoaded = true;
-      e.moveSpeed = Math.round(126 * getDifficultyCfg().speedMult);
-      emitFireRing(e.x, e.y, 175, 0.55);
-      emitCraterCircle(e.x, e.y, 110);
-      emitShake(11, 0.38);
-      emitSfx('fireHit');
-      emitSfx('bossRoar');
-      emitText(e.x, e.y - 58, 'МЕЧ ПЛАМЕНИ ПРОБУЖДЁН!', '#ffd052', 1.35);
-    }
-    return;
-  }
-
   if (e.state === 'paladin_cast') {
     e.vx *= Math.pow(0.05, dt);
     e.vy *= Math.pow(0.05, dt);

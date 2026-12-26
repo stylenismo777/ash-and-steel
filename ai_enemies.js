@@ -105,68 +105,6 @@ function startEnemyAttack(e, type, angleToTarget) {
 
   e.comboLeft = type === 'combo' ? 1 : 0;
 
-  const B = window.BossCatalog.COLOSSUS;
-  if (type === 'boss_phase2') {
-    e.stateDuration = B.phase2Windup;
-    e.attackDamage = Math.round(B.phase2DmgMax * dmgScale);
-    e.attackReach = B.phase2Radius;
-    e.attackArc = TAU;
-    e.aiLabel = 'ФАЗА II: МЕЧ В ЗЕМЛЮ!';
-    e.aiLabelTone = 'danger';
-    emitSfx('swingHeavy');
-    emitText(e.x, e.y - 44, 'ОТОЙДИТЕ!', '#ff5842', 1.2);
-    return;
-  } else if (type === 'boss_crossbow_load') {
-    e.stateDuration = B.crossbowLoadDuration;
-    e.attackDamage = 0;
-    e.attackReach = 0;
-    e.attackArc = 0;
-    e.aiLabel = 'ЗАРЯЖАЕТ АРБАЛЕТ';
-    e.aiLabelTone = 'warn';
-    spendStamina(e, 14);
-    emitSfx('block');
-    return;
-  } else if (type === 'boss_crossbow_fire') {
-    e.stateDuration = B.crossbowFireWindup;
-    e.attackDamage = Math.max(1, Math.round(B.crossbowBoltDamage * dmgScale));
-    e.attackReach = 480;
-    e.attackArc = 0.25;
-    e.aiLabel = 'ВЫСТРЕЛ АРБАЛЕТА!';
-    e.aiLabelTone = 'danger';
-    spendStamina(e, 12);
-    return;
-  } else if (type === 'boss_slam') {
-    e.stateDuration = B.slamWindup;
-    e.attackDamage = Math.max(1, Math.round(B.slamDamage * dmgScale));
-    e.attackReach = B.slamRange;
-    e.attackArc = 0.4;
-    e.aiLabel = 'РАСКОЛ ЗЕМЛИ!';
-    e.aiLabelTone = 'danger';
-    spendStamina(e, B.slamStamina);
-    emitSfx('swingHeavy');
-    return;
-  } else if (type === 'boss_spin') {
-    e.stateDuration = B.spinWindup;
-    e.attackDamage = Math.max(1, Math.round(B.spinDamage * dmgScale));
-    e.attackReach = B.spinReach;
-    e.attackArc = TAU;
-    e.aiLabel = 'РАСКРУТКА 360°!';
-    e.aiLabelTone = 'danger';
-    spendStamina(e, B.spinStamina);
-    emitSfx('swingHeavy');
-    return;
-  } else if (type === 'boss_quick') {
-    e.stateDuration = B.quickWindup;
-    e.attackDamage = Math.max(1, Math.round(B.quickDamage * dmgScale));
-    e.attackReach = B.quickReach;
-    e.attackArc = B.quickArc;
-    e.aiLabel = 'БЫСТРЫЙ УДАР';
-    e.aiLabelTone = 'warn';
-    spendStamina(e, B.quickStamina);
-    emitSfx('swing');
-    return;
-  }
-
   if (type === 'enemy_bash') {
     e.stateDuration = 0.34;
     e.attackDamage = Math.max(1, Math.round(14 * dmgScale));
@@ -577,8 +515,6 @@ function updateEnemy(e, dt) {
   e.woundSlowTimer = Math.max(0, (e.woundSlowTimer || 0) - dt);
   e.voidSlowTimer = Math.max(0, (e.voidSlowTimer || 0) - dt);
   e.waxiddStickySlowTimer = Math.max(0, (e.waxiddStickySlowTimer || 0) - dt);
-  e.gravPressSlowTimer = Math.max(0, (e.gravPressSlowTimer || 0) - dt);
-  e._gravPressHardTimer = Math.max(0, (e._gravPressHardTimer || 0) - dt);
   e.gravUltSlowTimer = Math.max(0, (e.gravUltSlowTimer || 0) - dt);
   e.gravOverloadTimer = Math.max(0, (e.gravOverloadTimer || 0) - dt);
   e.strafeSwitchTimer -= dt;
@@ -734,112 +670,17 @@ function updateEnemy(e, dt) {
     e.angle = rotateToward(e.angle, angleToTarget, trackRate * dt);
     e.attackOriginAngle = e.angle;
 
-    if (ranged || e.attackType === 'boss_phase2' || e.attackType === 'boss_crossbow_load' || e.attackType === 'boss_crossbow_fire' || e.attackType === 'boss_slam') {
+    if (ranged) {
       e.vx *= Math.pow(0.08, dt);
       e.vy *= Math.pow(0.08, dt);
     } else {
-      const stepSpeed = e.attackType === 'punish' ? 165 : e.attackType === 'heavy' || e.attackType === 'boss_spin' ? 35 : 55;
+      const stepSpeed = e.attackType === 'punish' ? 165 : e.attackType === 'heavy' ? 35 : 55;
       e.vx = lerp(e.vx, Math.cos(e.attackOriginAngle) * stepSpeed, 9 * dt);
       e.vy = lerp(e.vy, Math.sin(e.attackOriginAngle) * stepSpeed, 9 * dt);
     }
 
     if (e.stateTimer >= e.stateDuration) {
-      if (e.attackType === 'boss_phase2') {
-        triggerBossPhase2Blast(e);
-        e.state = 'recovery';
-        e.stateTimer = 0;
-        e.stateDuration = 0.45;
-        e.aiLabel = 'ФАЗА II';
-        e.aiLabelTone = 'danger';
-      } else if (e.attackType === 'boss_crossbow_load') {
-        e.crossbowLoaded = true;
-        e.state = 'idle';
-        e.stateTimer = 0;
-        e.decisionCooldown = 0.25;
-        e.aiLabel = 'АРБАЛЕТ ГОТОВ';
-        e.aiLabelTone = 'warn';
-        emitSfx('armorClank');
-        emitText(e.x, e.y - 42, 'АРБАЛЕТ ЗАРЯЖЕН!', '#f5c26b', 1.05);
-        emitLog(`${e.name} зарядил тяжёлый арбалет и припрятал его!`, 'gold');
-      } else if (e.attackType === 'red_demon_sweep' || e.attackType === 'red_demon_thrust') {
-        // Удар рукой с размаху или колющий выпад рукой Большого Красного Демона + Горение!
-        const isThrust = e.attackType === 'red_demon_thrust';
-        const reach = isThrust ? 218 : 168;
-        const arc = isThrust ? 0.9 : 2.4;
-        const lunge = isThrust ? 280 : 120;
-        e.vx = Math.cos(e.attackOriginAngle) * lunge;
-        e.vy = Math.sin(e.attackOriginAngle) * lunge;
-        emitSlash(e.x, e.y, e.attackOriginAngle, arc, e.swingDir, reach, 'rgba(255, 76, 48, 0.92)', 0.3);
-        emitSfx(isThrust ? 'swingHeavy' : 'swing');
-        emitShake(9, 0.24);
-        emitParticles(e.x + Math.cos(e.attackOriginAngle) * 70, e.y + Math.sin(e.attackOriginAngle) * 70, '#ff4524', 18, 45, 210, 0.22, 0.5, 4.0);
-        for (const p of players) {
-          if (p.state === 'dead' || p.invulnTimer > 0) continue;
-          const pd = dist(e.x, e.y, p.x, p.y);
-          const angP = Math.atan2(p.y - e.y, p.x - e.x);
-          if (pd <= reach + p.radius * 0.5 && Math.abs(angleDiff(e.attackOriginAngle, angP)) <= arc * 0.54) {
-            p.vx += Math.cos(angP) * (isThrust ? 260 : 290);
-            p.vy += Math.sin(angP) * (isThrust ? 260 : 290);
-            if (isDevGodModeFor(p)) continue;
-            let dmg = Math.max(12, Math.round((isThrust ? 42 : 40) * dmgScale));
-            if (p.blocking && p.state === 'idle') dmg = Math.max(7, Math.round(dmg * 0.35));
-            else {
-              if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
-              applyBurn(p, e, 2.7);
-            }
-            p.hp = Math.max(0, p.hp - dmg);
-            p.hurtFlash = 0.28;
-            stats.hitsTaken++;
-            emitText(p.x, p.y - 36, isThrust ? `-${dmg} ПРОКОЛ ДЕМОНА!` : `-${dmg} РАЗМАХ ДЕМОНА!`, '#ff5c38', 1.18);
-            if (p.hp <= 0) handleEntityDeath(p, e);
-          }
-        }
-        e.state = 'recovery';
-        e.stateTimer = 0;
-        e.stateDuration = 0.62;
-      } else if (e.attackType === 'boss_crossbow_fire') {
-        const B = window.BossCatalog.COLOSSUS;
-        const spawnDist = e.radius + 14;
-        spawnProjectile(
-          e,
-          'bolt',
-          e.x + Math.cos(e.attackOriginAngle) * spawnDist,
-          e.y + Math.sin(e.attackOriginAngle) * spawnDist,
-          e.attackOriginAngle,
-          e.attackDamage,
-          B.crossbowBoltSpeed,
-          B.crossbowBoltRadius
-        );
-        e.crossbowLoaded = false;
-        e.crossbowCooldown = B.crossbowCooldown;
-        e.state = 'recovery';
-        e.stateTimer = 0;
-        e.stateDuration = 0.4;
-        e.aiLabel = 'ВЫСТРЕЛ';
-        e.aiLabelTone = '';
-      } else if (e.attackType === 'boss_slam') {
-        const B = window.BossCatalog.COLOSSUS;
-        spawnGroundWave(e, e.attackOriginAngle, e.attackDamage);
-        e.slamCooldown = B.slamCooldown;
-        emitShake(7.5, 0.22);
-        emitSfx('fireHit');
-        emitParticles(
-          e.x + Math.cos(e.attackOriginAngle) * 32,
-          e.y + Math.sin(e.attackOriginAngle) * 32,
-          '#ff7d38',
-          16,
-          40,
-          180,
-          0.2,
-          0.42,
-          3.6
-        );
-        e.state = 'recovery';
-        e.stateTimer = 0;
-        e.stateDuration = 0.55;
-        e.aiLabel = 'ОТКРЫТ';
-        e.aiLabelTone = '';
-      } else if (ranged) {
+      if (ranged) {
         // Выпуск одиночного снаряда, веера стрел или прямой очереди из 2 файерболов
         const spawnDist = e.radius + 12;
         const offsets = e.attackType === 'volley' ? [-0.22, 0, 0.22] : [0];
@@ -1399,24 +1240,11 @@ function updateEnemy(e, dt) {
           e.strafeSwitchTimer = e.archetype === 'assassin' ? 0.75 + Math.random() * 0.8 : 1.1 + Math.random() * 1.4;
         }
 
-        const minStamForAction = e.isBoss ? window.BossCatalog.COLOSSUS.quickStamina : cfg.staminaCostLight;
+        const minStamForAction = cfg.staminaCostLight;
         if (e.stamina < minStamForAction || e.exhaustedTimer > 0) {
           e.aiMode = 'RECOVER_STAMINA';
           e.aiLabel = 'ПЕРЕВОДИТ ДУХ';
           e.aiLabelTone = '';
-        } else if (e.isBoss && e.decisionCooldown <= 0) {
-          // Специализированный ИИ Железного Колосса (Фаза I и Фаза II)
-          const bossMove = window.BossCatalog.pickColossusAttack(e, target, d, los);
-          if (bossMove) {
-            startEnemyAttack(e, bossMove, angleToTarget);
-            if (bossMove === 'boss_slam' && !los) {
-              e.aiLabel = 'ЛОМАЕТ ПРЕГРАДУ!';
-            }
-          } else {
-            e.aiMode = 'STALK';
-            e.aiLabel = (e.bossPhase || 1) >= 2 ? 'ФАЗА II • НАТИСК' : 'ИДЁТ В НАТИСК';
-            e.aiLabelTone = (e.bossPhase || 1) >= 2 ? 'danger' : 'warn';
-          }
         } else if (target.blocking && d < attackRange + 75 && e.archetype !== 'berserker') {
           e.aiMode = 'CIRCLE_FLANK';
           e.aiLabel = 'ОБХОДИТ ЩИТ';

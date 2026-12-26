@@ -509,7 +509,7 @@ function resetTrainingCooldownsAndVitals() {
     me.sukunaExhaustTimer = 0;
     me.mahoAdaptCd = 0;
     me.mahoAdaptBuffTimer = 0;
-    me.yutaExtraCd = 0;
+    me.yutaCopyCd = 0;
     me.getoSwapCd = 0;
     me.itadoriBfCd = 0;
     me.kashimoExhaustTimer = 0;
@@ -1030,18 +1030,16 @@ function syncTrainingJjkBlockVisibility() {
   const unlocked = typeof isJjkUnlocked === 'function' && isJjkUnlocked();
   for (const id of ['training-jjk-label', 'training-jjk-box']) {
     const el = document.getElementById(id);
-    if (el) el.style.display = unlocked ? '' : 'none';
+    if (el) {
+      el.classList.toggle('hidden', !unlocked);
+      el.style.display = unlocked ? '' : 'none';
+    }
   }
 }
 
 function syncTrainingPanelUi() {
   syncTrainingJjkBlockVisibility();
-  if (ui.btnTrainingToggle) {
-  ui.btnTrainingToggle.addEventListener('click', () => {
-    setTrainingPanelCollapsed(!trainingState.panelCollapsed);
-  });
-}
-if (ui.btnTrainingPassive) {
+  if (ui.btnTrainingPassive) {
     ui.btnTrainingPassive.classList.toggle('active', trainingState.dummyMode === 'passive');
   }
   if (ui.btnTrainingSparring) {

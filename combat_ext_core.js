@@ -795,7 +795,9 @@ function applyJjkDirectDamage(attacker, target, rawDmg, opts = {}) {
         return dmg;
       }
     }
-    damageNecromancer(target, dmg, attacker);
+    if (typeof tryApplyBossDamage === 'function') {
+      tryApplyBossDamage(target, dmg, attacker);
+    }
     if (attacker && attacker.isPlayer) onAltarSuccessfulHit(attacker, target);
     return dmg;
   }
