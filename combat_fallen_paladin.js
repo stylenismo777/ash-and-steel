@@ -40,13 +40,13 @@ const FP_CFG = {
   blockRetaliatePvp: 11,
   blockRetaliateCd: 0.6,
 
-  // E — «Зов Погибших» (2 союзных тёмных скелета)
+  // E — «Зов Погибших» (2 союзных тёмных скелета — хрупкие, на ~2 удара)
   summonCd: 14.0,
   summonStamina: 30,
-  skelMeleeHpPve: 95,
-  skelMeleeHpPvp: 150,
-  skelArcherHpPve: 75,
-  skelArcherHpPvp: 120,
+  skelMeleeHpPve: 40,
+  skelMeleeHpPvp: 45,
+  skelArcherHpPve: 30,
+  skelArcherHpPvp: 35,
   skelMeleeDmgPve: 18,
   skelMeleeDmgPvp: 15,
   skelArcherDmgPve: 15,
