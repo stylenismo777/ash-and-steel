@@ -19,7 +19,7 @@ const WAXIDD_CFG = {
   // ПКМ (клик < 0.35с) — «Невидимая мина»
   rmbHoldThreshold: 0.35,
   mineMaxCount: 4,
-  mineCd: 5.5,
+  mineCd: 3.5,
   mineStamina: 14,
   mineArmTime: 0.8,
   mineTriggerTime: 0.45,
@@ -69,12 +69,12 @@ const WAXIDD_CFG = {
 
   // R — Ульта «Кровавая Бомбардировка»
   ultCd: 52.0,
-  ultCastDur: 0.45,
-  ultSpanDur: 1.6,
+  ultCastDur: 0.35,
+  ultSpanDur: 1.15,
   ultBombCount: 7,
-  ultFallDur: 0.55,
+  ultFallDur: 0.32,
   ultStartZ: 360,
-  ultBlastRadius: 82,
+  ultBlastRadius: 96,
   ultDmgPve: 34,
   ultDmgPvp: 24,
   ultPvpTargetCap: 105
@@ -874,21 +874,25 @@ function tryWaxiddBarrage(p, inp) {
   waxiddUltSeqId++;
   const ultId = waxiddUltSeqId;
   const total = WAXIDD_CFG.ultBombCount; // 7 бомб
-  const targetedCount = liveHostiles.length > 0 ? 4 : 0;
+  const targetedCount = liveHostiles.length > 0 ? 5 : 0;
 
   for (let i = 0; i < total; i++) {
     let tx;
     let ty;
+    let trackTargetId = '';
+    let trackSpreadAng = 0;
+    let trackSpreadR = 0;
     if (i < targetedCount && liveHostiles.length > 0) {
       const host = liveHostiles[i % liveHostiles.length];
-      const spreadAng = (i * 2.17 + Math.random() * 1.4) % TAU;
-      const spreadR = 30 + Math.random() * 45; // 30–75 px разброс
-      tx = clamp(host.x + Math.cos(spreadAng) * spreadR, TILE + 40, WORLD_W - TILE - 40);
-      ty = clamp(host.y + Math.sin(spreadAng) * spreadR, TILE + 40, WORLD_H - TILE - 40);
+      trackTargetId = host.id;
+      trackSpreadAng = (i * 2.17 + Math.random() * 1.4) % TAU;
+      trackSpreadR = 6 + Math.random() * 22; // плотный разброс 6–28 px прямо на цель
+      tx = clamp(host.x + Math.cos(trackSpreadAng) * trackSpreadR, TILE + 40, WORLD_W - TILE - 40);
+      ty = clamp(host.y + Math.sin(trackSpreadAng) * trackSpreadR, TILE + 40, WORLD_H - TILE - 40);
     } else {
       const anchor = liveHostiles.length > 0 && i % 2 === 0 ? liveHostiles[i % liveHostiles.length] : { x: cursorX, y: cursorY };
       const spreadAng = (i * 1.57 + Math.random() * 1.2) % TAU;
-      const spreadR = 45 + Math.random() * 115;
+      const spreadR = 25 + Math.random() * 65;
       tx = clamp(anchor.x + Math.cos(spreadAng) * spreadR, TILE + 40, WORLD_W - TILE - 40);
       ty = clamp(anchor.y + Math.sin(spreadAng) * spreadR, TILE + 40, WORLD_H - TILE - 40);
     }
@@ -906,6 +910,9 @@ function tryWaxiddBarrage(p, inp) {
       y: ty,
       targetX: tx,
       targetY: ty,
+      trackTargetId,
+      trackSpreadAng,
+      trackSpreadR,
       z: WAXIDD_CFG.ultStartZ,
       vz: WAXIDD_CFG.ultStartZ / WAXIDD_CFG.ultFallDur,
       radius: WAXIDD_CFG.ultBlastRadius,
@@ -1232,6 +1239,22 @@ function updateWaxiddWorld(dt) {
     }
     if (!b.whistled) {
       b.whistled = true;
+      // Перенацеливаем прицельную бомбу прямо на текущую позицию цели + лёгкое упреждение в момент начала падения!
+      if (b.trackTargetId) {
+        const tgt =
+          players.find((pl) => pl && pl.id === b.trackTargetId && pl.state !== 'dead') ||
+          enemies.find((en) => en && en.id === b.trackTargetId && en.state !== 'dead');
+        if (tgt) {
+          const leadX = (tgt.vx || 0) * 0.16;
+          const leadY = (tgt.vy || 0) * 0.16;
+          const nx = clamp(tgt.x + leadX + Math.cos(b.trackSpreadAng || 0) * (b.trackSpreadR || 12), TILE + 40, WORLD_W - TILE - 40);
+          const ny = clamp(tgt.y + leadY + Math.sin(b.trackSpreadAng || 0) * (b.trackSpreadR || 12), TILE + 40, WORLD_H - TILE - 40);
+          b.x = nx;
+          b.y = ny;
+          b.targetX = nx;
+          b.targetY = ny;
+        }
+      }
       emitSfx('bombWhistle');
     }
     b.z -= b.vz * dt;
