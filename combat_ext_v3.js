@@ -1947,13 +1947,6 @@ function updateJjkPack3WorldEffects(dt) {
       }
     }
   }
-
-  if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) {
-    for (let i = jjkBolts.length - 1; i >= 0; i--) {
-      jjkBolts[i].life -= dt;
-      if (jjkBolts[i].life <= 0) jjkBolts.splice(i, 1);
-    }
-  }
 }
 
 // ============================================================================

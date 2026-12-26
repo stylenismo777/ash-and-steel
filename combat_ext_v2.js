@@ -39,7 +39,7 @@ function getJjkPack2StaminaRegenMult(p) {
 function getJjkPack2AttackDmgMult(attacker) {
   if (!attacker || !attacker.isPlayer) return 1.0;
   if (attacker.heroClass === 'itadori' && hasActiveItadoriDomain(attacker)) return 1.18;
-  if (attacker.heroClass === 'toji' && attacker.tojiAwakened) return 1.18;
+  if (attacker.heroClass === 'toji' && attacker.tojiAwakened) return 1.24;
   return 1.0;
 }
 
@@ -542,7 +542,7 @@ function tryTojiHeavenBlitz(p, inp) {
 function performTojiBlitzSlash(p) {
   const prevX = p.x;
   const prevY = p.y;
-  const perHitDmg = gameMode === 'pvp' ? 7 : 12; // 6 ударов = 42 PvP / 72 PvE
+  const perHitDmg = gameMode === 'pvp' ? 10 : 16; // 6 ударов = 60 PvP / 96 PvE
   const target = p.tojiBlitzTargetId
     ? [...players, ...enemies].find((c) => c && c.id === p.tojiBlitzTargetId && c.state !== 'dead')
     : null;
@@ -1029,7 +1029,7 @@ function updateJjkPack2PlayerPreState(p, _inp, dt) {
         emitShake(5.5, 0.2);
         emitParticles(p.x, p.y, '#9c6bff', 22, 40, 180, 0.22, 0.5, 3.6);
         emitText(p.x, p.y - 46, 'ПРОБУЖДЕНИЕ!', '#c49eff', 1.2);
-        emitLog(`${p.name} входит в режим Пробуждения (+15% скор., +18% урон, хил каждые 3 удара)!`, 'gold');
+        emitLog(`${p.name} входит в режим Пробуждения (+15% скор., +24% урон, хил каждые 3 удара)!`, 'gold');
       }
       p.tojiAwakenLinger = 10.0;
     } else if (p.tojiAwakened) {

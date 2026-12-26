@@ -1178,6 +1178,12 @@ function getHeroSelectPages() {
 
 function syncHeroConfirmButton() {
   if (!ui.btnHeroConfirm) return;
+  if (heroSelectBrowseOnly) {
+    ui.btnHeroConfirm.disabled = false;
+    ui.btnHeroConfirm.textContent = '👁 ВЕРНУТЬСЯ К ПРОСМОТРУ БОЯ';
+    ui.btnHeroConfirm.title = 'Закрыть справочник и вернуться к наблюдению за боем';
+    return;
+  }
   if (heroSelectOnlineMode && isCoopNoDuplicatesActive()) {
     const takenMap = getTakenCoopHeroesMap(getMyPlayerId());
     const ownerPid = takenMap[previewHeroId];
@@ -1375,34 +1381,50 @@ function renderDiffSelectButtons() {
   renderDiffInfoBox(selectedDifficulty);
 }
 
-function openHeroSelect(forOnline = false) {
-  heroSelectOnlineMode = !!forOnline;
+function openHeroSelect(forOnline = false, browseOnly = false) {
+  heroSelectBrowseOnly = !!browseOnly;
+  heroSelectOnlineMode = !heroSelectBrowseOnly && !!forOnline;
   const myId = getMyPlayerId();
+  const me = typeof getMyPlayer === 'function' ? getMyPlayer() : null;
   const lobbySlot = heroSelectOnlineMode ? onlineLobby.players[myId] : null;
-  previewHeroId = (lobbySlot && lobbySlot.heroId) || playerHeroChoices[myId] || savedLocalHero || 'knight';
+  previewHeroId = heroSelectBrowseOnly
+    ? (me && me.heroClass) || playerHeroChoices[myId] || savedLocalHero || 'knight'
+    : (lobbySlot && lobbySlot.heroId) || playerHeroChoices[myId] || savedLocalHero || 'knight';
   previewYaw = 0.25;
   selectPreviewHero(previewHeroId);
-  closeMainMenu();
-  closeMatchSetup();
+  if (!heroSelectBrowseOnly) {
+    closeMainMenu();
+    closeMatchSetup();
+  }
   if (heroSelectOnlineMode) {
     stopLobbyPodiumLoop();
     closeLobbyHeroInfo();
     ui.netModal.classList.add('hidden');
   }
 
+  if (ui.heroSelectTitle) {
+    ui.heroSelectTitle.textContent = heroSelectBrowseOnly ? 'СПРАВОЧНИК ГЕРОЕВ' : 'ВЫБОР ГЕРОЯ';
+  }
   if (ui.heroSelectSubtitle) {
-    ui.heroSelectSubtitle.textContent = heroSelectOnlineMode
-      ? 'ОНЛАЙН-ЛОББИ • ВЫБЕРИТЕ ГЕРОЯ ДЛЯ МАТЧА'
-      : '7 КЛАССОВ • ОСМОТРИТЕ ГЕРОЯ ПЕРЕД БОЕМ';
+    ui.heroSelectSubtitle.textContent = heroSelectBrowseOnly
+      ? 'РЕЖИМ НАБЛЮДЕНИЯ • БОЙ ПРОДОЛЖАЕТСЯ НА ФОНЕ'
+      : heroSelectOnlineMode
+        ? 'ОНЛАЙН-ЛОББИ • ВЫБЕРИТЕ ГЕРОЯ ДЛЯ МАТЧА'
+        : '7 КЛАССОВ • ОСМОТРИТЕ ГЕРОЯ ПЕРЕД БОЕМ';
   }
   if (ui.btnHeroBack) {
-    ui.btnHeroBack.textContent = heroSelectOnlineMode ? '◀ НАЗАД В ЛОББИ' : 'НАЗАД В МЕНЮ';
+    ui.btnHeroBack.textContent = heroSelectBrowseOnly
+      ? '◀ К ПРОСМОТРУ БОЯ'
+      : heroSelectOnlineMode
+        ? '◀ НАЗАД В ЛОББИ'
+        : 'НАЗАД В МЕНЮ';
   }
   syncHeroConfirmButton();
   if (ui.btnHeroTraining) {
-    ui.btnHeroTraining.classList.toggle('hidden', heroSelectOnlineMode);
+    const hideTraining = heroSelectOnlineMode || heroSelectBrowseOnly;
+    ui.btnHeroTraining.classList.toggle('hidden', hideTraining);
     const footer = ui.btnHeroTraining.closest('.hero-footer');
-    if (footer) footer.classList.toggle('hero-footer-3', !heroSelectOnlineMode);
+    if (footer) footer.classList.toggle('hero-footer-3', !hideTraining);
   }
 
   if (typeof syncTrainingEntryButtons === 'function') syncTrainingEntryButtons();
@@ -2066,6 +2088,7 @@ function closeLobbyHeroInfo() {
 }
 
 function closeHeroSelect() {
+  heroSelectBrowseOnly = false;
   closeHeroDetails();
   ui.heroSelectModal.classList.add('hidden');
 }
@@ -2892,6 +2915,10 @@ ui.btnMenuRestart.addEventListener('click', () => {
 });
 
 function handleHeroSelectBack() {
+  if (heroSelectBrowseOnly) {
+    closeHeroSelect();
+    return;
+  }
   const wasOnline = heroSelectOnlineMode;
   closeHeroSelect();
   heroSelectOnlineMode = false;
@@ -2909,12 +2936,25 @@ function handleHeroSelectBack() {
   }
 }
 
+// Плашка наблюдателя после смерти в онлайне: открыть справочник героев
+if (ui.btnSpectatorHeroes) {
+  ui.btnSpectatorHeroes.addEventListener('click', () => {
+    const me = typeof getMyPlayer === 'function' ? getMyPlayer() : null;
+    if (!me || me.state !== 'dead' || !hasStartedGame || gameOver || !(net.isHost() || net.isGuest())) return;
+    openHeroSelect(false, true);
+  });
+}
+
 // Выбор героя и 360°-вращение превью
 ui.btnHeroBackX.addEventListener('click', handleHeroSelectBack);
 
 ui.btnHeroBack.addEventListener('click', handleHeroSelectBack);
 
 ui.btnHeroConfirm.addEventListener('click', () => {
+  if (heroSelectBrowseOnly) {
+    closeHeroSelect();
+    return;
+  }
   if (heroSelectOnlineMode && isCoopNoDuplicatesActive()) {
     const takenMap = getTakenCoopHeroesMap(getMyPlayerId());
     if (takenMap[previewHeroId]) {

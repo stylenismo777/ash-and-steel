@@ -2126,6 +2126,24 @@ function syncHud() {
   renderMahoAdaptHud(me);
   renderFpShardsHud(me);
   updateHudOcclusion();
+
+  const canSpectateBrowse =
+    hasStartedGame &&
+    !gameOver &&
+    !(typeof onlineLobby !== 'undefined' && onlineLobby.active) &&
+    (net.isHost() || net.isGuest()) &&
+    me.state === 'dead';
+  if (ui.spectatorBar) {
+    ui.spectatorBar.classList.toggle('hidden', !canSpectateBrowse);
+  }
+  if (
+    !canSpectateBrowse &&
+    typeof heroSelectBrowseOnly !== 'undefined' &&
+    heroSelectBrowseOnly &&
+    typeof closeHeroSelect === 'function'
+  ) {
+    closeHeroSelect();
+  }
 }
 
 function getJjkSuperIconPath(iconKind) {

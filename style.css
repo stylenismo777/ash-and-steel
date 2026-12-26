@@ -4941,3 +4941,62 @@ body {
     transform: rotate(0deg) scale(1);
   }
 }
+
+/* ========================================================================== */
+/* ПЛАШКА НАБЛЮДАТЕЛЯ ПОСЛЕ СМЕРТИ В ОНЛАЙНЕ (#spectator-bar)                 */
+/* ========================================================================== */
+.spectator-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 122px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px 8px 16px;
+  background: linear-gradient(180deg, rgba(22, 16, 15, 0.92) 0%, rgba(12, 10, 11, 0.94) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.44);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 224, 150, 0.14);
+  z-index: 16;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.spectator-bar.hidden {
+  display: none;
+}
+
+.spectator-status {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #e6d5b8;
+  text-transform: uppercase;
+}
+
+.spectator-heroes-btn {
+  appearance: none;
+  border: 1px solid rgba(212, 175, 55, 0.58);
+  background: linear-gradient(180deg, rgba(168, 122, 46, 0.34) 0%, rgba(92, 62, 22, 0.48) 100%);
+  color: #fce8b2;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.spectator-heroes-btn:hover {
+  background: linear-gradient(180deg, rgba(204, 152, 60, 0.48) 0%, rgba(118, 80, 28, 0.64) 100%);
+  border-color: rgba(255, 222, 130, 0.86);
+  transform: translateY(-1px);
+}
+
+.spectator-heroes-btn:active {
+  transform: translateY(0);
+}

@@ -749,6 +749,10 @@ function applySnapshot(msg) {
     ghosts.length = 0;
     slashTrails.length = 0;
     fireRings.length = 0;
+    if (typeof jjkBolts !== 'undefined' && Array.isArray(jjkBolts)) jjkBolts.length = 0;
+    if (typeof jjkDomainShatterEffects !== 'undefined' && Array.isArray(jjkDomainShatterEffects)) {
+      jjkDomainShatterEffects.length = 0;
+    }
     roomTransitionAlpha = 0.8;
   }
   doorOpen = !!msg.door;

@@ -343,6 +343,9 @@ const ui = {
   // Выбор героя
   heroSelectModal: document.getElementById('hero-select-modal'),
   heroSelectSubtitle: document.getElementById('hero-select-subtitle'),
+  heroSelectTitle: document.getElementById('hero-select-title'),
+  spectatorBar: document.getElementById('spectator-bar'),
+  btnSpectatorHeroes: document.getElementById('btn-spectator-heroes'),
   btnHeroBackX: document.getElementById('btn-hero-back-x'),
   btnHeroBack: document.getElementById('btn-hero-back'),
   btnHeroTraining: document.getElementById('btn-hero-training'),
@@ -1279,6 +1282,7 @@ const onlineLobby = {
 };
 let lastAutoOpenedPickSeq = 0;
 let heroSelectOnlineMode = false;
+let heroSelectBrowseOnly = false;
 let players = [];
 let enemies = [];
 let projectiles = [];
