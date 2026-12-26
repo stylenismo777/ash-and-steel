@@ -144,7 +144,7 @@ function triggerBossPhase2Blast(e) {
     emitDestroyPillar(rect);
   }
 
-  for (const p of players) {
+  for (const p of getBossDamageTargets()) {
     if (p.state === 'dead' || p.invulnTimer > 0) continue;
     const d = dist(e.x, e.y, p.x, p.y);
     if (d <= rad + p.radius) {
@@ -168,7 +168,7 @@ function triggerBossPhase2Blast(e) {
 
       const angleFromPToBoss = Math.atan2(e.y - p.y, e.x - p.x);
       const inFront = Math.abs(angleDiff(p.angle, angleFromPToBoss)) <= 1.25;
-      if (p.blocking && p.state === 'idle' && inFront) {
+      if (p.isPlayer && p.blocking && p.state === 'idle' && inFront) {
         const defHero = window.HeroCatalog.getHero(p.heroClass);
         const blockMult = defHero.blockMult || 1.0;
         if (!isDevInfStaminaFor(p)) {
@@ -199,7 +199,7 @@ function triggerBossPhase2Blast(e) {
         }
         p.hp = Math.max(0, p.hp - fullDmg);
         p.hurtFlash = 0.3;
-        stats.hitsTaken++;
+        if (p.isPlayer) stats.hitsTaken++;
         emitText(p.x, p.y - 34, `-${fullDmg} ВОЛНА!`, '#ff5842', 1.15);
         emitBlood(p.x, p.y, pushAngle, true);
         if (p.hp <= 0) handleEntityDeath(p, e);

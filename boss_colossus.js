@@ -397,7 +397,7 @@ function updateColossusHazards(dt) {
       emitSfx('fireHit');
       emitShake(8, 0.22);
       emitParticles(tb.x, tb.y, '#ff3355', 24, 60, 240, 0.22, 0.5, 4.0);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue; // Кувырок (invulnTimer > 0) полностью спасает!
         if (dist(tb.x, tb.y, p.x, p.y) <= tb.radius + p.radius * 0.4) {
           if (isDevGodModeFor(p)) continue;
@@ -406,7 +406,7 @@ function updateColossusHazards(dt) {
           dmg = mitigateAltarHazardDamage(p, dmg);
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.28;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 34, `-${dmg} ВЗРЫВ ТОТЕМА!`, '#ff4d6d', 1.15);
           if (p.hp <= 0) handleEntityDeath(p, { x: tb.x, y: tb.y, isPlayer: false, name: 'Взрыв тотема' });
         }
@@ -422,17 +422,17 @@ function updateColossusHazards(dt) {
     if (sp.timer >= sp.delay) {
       emitParticles(sp.x, sp.y, '#221826', 14, 30, 160, 0.2, 0.45, 3.8);
       emitParticles(sp.x, sp.y, '#c42b4b', 8, 30, 140, 0.18, 0.4, 3.0);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         if (dist(sp.x, sp.y, p.x, p.y) <= sp.radius + p.radius * 0.45) {
           if (isDevGodModeFor(p)) continue;
           let dmg = Math.max(8, Math.round(C.spikeDamage * dmgScale));
-          if (p.blocking && p.state === 'idle') dmg = Math.max(5, Math.round(dmg * 0.4));
+          if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(5, Math.round(dmg * 0.4));
           else if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           dmg = mitigateAltarHazardDamage(p, dmg);
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.24;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitSfx('hit');
           emitText(p.x, p.y - 30, `-${dmg} ШИП`, '#ff5c7c', 1.0);
           if (p.hp <= 0) handleEntityDeath(p, { x: sp.x, y: sp.y, isPlayer: false, name: 'Чёрные шипы' });
@@ -450,7 +450,7 @@ function updateColossusHazards(dt) {
       colossusFireRings.splice(i, 1);
       continue;
     }
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       if (p.state === 'dead' || p.invulnTimer > 0) continue;
       const d = dist(fr.x, fr.y, p.x, p.y);
       if (d <= fr.radius + p.radius * 0.3 && d >= fr.radius - 34) {
@@ -467,17 +467,17 @@ function updateColossusHazards(dt) {
       emitFireRing(db.x, db.y, db.radius, 0.28, 'demon');
       emitSfx('fireHit');
       emitParticles(db.x, db.y, '#c42b6b', 14, 30, 160, 0.2, 0.45, 3.4);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         if (dist(db.x, db.y, p.x, p.y) <= db.radius + p.radius * 0.5) {
           if (isDevGodModeFor(p)) continue;
           let dmg = Math.max(6, Math.round(20 * dmgScale));
-          if (p.blocking && p.state === 'idle') dmg = Math.max(4, Math.round(dmg * 0.35));
+          if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(4, Math.round(dmg * 0.35));
           else if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           dmg = mitigateAltarHazardDamage(p, dmg);
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.22;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 30, `-${dmg} ТЁМНЫЙ ЛУЧ`, '#ff5c94', 1.0);
           if (p.hp <= 0) handleEntityDeath(p, { x: db.x, y: db.y, isPlayer: false, name: 'Чёрт-чернокнижник' });
         }
@@ -499,7 +499,7 @@ function updateColossusHazards(dt) {
       // Проверка попадания луча по игрокам (расстояние от точки до луча)
       const dx = Math.cos(bl.angle);
       const dy = Math.sin(bl.angle);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0 || bl.hitIds.has(p.id)) continue;
         const relX = p.x - bl.x;
         const relY = p.y - bl.y;
@@ -510,12 +510,12 @@ function updateColossusHazards(dt) {
           bl.hitIds.add(p.id);
           if (isDevGodModeFor(p)) continue;
           let dmg = Math.max(10, Math.round(C.blasterDamage * dmgScale));
-          if (p.blocking && p.state === 'idle') dmg = Math.max(6, Math.round(dmg * 0.45));
+          if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(6, Math.round(dmg * 0.45));
           else if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           dmg = mitigateAltarHazardDamage(p, dmg);
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.28;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 34, `-${dmg} ЛУЧ!`, '#ff4757', 1.15);
           if (p.hp <= 0) handleEntityDeath(p, { x: bl.x, y: bl.y, isPlayer: false, name: 'Череп-бластер' });
         }
@@ -831,7 +831,7 @@ function updateColossusAi(e, dt, target, d, angleToTarget, los) {
         emitSfx('guardBreak');
         emitShake(12, 0.32);
         emitParticles(e.x, e.y, '#ff4524', 28, 60, 260, 0.25, 0.6, 4.6);
-        for (const p of players) {
+        for (const p of getBossDamageTargets()) {
           if (p.state === 'dead' || p.invulnTimer > 0) continue;
           const pd = dist(e.x, e.y, p.x, p.y);
           if (pd <= C.redDemonSlamRadius + p.radius * 0.5) {
@@ -840,14 +840,14 @@ function updateColossusAi(e, dt, target, d, angleToTarget, los) {
             p.vy += Math.sin(pa) * 320;
             if (isDevGodModeFor(p)) continue;
             let dmg = Math.max(14, Math.round(C.redDemonSlamDamage * dmgScale));
-            if (p.blocking && p.state === 'idle') dmg = Math.max(8, Math.round(dmg * 0.35));
+            if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(8, Math.round(dmg * 0.35));
             else {
               if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
               applyBurn(p, e, 2.7);
             }
             p.hp = Math.max(0, p.hp - dmg);
             p.hurtFlash = 0.3;
-            stats.hitsTaken++;
+            if (p.isPlayer) stats.hitsTaken++;
             emitText(p.x, p.y - 38, `-${dmg} УДАР ДЕМОНА!`, '#ff5238', 1.2);
             if (p.hp <= 0) handleEntityDeath(p, e);
           }
@@ -867,7 +867,7 @@ function updateColossusAi(e, dt, target, d, angleToTarget, los) {
         emitSfx(isThrust ? 'swingHeavy' : 'swing');
         emitShake(9, 0.24);
         emitParticles(e.x + Math.cos(e.attackOriginAngle) * 70, e.y + Math.sin(e.attackOriginAngle) * 70, '#ff4524', 18, 45, 210, 0.22, 0.5, 4.0);
-        for (const p of players) {
+        for (const p of getBossDamageTargets()) {
           if (p.state === 'dead' || p.invulnTimer > 0) continue;
           const pd = dist(e.x, e.y, p.x, p.y);
           const angP = Math.atan2(p.y - e.y, p.x - e.x);
@@ -881,14 +881,14 @@ function updateColossusAi(e, dt, target, d, angleToTarget, los) {
             p.vy += Math.sin(angP) * (isThrust ? 260 : 290);
             if (isDevGodModeFor(p)) continue;
             let dmg = Math.max(12, Math.round((isThrust ? 42 : 40) * dmgScale));
-            if (p.blocking && p.state === 'idle') dmg = Math.max(7, Math.round(dmg * 0.35));
+            if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(7, Math.round(dmg * 0.35));
             else {
               if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
               applyBurn(p, e, 2.7);
             }
             p.hp = Math.max(0, p.hp - dmg);
             p.hurtFlash = 0.28;
-            stats.hitsTaken++;
+            if (p.isPlayer) stats.hitsTaken++;
             emitText(p.x, p.y - 36, isThrust ? `-${dmg} ПРОКОЛ ДЕМОНА!` : `-${dmg} РАЗМАХ ДЕМОНА!`, '#ff5c38', 1.18);
             if (p.hp <= 0) handleEntityDeath(p, e);
           }
@@ -952,11 +952,11 @@ function updateColossusAi(e, dt, target, d, angleToTarget, los) {
   } else if (e.state === 'active') {
     e.vx *= Math.pow(0.08, dt);
     e.vy *= Math.pow(0.08, dt);
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       const prevHp = p.hp;
       checkMeleeHit(e, p);
       // Парные мечи (Этап 4 после 6 тотемов): непроблокированный удар накладывает красное Горение!
-      if (e.colossusDualSwords && p.hp < prevHp && !(p.blocking && p.state === 'idle')) {
+      if (e.colossusDualSwords && p.hp < prevHp && !(p.isPlayer && p.blocking && p.state === 'idle')) {
         applyBurn(p, e, 2.7);
       }
     }

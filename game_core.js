@@ -1435,6 +1435,17 @@ function isFriendly(a, b) {
   return false;
 }
 
+function getBossDamageTargets() {
+  const out = [];
+  for (const p of players) {
+    if (p && p.state !== 'dead') out.push(p);
+  }
+  for (const en of enemies) {
+    if (en && (en.isFpSkeleton || en.isGetoSpirit) && en.state !== 'dead') out.push(en);
+  }
+  return out;
+}
+
 
 // ============================================================================
 // БАЗА ПОД БУДУЩИЕ СИСТЕМЫ: РЕЖИМЫ, МАГАЗИН УСИЛЕНИЙ, СТАТИСТИКА МАТЧА

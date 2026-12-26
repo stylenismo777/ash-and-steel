@@ -286,7 +286,7 @@ function updateNecroEruptions(dt) {
       emitSfx('fireHit');
       emitShake(6.5, 0.2);
       emitParticles(er.x, er.y, '#b46eff', 22, 50, 220, 0.24, 0.52, 4.0);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         const d = dist(er.x, er.y, p.x, p.y);
         if (d <= er.radius + p.radius * 0.6) {
@@ -298,7 +298,7 @@ function updateNecroEruptions(dt) {
             continue;
           }
           const fullDmg = mitigateAltarHazardDamage(p, Math.max(8, Math.round(N.eruptDamage * dmgScale)));
-          if (p.blocking && p.state === 'idle') {
+          if (p.isPlayer && p.blocking && p.state === 'idle') {
             // При блоке проходит 30% урона!
             const chip = Math.max(3, Math.round(fullDmg * N.eruptBlockRatio));
             p.hp = Math.max(0, p.hp - chip);
@@ -313,7 +313,7 @@ function updateNecroEruptions(dt) {
             if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
             p.hp = Math.max(0, p.hp - dmg);
             p.hurtFlash = 0.26;
-            stats.hitsTaken++;
+            if (p.isPlayer) stats.hitsTaken++;
             emitText(p.x, p.y - 34, `-${dmg} ШИПЫ!`, '#d88aff', 1.1);
           }
           if (p.hp <= 0) handleEntityDeath(p, { x: er.x, y: er.y, isPlayer: false, name: 'Некромант Пепла' });
@@ -361,7 +361,7 @@ function updateGolemDrops(dt) {
       emitShake(10, 0.3);
       emitParticles(golem.x, golem.y, '#dcd4c4', 24, 60, 260, 0.25, 0.58, 4.4);
 
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         const d = dist(golem.x, golem.y, p.x, p.y);
         if (d <= gd.radius + p.radius * 0.6) {
@@ -376,7 +376,7 @@ function updateGolemDrops(dt) {
           if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.3;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 34, `-${dmg} ОБВАЛ!`, '#ff664d', 1.2);
           if (p.hp <= 0) handleEntityDeath(p, golem);
         }
@@ -415,7 +415,7 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
   if (
     d <= N.palmRange + target.radius &&
     e.necroPalmCd <= 0 &&
-    target.isPlayer &&
+    (target.isPlayer || target.isFpSkeleton || target.isGetoSpirit) &&
     target.state !== 'dead' &&
     !findBlockingMagmaWall(e, e.x, e.y, target.x, target.y, 4)
   ) {
@@ -431,7 +431,7 @@ function updateNecromancerAi(e, dt, target, d, angleToTarget, los) {
       emitText(target.x, target.y - 34, 'ОТБРОШЕН!', '#c98aff', 1.0);
     } else if (!isDevGodModeFor(target)) {
       const inFront = Math.abs(angleDiff(target.angle, Math.atan2(e.y - target.y, e.x - target.x))) <= 1.25;
-      if (target.blocking && target.state === 'idle' && inFront) {
+      if (target.isPlayer && target.blocking && target.state === 'idle' && inFront) {
         const chip = Math.max(1, Math.round(N.palmBlockChip * dmgScale));
         target.hp = Math.max(0, target.hp - chip);
         target.hurtFlash = 0.15;
@@ -624,7 +624,7 @@ function updateBoneGolemAi(e, dt, target, d, angleToTarget) {
       emitSfx('guardBreak');
       emitShake(9, 0.25);
       emitParticles(e.x, e.y, '#dcd4c4', 20, 50, 220, 0.22, 0.5, 4.2);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         const pd = dist(e.x, e.y, p.x, p.y);
         if (pd <= N.golemSlamRadius + p.radius * 0.5) {
@@ -636,7 +636,7 @@ function updateBoneGolemAi(e, dt, target, d, angleToTarget) {
             continue;
           }
           const fullDmg = Math.max(10, Math.round(N.golemSlamDamage * dmgScale));
-          if (p.blocking && p.state === 'idle') {
+          if (p.isPlayer && p.blocking && p.state === 'idle') {
             const chip = Math.max(6, Math.round(fullDmg * 0.28));
             p.hp = Math.max(0, p.hp - chip);
             p.hurtFlash = 0.2;
@@ -649,7 +649,7 @@ function updateBoneGolemAi(e, dt, target, d, angleToTarget) {
             p.state = 'stagger';
             p.stateTimer = 0;
             p.stateDuration = N.golemSlamStagger;
-            stats.hitsTaken++;
+            if (p.isPlayer) stats.hitsTaken++;
             emitText(p.x, p.y - 36, `-${dmg} ОГЛУШЁН!`, '#ff664d', 1.15);
           }
           if (p.hp <= 0) handleEntityDeath(p, e);

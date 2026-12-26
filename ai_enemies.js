@@ -498,6 +498,7 @@ function updateEnemy(e, dt) {
   const ranged = isRangedEnemy(e);
 
   e.hurtFlash = Math.max(0, e.hurtFlash - dt);
+  e.invulnTimer = Math.max(0, (e.invulnTimer || 0) - dt);
   e.exhaustedTimer = Math.max(0, e.exhaustedTimer - dt);
   e.backstepCooldown = Math.max(0, e.backstepCooldown - dt);
   e.guardCooldown = Math.max(0, e.guardCooldown - dt);
@@ -943,7 +944,7 @@ function updateEnemy(e, dt) {
             emitShake(5.5, 0.16);
             emitParticles(e.x, e.y, '#ff6829', 20, 55, 200, 0.22, 0.45, 3.6);
             emitText(e.x, e.y - 36, 'ОГНЕННАЯ ВСПЫШКА!', '#ff9645', 1.0);
-            for (const p of players) {
+            for (const p of getBossDamageTargets()) {
               if (p.state === 'dead' || p.invulnTimer > 0) continue;
               const pd = dist(e.x, e.y, p.x, p.y);
               if (pd <= rad + p.radius) {

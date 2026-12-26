@@ -373,7 +373,7 @@ function updatePaladinBeams(dt) {
       emitFireRing(bm.x, bm.y, bm.radius, 0.28);
       emitSfx('fireHit');
       emitParticles(bm.x, bm.y, '#fff0a6', 14, 30, 160, 0.2, 0.45, 3.2);
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         if (dist(bm.x, bm.y, p.x, p.y) <= bm.radius + p.radius * 0.55) {
           if (isDevGodModeFor(p)) {
@@ -381,12 +381,12 @@ function updatePaladinBeams(dt) {
             continue;
           }
           const fullDmg = Math.max(6, Math.round(P.priestBeamDamage * dmgScale));
-          let dmg = p.blocking && p.state === 'idle' ? Math.max(3, Math.round(fullDmg * 0.35)) : fullDmg;
+          let dmg = p.isPlayer && p.blocking && p.state === 'idle' ? Math.max(3, Math.round(fullDmg * 0.35)) : fullDmg;
           if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           dmg = mitigateAltarHazardDamage(p, dmg);
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.22;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 30, `-${dmg} ЛУЧ СВЕТА`, '#ffe580', 1.0);
           if (p.hp <= 0) handleEntityDeath(p, { x: bm.x, y: bm.y, isPlayer: false, name: 'Священник Света' });
         }
@@ -438,7 +438,7 @@ function updatePaladinSkySpears(dt) {
 
       // Урон игрокам в основном радиусе (полный) и во внешнем подрадиусе (сниженный)
       const outerR = sp.outerRadius || P.skySpearOuterRadius || sp.radius * 1.5;
-      for (const p of players) {
+      for (const p of getBossDamageTargets()) {
         if (p.state === 'dead' || p.invulnTimer > 0) continue;
         const d = dist(ix, iy, p.x, p.y);
         const inInner = d <= sp.radius + p.radius * 0.5;
@@ -458,7 +458,7 @@ function updatePaladinSkySpears(dt) {
           dmg = mitigateAltarHazardDamage(p, dmg);
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = inInner ? 0.3 : 0.2;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 34, inInner ? `-${dmg}` : `-${dmg} ВОЛНА`, inInner ? '#ff7847' : '#ffd875', inInner ? 1.2 : 1.0);
           if (p.hp <= 0) handleEntityDeath(p, pal || { x: ix, y: iy, isPlayer: false, name: 'Паладин Света' });
         }
@@ -499,7 +499,7 @@ function updatePaladinRunes(dt) {
     if (rn.armTimer > 0) continue; // 0.65с на активацию руны после установки
 
     let triggered = false;
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       if (p.state === 'dead' || p.invulnTimer > 0) continue;
       if (dist(rn.x, rn.y, p.x, p.y) <= rn.radius + p.radius * 0.4) {
         triggered = true;
@@ -518,12 +518,12 @@ function updatePaladinRunes(dt) {
           p.state = 'stagger';
           p.stateTimer = 0;
           p.stateDuration = P.runeStagger;
-          applyFlashBlind(p, P.runeFlashDuration);
-          stats.hitsTaken++;
+          if (p.isPlayer) applyFlashBlind(p, P.runeFlashDuration);
+          if (p.isPlayer) stats.hitsTaken++;
           emitText(p.x, p.y - 36, `-${dmg} ОСЛЕПЛЁН!`, '#ffe66d', 1.15);
           if (p.hp <= 0) handleEntityDeath(p, { x: rn.x, y: rn.y, isPlayer: false, name: 'Золотая руна Паладина' });
         } else {
-          applyFlashBlind(p, P.runeFlashDuration);
+          if (p.isPlayer) applyFlashBlind(p, P.runeFlashDuration);
           emitText(p.x, p.y - 32, 'РУНА (ВСПЫШКА)!', '#ffe66d', 1.0);
         }
         break;
@@ -553,17 +553,17 @@ function updatePaladinThrownSpear(dt) {
     ts.traveled += step;
 
     // Попадание по пути вперёд
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       if (p.state === 'dead' || p.invulnTimer > 0 || ts.hitOutIds.has(p.id)) continue;
       if (dist(ts.x, ts.y, p.x, p.y) <= 22 + p.radius) {
         ts.hitOutIds.add(p.id);
         if (!isDevGodModeFor(p)) {
           let dmg = Math.max(10, Math.round(P.spearThrowDamage * dmgScale));
-          if (p.blocking && p.state === 'idle') dmg = Math.max(5, Math.round(dmg * 0.35));
+          if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(5, Math.round(dmg * 0.35));
           else if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.24;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitSfx('hit');
           emitText(p.x, p.y - 30, `-${dmg} КОПЬЁ!`, '#ffe580', 1.1);
           if (p.hp <= 0) handleEntityDeath(p, pal);
@@ -599,17 +599,17 @@ function updatePaladinThrownSpear(dt) {
     ts.y += Math.sin(angBack) * step;
 
     // Ранит любого игрока на линии притяжения обратно в руку Паладина!
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       if (p.state === 'dead' || p.invulnTimer > 0 || ts.hitReturnIds.has(p.id)) continue;
       if (dist(ts.x, ts.y, p.x, p.y) <= 24 + p.radius) {
         ts.hitReturnIds.add(p.id);
         if (!isDevGodModeFor(p)) {
           let dmg = Math.max(10, Math.round(P.spearReturnDamage * dmgScale));
-          if (p.blocking && p.state === 'idle') dmg = Math.max(6, Math.round(dmg * 0.4));
+          if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(6, Math.round(dmg * 0.4));
           else if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.26;
-          stats.hitsTaken++;
+          if (p.isPlayer) stats.hitsTaken++;
           emitSfx('hit');
           emitShake(5, 0.16);
           emitText(p.x, p.y - 34, `-${dmg} ВОЗВРАТ!`, '#ff9c54', 1.15);
@@ -662,7 +662,7 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
     if (Math.random() < 36 * dt) {
       ghosts.push({ x: e.x, y: e.y, angle: e.angle, color: 'rgba(255, 224, 122, 0.36)', life: 0.18, maxLife: 0.18 });
     }
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       if (p.state === 'dead' || p.invulnTimer > 0 || e.paladinDashHitIds.has(p.id)) continue;
       if (dist(e.x, e.y, p.x, p.y) <= e.radius + p.radius + 12) {
         e.paladinDashHitIds.add(p.id);
@@ -671,18 +671,18 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
         if (!isDevGodModeFor(p)) {
           const baseD = ph === 3 ? P.dashDamageP3 : ph === 2 ? P.dashDamageP2 : P.dashDamageP1;
           let dmg = Math.max(10, Math.round(baseD * dmgScale));
-          if (p.blocking && p.state === 'idle') dmg = Math.max(6, Math.round(dmg * 0.4));
+          if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(6, Math.round(dmg * 0.4));
           else if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
           p.hp = Math.max(0, p.hp - dmg);
           p.hurtFlash = 0.26;
-          applyDisorient(p, P.disorientDuration);
-          stats.hitsTaken++;
+          if (p.isPlayer) applyDisorient(p, P.disorientDuration);
+          if (p.isPlayer) stats.hitsTaken++;
           emitSfx('hit');
           emitShake(7, 0.2);
           emitText(p.x, p.y - 30, `-${dmg} ТАРАН!`, '#ffd466', 1.15);
           if (p.hp <= 0) handleEntityDeath(p, e);
         } else {
-          applyDisorient(p, P.disorientDuration);
+          if (p.isPlayer) applyDisorient(p, P.disorientDuration);
           emitText(p.x, p.y - 30, 'НЕУЯЗВИМОСТЬ', '#9ad4ff', 0.9);
         }
       }
@@ -712,7 +712,7 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
         emitSfx('guardBreak');
         emitShake(9, 0.25);
         emitParticles(e.x, e.y, '#ffe580', 24, 50, 220, 0.24, 0.52, 4.0);
-        for (const p of players) {
+        for (const p of getBossDamageTargets()) {
           if (p.state === 'dead' || p.invulnTimer > 0) continue;
           const pd = dist(e.x, e.y, p.x, p.y);
           if (pd <= P.slamRadius + p.radius * 0.5) {
@@ -721,7 +721,7 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
             p.vy += Math.sin(pa) * P.slamKnockback;
             if (!isDevGodModeFor(p)) {
               let dmg = Math.max(10, Math.round(P.slamDamage * dmgScale));
-              if (p.blocking && p.state === 'idle') dmg = Math.max(5, Math.round(dmg * 0.35));
+              if (p.isPlayer && p.blocking && p.state === 'idle') dmg = Math.max(5, Math.round(dmg * 0.35));
               else {
                 if (p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
                 p.state = 'stagger';
@@ -730,7 +730,7 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
               }
               p.hp = Math.max(0, p.hp - dmg);
               p.hurtFlash = 0.26;
-              stats.hitsTaken++;
+              if (p.isPlayer) stats.hitsTaken++;
               emitText(p.x, p.y - 34, `-${dmg} УДАРНАЯ АУРА!`, '#ffe066', 1.12);
               if (p.hp <= 0) handleEntityDeath(p, e);
             }
@@ -746,7 +746,7 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
         emitSfx('swingHeavy');
         emitSfx('guardBreak');
         emitShake(13, 0.38);
-        for (const p of players) {
+        for (const p of getBossDamageTargets()) {
           if (p.state === 'dead' || p.invulnTimer > 0) continue;
           const pd = dist(e.x, e.y, p.x, p.y);
           const angToP = Math.atan2(p.y - e.y, p.x - e.x);
@@ -756,14 +756,14 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
               continue;
             }
             const fullDmg = Math.max(18, Math.round(P.giantStrikeDamage * dmgScale));
-            const isBlocking = p.blocking && p.state === 'idle';
+            const isBlocking = p.isPlayer && p.blocking && p.state === 'idle';
             let dmg = isBlocking ? Math.max(10, Math.round(fullDmg * P.giantStrikeBlockRatio)) : fullDmg;
             if (!isBlocking && p.armor > 0 && p.state !== 'stagger') dmg = Math.max(1, Math.round(dmg * (1 - p.armor)));
             p.hp = Math.max(0, p.hp - dmg);
             p.hurtFlash = 0.32;
             p.vx += Math.cos(angToP) * 320;
             p.vy += Math.sin(angToP) * 320;
-            stats.hitsTaken++;
+            if (p.isPlayer) stats.hitsTaken++;
             emitText(p.x, p.y - 38, isBlocking ? `-${dmg} ПРОБИЛО БЛОК (50%)!` : `-${dmg} КАРА НЕБЕС!`, '#ffe266', 1.25);
             if (p.hp <= 0) handleEntityDeath(p, e);
           }
@@ -807,7 +807,7 @@ function updatePaladinAi(e, dt, target, d, angleToTarget, los) {
   } else if (e.state === 'active') {
     e.vx *= Math.pow(0.08, dt);
     e.vy *= Math.pow(0.08, dt);
-    for (const p of players) {
+    for (const p of getBossDamageTargets()) {
       checkMeleeHit(e, p);
     }
     if (e.stateTimer >= e.stateDuration) {

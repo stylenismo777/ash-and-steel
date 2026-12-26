@@ -749,6 +749,10 @@ function pickFpSkeletonTarget(e) {
 
 function updateFpSkeletonAi(e, dt) {
   if (!e || !e.isFpSkeleton || e.state === 'dead') return;
+  if (e.hp <= 0) {
+    onFallenPaladinSkeletonDeath(e);
+    return;
+  }
   if ((e.spiritAttackCd || 0) > 0) e.spiritAttackCd = Math.max(0, e.spiritAttackCd - dt);
 
   // Если владелец мёртв — скелет рассыпается
