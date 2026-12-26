@@ -17,6 +17,72 @@ function isOnlineLobbyPaused() {
 }
 
 // ============================================================================
+// ЗАПРЕТ ОДИНАКОВЫХ ГЕРОЕВ В КООПЕ (PvE) И ГОТОВНОСТЬ ГОСТЕЙ
+// ============================================================================
+function isCoopNoDuplicatesActive() {
+  return isInOnlineRoom() && onlineLobby.mode !== 'pvp';
+}
+
+function getTakenCoopHeroesMap(excludePid = null) {
+  const taken = {};
+  if (!isCoopNoDuplicatesActive()) return taken;
+  for (const pid of ['p1', 'p2', 'p3']) {
+    if (pid === excludePid) continue;
+    const slot = onlineLobby.players[pid];
+    if (slot && slot.heroId) {
+      taken[slot.heroId] = pid;
+    }
+  }
+  return taken;
+}
+
+function findFirstFreeCoopHero(usedSet) {
+  const order = (window.HeroCatalog && Array.isArray(window.HeroCatalog.HERO_ORDER))
+    ? window.HeroCatalog.HERO_ORDER
+    : ['knight', 'assassin', 'spearman', 'berserker', 'archer', 'mage', 'samurai'];
+  for (const hid of order) {
+    if (!usedSet.has(hid)) return hid;
+  }
+  return order[0] || 'knight';
+}
+
+function resolveCoopDuplicateHeroesOnHost() {
+  if (!isLobbyHost() || onlineLobby.mode === 'pvp') return false;
+  const used = new Set();
+  let changed = false;
+  for (const pid of ['p1', 'p2', 'p3']) {
+    const slot = onlineLobby.players[pid];
+    if (!slot) continue;
+    let hid = slot.heroId;
+    if (!hid || !window.HeroCatalog || !window.HeroCatalog.HERO_CLASSES[hid]) {
+      continue;
+    }
+    if (used.has(hid)) {
+      const freeHero = findFirstFreeCoopHero(used);
+      slot.heroId = freeHero;
+      slot.heroChosen = true;
+      slot.ready = false;
+      playerHeroChoices[pid] = freeHero;
+      hid = freeHero;
+      changed = true;
+    }
+    used.add(hid);
+  }
+  return changed;
+}
+
+function getLobbyGuestReadiness() {
+  const guestSlots = ['p2', 'p3'].map((id) => onlineLobby.players[id]).filter(Boolean);
+  const totalGuests = guestSlots.length;
+  const readyGuests = guestSlots.filter((s) => s.heroChosen && !s.picking && s.ready).length;
+  return {
+    totalGuests,
+    readyGuests,
+    allGuestsReady: totalGuests >= 1 && readyGuests === totalGuests
+  };
+}
+
+// ============================================================================
 // ФИЛЬТРАЦИЯ КАРТ ДЛЯ PvP И PvE (JJK ТОЛЬКО В PvP И ТОЛЬКО ПРИ isJjkUnlocked)
 // ============================================================================
 function getVisiblePvpMapIds() {
@@ -243,6 +309,7 @@ function initHostLobbyOnRoomCreated(roomCode = '') {
     const gHero = playerHeroChoices[gid] || 'knight';
     onlineLobby.players[gid] = { id: gid, heroId: gHero, heroChosen: true, picking: false, ready: false };
   }
+  resolveCoopDuplicateHeroesOnHost();
   lastAutoOpenedPickSeq = onlineLobby.pickSeq;
   pvpScore = { p1: 0, p2: 0, p3: 0 };
   broadcastLobbyState();
@@ -251,22 +318,27 @@ function initHostLobbyOnRoomCreated(roomCode = '') {
 
 function checkLobbyCountdownOnHost() {
   if (!isLobbyHost()) return;
-  if (onlineLobby.phase !== 'hero_select' && onlineLobby.phase !== 'countdown') return;
-  const slots = ['p1', 'p2', 'p3'].map((id) => onlineLobby.players[id]).filter(Boolean);
-  const allReady = slots.length >= 2 && slots.every((s) => s.heroChosen && !s.picking && s.ready);
-  if (allReady) {
-    if (onlineLobby.phase !== 'countdown') {
-      onlineLobby.phase = 'countdown';
-      onlineLobby.countdown = LOBBY_COUNTDOWN_SEC;
-      onlineLobby._lastCountdownCeil = Math.ceil(LOBBY_COUNTDOWN_SEC);
-      sfx.ensureContext();
-      sfx.playByName('parry');
-    }
-  } else if (onlineLobby.phase === 'countdown') {
+  // Авто-старт по таймеру отключён: матч запускает строго хост кнопкой «НАЧАТЬ БОЙ»
+  if (onlineLobby.phase === 'countdown') {
     onlineLobby.phase = 'hero_select';
     onlineLobby.countdown = 0;
     onlineLobby._lastCountdownCeil = 0;
   }
+}
+
+function hostStartMatchFromLobby() {
+  if (!isLobbyHost()) return;
+  if (onlineLobby.phase === 'in_match') return;
+  const p1Slot = onlineLobby.players.p1;
+  if (!p1Slot || !p1Slot.heroChosen || p1Slot.picking) return;
+  const { allGuestsReady } = getLobbyGuestReadiness();
+  if (!allGuestsReady) return;
+  if (onlineLobby.mode !== 'pvp') {
+    resolveCoopDuplicateHeroesOnHost();
+  }
+  sfx.ensureContext();
+  sfx.playByName('parry');
+  launchOnlineMatchFromLobby();
 }
 
 function launchOnlineMatchFromLobby() {
@@ -274,6 +346,9 @@ function launchOnlineMatchFromLobby() {
   stopLobbyPodiumLoop();
   closeLobbyHeroInfo();
   const mode = onlineLobby.mode === 'pvp' ? 'pvp' : 'coop';
+  if (mode === 'coop') {
+    resolveCoopDuplicateHeroesOnHost();
+  }
   onlineLobby.phase = 'in_match';
   onlineLobby.active = false;
   onlineLobby.countdown = 0;
@@ -364,6 +439,9 @@ function hostSelectLobbyMode(mode) {
       }
     }
   }
+  if (mode === 'coop') {
+    resolveCoopDuplicateHeroesOnHost();
+  }
   broadcastLobbyState();
   syncLobbyUi();
 }
@@ -411,6 +489,24 @@ function handleLobbyHeroPickOnHost(pid, hid) {
     onlineLobby.players[pid] = { id: pid, heroId: null, heroChosen: false, picking: false, ready: false };
   }
   const slot = onlineLobby.players[pid];
+
+  // Авторитетная проверка запрета дублей в коопе (PvE)
+  if (onlineLobby.mode !== 'pvp') {
+    const takenMap = getTakenCoopHeroesMap(pid);
+    if (takenMap[hid]) {
+      if (!slot.heroId || !slot.heroChosen) {
+        const used = new Set(Object.keys(takenMap));
+        hid = findFirstFreeCoopHero(used);
+      } else {
+        // Отклоняем попытку выбрать уже занятого героя (защита от одновременного клика)
+        slot.picking = false;
+        broadcastLobbyState();
+        syncLobbyUi();
+        return;
+      }
+    }
+  }
+
   slot.heroId = hid;
   slot.heroChosen = true;
   slot.picking = false;
@@ -444,6 +540,8 @@ function handleLobbyPickCancelOnHost(pid) {
 
 function handleLobbyReadyOnHost(pid, ready) {
   if (!isLobbyHost()) return;
+  // Готовность переключают только гости (p2, p3); хост запускает бой кнопкой «НАЧАТЬ БОЙ»
+  if (pid === 'p1') return;
   const slot = onlineLobby.players[pid];
   const slotsCount = ['p1', 'p2', 'p3'].filter((id) => !!onlineLobby.players[id]).length;
   if (!slot || !slot.heroChosen || slot.picking || slotsCount < 2) return;
@@ -490,6 +588,9 @@ function returnOnlineMatchToLobby() {
     };
   }
   onlineLobby.players = nextPlayers;
+  if (onlineLobby.mode !== 'pvp') {
+    resolveCoopDuplicateHeroesOnHost();
+  }
   sendNetEvent({ k: 'return_lobby' });
   broadcastLobbyState();
   openNetModal(false);
@@ -537,7 +638,13 @@ function applyLobbyStateFromHost(st) {
     guestAutoPickedKey !== autoKey
   ) {
     guestAutoPickedKey = autoKey;
-    const defHero = savedLocalHero || 'knight';
+    let defHero = savedLocalHero || 'knight';
+    if (onlineLobby.mode !== 'pvp') {
+      const takenMap = getTakenCoopHeroesMap(myId);
+      if (takenMap[defHero]) {
+        defHero = findFirstFreeCoopHero(new Set(Object.keys(takenMap)));
+      }
+    }
     mySlot.heroId = defHero;
     mySlot.heroChosen = true;
     mySlot.picking = false;
@@ -546,19 +653,25 @@ function applyLobbyStateFromHost(st) {
   }
 
   syncLobbyUi();
+  if (isHeroSelectOpen() && heroSelectOnlineMode) {
+    renderHeroListButtons();
+    syncHeroConfirmButton();
+  }
 }
 
 function toggleMyLobbyReady() {
   if (!isInOnlineRoom()) return;
+  if (isLobbyHost()) {
+    hostStartMatchFromLobby();
+    return;
+  }
   const myId = getMyPlayerId();
   const mySlot = onlineLobby.players[myId];
   const slotsCount = ['p1', 'p2', 'p3'].filter((id) => !!onlineLobby.players[id]).length;
   if (!mySlot || !mySlot.heroChosen || mySlot.picking || slotsCount < 2) return;
   const nextReady = !mySlot.ready;
   sfx.ensureContext();
-  if (isLobbyHost()) {
-    handleLobbyReadyOnHost('p1', nextReady);
-  } else if (net.isGuest()) {
+  if (net.isGuest()) {
     mySlot.ready = nextReady;
     net.send({ t: 'lobby_ready', ready: nextReady });
     syncLobbyUi();
@@ -726,7 +839,8 @@ function syncLobbyPodiumsDom(connectedIds, myId, pings, showReadyState, totalPla
     const card = ui.lobbyPlayersList.querySelector(`.lobby-podium-card[data-podium-pid="${pid}"]`);
     if (!card || !slot) continue;
 
-    const isReady = !!slot.ready && showReadyState;
+    const isHostSlot = pid === 'p1';
+    const isReady = !isHostSlot && !!slot.ready && showReadyState;
     card.classList.toggle('is-ready', isReady);
 
     const pingEl = card.querySelector(`[data-podium-ping="${pid}"]`);
@@ -738,9 +852,17 @@ function syncLobbyPodiumsDom(connectedIds, myId, pings, showReadyState, totalPla
     if (statusEl) {
       statusEl.classList.toggle('hidden', !showReadyState);
       if (showReadyState) {
-        statusEl.textContent = isReady ? 'ГОТОВ' : 'ВЫБИРАЕТ';
-        statusEl.classList.toggle('ready', isReady);
-        statusEl.classList.toggle('picking', !isReady);
+        if (isHostSlot) {
+          statusEl.textContent = slot.picking ? 'ВЫБИРАЕТ' : 'ХОСТ';
+          statusEl.classList.toggle('ready', false);
+          statusEl.classList.toggle('picking', !!slot.picking);
+          statusEl.classList.toggle('host', !slot.picking);
+        } else {
+          statusEl.textContent = isReady ? 'ГОТОВ' : 'ВЫБИРАЕТ';
+          statusEl.classList.toggle('ready', isReady);
+          statusEl.classList.toggle('picking', !isReady);
+          statusEl.classList.toggle('host', false);
+        }
       }
     }
 
@@ -765,28 +887,52 @@ function syncLobbyPodiumsDom(connectedIds, myId, pings, showReadyState, totalPla
     }
   }
 
-  // Обновление состояния акцентной кнопки ГОТОВ / ОТМЕНА на подиуме своего игрока
+  // Обновление состояния акцентной кнопки: у хоста «НАЧАТЬ БОЙ», у гостей «ГОТОВ / ОТМЕНА»
   ui.btnLobbyReady = document.getElementById('btn-lobby-ready');
   if (ui.btnLobbyReady) {
     ui.btnLobbyReady.classList.toggle('hidden', !isPrep);
     if (isPrep) {
       const mySlot = onlineLobby.players[myId];
-      if (totalPlayers < 2) {
-        ui.btnLobbyReady.disabled = true;
+      const amHost = isLobbyHost();
+      if (amHost) {
+        const { totalGuests, readyGuests, allGuestsReady } = getLobbyGuestReadiness();
         ui.btnLobbyReady.classList.remove('is-ready');
-        ui.btnLobbyReady.textContent = 'ЖДЁМ ДРУГА (2+)';
-      } else if (!mySlot || !mySlot.heroChosen || mySlot.picking) {
-        ui.btnLobbyReady.disabled = true;
-        ui.btnLobbyReady.classList.remove('is-ready');
-        ui.btnLobbyReady.textContent = 'ВЫБЕРИТЕ ГЕРОЯ';
-      } else if (mySlot.ready) {
-        ui.btnLobbyReady.disabled = false;
-        ui.btnLobbyReady.classList.add('is-ready');
-        ui.btnLobbyReady.textContent = 'ОТМЕНА';
+        if (totalPlayers < 2 || totalGuests < 1) {
+          ui.btnLobbyReady.disabled = true;
+          ui.btnLobbyReady.classList.remove('is-start-ready');
+          ui.btnLobbyReady.textContent = 'ЖДЁМ ДРУГА (2+)';
+        } else if (!mySlot || !mySlot.heroChosen || mySlot.picking) {
+          ui.btnLobbyReady.disabled = true;
+          ui.btnLobbyReady.classList.remove('is-start-ready');
+          ui.btnLobbyReady.textContent = 'ВЫБЕРИТЕ ГЕРОЯ';
+        } else if (!allGuestsReady) {
+          ui.btnLobbyReady.disabled = true;
+          ui.btnLobbyReady.classList.remove('is-start-ready');
+          ui.btnLobbyReady.textContent = `ОЖИДАНИЕ ГОТОВНОСТИ (${readyGuests}/${totalGuests})...`;
+        } else {
+          ui.btnLobbyReady.disabled = false;
+          ui.btnLobbyReady.classList.add('is-start-ready');
+          ui.btnLobbyReady.textContent = 'НАЧАТЬ БОЙ ▶';
+        }
       } else {
-        ui.btnLobbyReady.disabled = false;
-        ui.btnLobbyReady.classList.remove('is-ready');
-        ui.btnLobbyReady.textContent = 'ГОТОВ';
+        ui.btnLobbyReady.classList.remove('is-start-ready');
+        if (totalPlayers < 2) {
+          ui.btnLobbyReady.disabled = true;
+          ui.btnLobbyReady.classList.remove('is-ready');
+          ui.btnLobbyReady.textContent = 'ЖДЁМ ДРУГА (2+)';
+        } else if (!mySlot || !mySlot.heroChosen || mySlot.picking) {
+          ui.btnLobbyReady.disabled = true;
+          ui.btnLobbyReady.classList.remove('is-ready');
+          ui.btnLobbyReady.textContent = 'ВЫБЕРИТЕ ГЕРОЯ';
+        } else if (mySlot.ready) {
+          ui.btnLobbyReady.disabled = false;
+          ui.btnLobbyReady.classList.add('is-ready');
+          ui.btnLobbyReady.textContent = 'ОТМЕНА';
+        } else {
+          ui.btnLobbyReady.disabled = false;
+          ui.btnLobbyReady.classList.remove('is-ready');
+          ui.btnLobbyReady.textContent = 'ГОТОВ';
+        }
       }
     }
   }
@@ -844,19 +990,29 @@ function syncLobbyUi() {
       }
     }
 
-    // Обратный отсчёт старта
+    // Статус ожидания запуска от хоста (показывается гостям, когда все гости готовы)
     if (ui.lobbyCountdownBanner) {
-      const isCountdown = onlineLobby.phase === 'countdown';
-      ui.lobbyCountdownBanner.classList.toggle('hidden', !isCountdown);
-      if (isCountdown) {
-        ui.lobbyCountdownBanner.textContent = `ВСЕ ГОТОВЫ! ЗАПУСК ЧЕРЕЗ ${Math.max(1, Math.ceil(onlineLobby.countdown))}...`;
+      const { allGuestsReady } = getLobbyGuestReadiness();
+      const showWaitingHostStart = isPrep && !isHostRoom && allGuestsReady;
+      ui.lobbyCountdownBanner.classList.toggle('hidden', !showWaitingHostStart);
+      if (showWaitingHostStart) {
+        ui.lobbyCountdownBanner.textContent = 'ВСЕ ГОТОВЫ! ОЖИДАНИЕ ЗАПУСКА ОТ ХОСТА...';
       }
     }
 
-    // Нижняя панель настроек матча
+    // Нижняя панель настроек матча (интерактивна ТОЛЬКО у хоста; у гостей — только чтение)
     if (ui.lobbyPrepBox) {
       ui.lobbyPrepBox.classList.toggle('hidden', !isPrep);
       if (isPrep) {
+        if (ui.lobbyModeSegmented) {
+          ui.lobbyModeSegmented.classList.toggle('hidden', !isHostRoom);
+        }
+        if (ui.lobbyModeReadonly) {
+          ui.lobbyModeReadonly.classList.toggle('hidden', isHostRoom);
+          if (!isHostRoom) {
+            ui.lobbyModeReadonly.textContent = isPvp ? 'Дуэль (PvP)' : 'Кооп (PvE)';
+          }
+        }
         if (ui.btnLobbyModeCoop) {
           ui.btnLobbyModeCoop.classList.toggle('active', !isPvp);
           ui.btnLobbyModeCoop.disabled = !isHostRoom;
@@ -1020,6 +1176,23 @@ function getHeroSelectPages() {
   return pages;
 }
 
+function syncHeroConfirmButton() {
+  if (!ui.btnHeroConfirm) return;
+  if (heroSelectOnlineMode && isCoopNoDuplicatesActive()) {
+    const takenMap = getTakenCoopHeroesMap(getMyPlayerId());
+    const ownerPid = takenMap[previewHeroId];
+    if (ownerPid) {
+      ui.btnHeroConfirm.disabled = true;
+      ui.btnHeroConfirm.textContent = `ЗАНЯТ (${ownerPid.toUpperCase()})`;
+      ui.btnHeroConfirm.title = 'Этот герой уже выбран союзником';
+      return;
+    }
+  }
+  ui.btnHeroConfirm.disabled = false;
+  ui.btnHeroConfirm.textContent = heroSelectOnlineMode ? 'ВЫБРАТЬ ГЕРОЯ' : 'ДАЛЕЕ: СЛОЖНОСТЬ ▶';
+  ui.btnHeroConfirm.title = '';
+}
+
 function renderHeroListButtons() {
   const progData = window.ProgressStore ? window.ProgressStore.getData() : null;
   const pages = getHeroSelectPages();
@@ -1028,10 +1201,16 @@ function renderHeroListButtons() {
   }
   const activePage = pages[heroSelectPage] || pages[0];
   const pageHeroes = activePage ? activePage.heroes : [];
+  const takenMap = heroSelectOnlineMode && isCoopNoDuplicatesActive() ? getTakenCoopHeroesMap(getMyPlayerId()) : {};
 
   const itemsHtml = pageHeroes.map((hid) => {
     const h = window.HeroCatalog.getHero(hid);
     const active = hid === previewHeroId ? 'active' : '';
+    const takenBy = takenMap[hid] || '';
+    const takenCls = takenBy ? 'hero-taken' : '';
+    const takenBadge = takenBy
+      ? `<div class="hero-taken-badge" title="Этот герой уже выбран союзником">ЗАНЯТ (${takenBy.toUpperCase()})</div>`
+      : '';
     const hp = progData && progData.heroes ? progData.heroes[hid] : null;
     const diffMeta = hp && hp.bestDiff ? PROGRESS_DIFF_META[hp.bestDiff] : null;
     const winsBadge =
@@ -1042,12 +1221,13 @@ function renderHeroListButtons() {
       ? `<div class="hero-medal ${diffMeta.cls}" title="Глава I пройдена (${diffMeta.label})">${diffMeta.icon} ${diffMeta.label}</div>`
       : '';
     return `
-      <button class="hero-item ${active}" data-hero="${hid}">
+      <button class="hero-item ${active} ${takenCls}" data-hero="${hid}">
         <div class="hero-item-head">
           <strong>${h.name}</strong>
           ${winsBadge}
         </div>
         <span>${h.shortRole}</span>
+        ${takenBadge}
         ${medalHtml}
       </button>
     `;
@@ -1106,6 +1286,7 @@ function selectPreviewHero(hid) {
   ui.heroRmbDesc.textContent = h.rmbDesc;
   if (ui.heroSkillDesc) ui.heroSkillDesc.textContent = h.skillDesc || '—';
   if (ui.heroPassiveDesc) ui.heroPassiveDesc.textContent = h.passiveDesc || '—';
+  syncHeroConfirmButton();
 }
 
 function renderMapSelectButtons() {
@@ -1217,9 +1398,7 @@ function openHeroSelect(forOnline = false) {
   if (ui.btnHeroBack) {
     ui.btnHeroBack.textContent = heroSelectOnlineMode ? '◀ НАЗАД В ЛОББИ' : 'НАЗАД В МЕНЮ';
   }
-  if (ui.btnHeroConfirm) {
-    ui.btnHeroConfirm.textContent = heroSelectOnlineMode ? 'ВЫБРАТЬ ГЕРОЯ' : 'ДАЛЕЕ: СЛОЖНОСТЬ ▶';
-  }
+  syncHeroConfirmButton();
   if (ui.btnHeroTraining) {
     ui.btnHeroTraining.classList.toggle('hidden', heroSelectOnlineMode);
     const footer = ui.btnHeroTraining.closest('.hero-footer');
@@ -2736,6 +2915,13 @@ ui.btnHeroBackX.addEventListener('click', handleHeroSelectBack);
 ui.btnHeroBack.addEventListener('click', handleHeroSelectBack);
 
 ui.btnHeroConfirm.addEventListener('click', () => {
+  if (heroSelectOnlineMode && isCoopNoDuplicatesActive()) {
+    const takenMap = getTakenCoopHeroesMap(getMyPlayerId());
+    if (takenMap[previewHeroId]) {
+      syncHeroConfirmButton();
+      return;
+    }
+  }
   sfx.ensureContext();
   savedLocalHero = previewHeroId;
   try {

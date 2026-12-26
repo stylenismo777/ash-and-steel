@@ -605,9 +605,15 @@ function tryPlayerSkill(p, aimAngle, inp = null) {
     p.vy = Math.sin(backA) * 240;
     emitSfx('dodge');
     emitParticles(cx, cy, '#7cd98c', 16, 25, 120, 0.22, 0.45, 3.4);
+    const skBind =
+      window.GameSettings && typeof window.GameSettings.getBind === 'function'
+        ? window.GameSettings.getBind('skill')
+        : window.GameSettings && window.GameSettings.get && window.GameSettings.get().keybinds
+          ? window.GameSettings.get().keybinds.skill
+          : 'KeyE';
     const skKey =
       window.GameSettings && typeof window.GameSettings.formatKeyCode === 'function'
-        ? window.GameSettings.formatKeyCode(window.GameSettings.getBind('skill'))
+        ? window.GameSettings.formatKeyCode(skBind || 'KeyE')
         : 'E';
     emitText(cx, cy - 34, `ТЕНЕВОЙ КЛОН! [${skKey} — ОБМЕН]`, '#9ae092', 0.95);
     emitLog(`${p.name} создаёт теневого клона (повторное ${skKey} — обмен местами).`, 'gold');

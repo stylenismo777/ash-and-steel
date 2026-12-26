@@ -236,6 +236,9 @@
     get() {
       return state;
     },
+    getBind(action) {
+      return (state.keybinds && state.keybinds[action]) || DEFAULT_KEYBINDS[action] || '';
+    },
     set(patch) {
       Object.assign(state, patch);
       if ('musicVol' in patch && !('musicVolume' in patch)) {

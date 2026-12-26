@@ -419,9 +419,15 @@ function drawArcherClones() {
     ctx.restore();
 
     if (cl.ownerId === getMyPlayerId()) {
+      const skBind =
+        window.GameSettings && typeof window.GameSettings.getBind === 'function'
+          ? window.GameSettings.getBind('skill')
+          : window.GameSettings && window.GameSettings.get && window.GameSettings.get().keybinds
+            ? window.GameSettings.get().keybinds.skill
+            : 'KeyE';
       const skKey =
         window.GameSettings && typeof window.GameSettings.formatKeyCode === 'function'
-          ? window.GameSettings.formatKeyCode(window.GameSettings.getBind('skill'))
+          ? window.GameSettings.formatKeyCode(skBind || 'KeyE')
           : 'E';
       ctx.save();
       ctx.font = 'bold 10px Consolas, "Courier New", monospace';
@@ -3616,6 +3622,11 @@ function syncLocalScreenCssFx(meForFx) {
 }
 
 function render() {
+  // Железный сброс матрицы и альфы перед кадром (защита от «лесенки» при любом сбое)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+
+  try {
   const nowMs = performance.now();
   const renderDt = Math.min(0.05, Math.max(0.001, (nowMs - lastRenderPerfMs) / 1000));
   lastRenderPerfMs = nowMs;
@@ -3882,6 +3893,10 @@ function render() {
   }
 
   ctx.restore();
+  } finally {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+  }
 }
 
 

@@ -477,6 +477,8 @@ const ui = {
   lobbyRoomCode: document.getElementById('lobby-room-code'),
   btnLobbyCopyCode: document.getElementById('btn-lobby-copy-code'),
   lobbyPlayersList: document.getElementById('lobby-players-list'),
+  lobbyModeSegmented: document.getElementById('lobby-mode-segmented'),
+  lobbyModeReadonly: document.getElementById('lobby-mode-readonly'),
   btnLobbyModeCoop: document.getElementById('btn-lobby-mode-coop'),
   btnLobbyModePvp: document.getElementById('btn-lobby-mode-pvp'),
   lobbyPrepBox: document.getElementById('lobby-prep-box'),
