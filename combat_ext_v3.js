@@ -1151,18 +1151,20 @@ function finishMahitoSoulWorm(p) {
   p.mahitoWormTimer = 0;
   p.mahitoWormHitMap = null;
   p.mahitoWormSoulStacksMap = null;
+  p.mahitoWormBiteCd = 0;
   p.state = 'idle';
   p.stateTimer = 0;
-  // Расплата: остаётся ровно на 1 перекат (сразу копится) + 3.0с без скиллов
+  // Сохраняем накопленную в форме Червя выносливость (минимум на 1 перекат) + 3.0с без скиллов
   const mHero = window.HeroCatalog.getHero(p.heroClass);
-  p.stamina = Math.min(p.maxStamina, Math.max(24, (mHero && mHero.dodgeCost) || p.dodgeCost || 24));
+  const minDodgeStam = (mHero && mHero.dodgeCost) || p.dodgeCost || 24;
+  p.stamina = Math.min(p.maxStamina, Math.max(p.stamina || 0, minDodgeStam));
   p.staminaDelay = 0;
   p.exhaustedTimer = 0;
   p.mahitoExhaustTimer = 3.0;
 
   const isPvp = gameMode === 'pvp';
-  const blastR = 135;
-  const blastDmg = isPvp ? 20 : 26;
+  const blastR = 140;
+  const blastDmg = isPvp ? 28 : 36;
 
   emitSfx('fireHit');
   emitShake(9.5, 0.28);
@@ -1375,13 +1377,15 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       p.superCastKind = '';
       p.state = 'mahito_worm';
       p.stateTimer = 0;
-      p.stateDuration = 2.5;
-      p.mahitoWormTimer = 2.5;
+      p.stateDuration = 4.0;
+      p.mahitoWormTimer = 4.0;
+      p.mahitoWormBiteCd = 0;
       p.mahitoWormHitMap = new Map();
       p.mahitoWormSoulStacksMap = new Map();
       p.superSkillCd = 60.0 * getAltarCooldownMult(p);
       const mHero = window.HeroCatalog.getHero(p.heroClass);
-      p.stamina = Math.min(p.maxStamina, Math.max(24, (mHero && mHero.dodgeCost) || p.dodgeCost || 24));
+      const minDodgeStam = (mHero && mHero.dodgeCost) || p.dodgeCost || 24;
+      p.stamina = Math.min(p.maxStamina, Math.max(p.stamina || 0, minDodgeStam));
       p.staminaDelay = 0;
       p.exhaustedTimer = 0;
 
@@ -1390,14 +1394,20 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       emitFireRing(p.x, p.y, 110, 0.3, 'purple');
       emitParticles(p.x, p.y, '#9333ea', 28, 50, 230, 0.24, 0.56, 4.0);
       emitText(p.x, p.y - 48, 'ДУШЕВНЫЙ ЧЕРВЬ!', '#e9d5ff', 1.24);
-      emitLog(`${p.name} превращается в гигантского Душевного Червя на 2.5 с!`, 'blood');
+      emitLog(`${p.name} превращается в гигантского Душевного Червя на 4.0 с!`, 'blood');
     }
     return true;
   }
 
-  // Махито: форма Душевного Червя (2.5с управляемого тарана + ломает колонны + -50% урона)
+  // Махито: форма Душевного Червя (4.0с управляемого тарана + атаки пастью на ЛКМ + быстрый реген выносливости + -50% урона)
   if (p.state === 'mahito_worm') {
     p.mahitoWormTimer = Math.max(0, (p.mahitoWormTimer || 0) - dt);
+    p.mahitoWormBiteCd = Math.max(0, (p.mahitoWormBiteCd || 0) - dt);
+    // Ускоренное восстановление выносливости в форме Червя
+    p.stamina = Math.min(p.maxStamina, (p.stamina || 0) + 48 * dt);
+    p.staminaDelay = 0;
+    p.exhaustedTimer = 0;
+
     const moveSpeedMult = typeof getAltarMoveSpeedMult === 'function' ? getAltarMoveSpeedMult(p) : 1.0;
     const wormSpd = (p.moveSpeed || 206) * 1.35 * moveSpeedMult;
     let dirX = ix;
@@ -1420,6 +1430,59 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       emitParticles(p.x + (Math.random() - 0.5) * 26, p.y + (Math.random() - 0.5) * 26, '#a855f7', 1, 20, 95, 0.18, 0.4, 3.4);
     }
 
+    const inTrueForm = (p.mahitoTrueFormTimer || 0) > 0;
+
+    // Возможность атаковать на ЛКМ прямо в форме Червя (хлёсткий укус пастью!)
+    if ((inp.attack || inp.lmbHold) && p.mahitoWormBiteCd <= 0 && (p.stamina >= 12 || isDevInfStaminaFor(p))) {
+      p.mahitoWormBiteCd = 0.42;
+      if (!isDevInfStaminaFor(p)) {
+        p.stamina = Math.max(0, p.stamina - 12);
+      }
+      const biteAng = inp.aim;
+      p.angle = biteAng;
+      p.swingDir = -(p.swingDir || 1);
+      p.vx += Math.cos(biteAng) * 150;
+      p.vy += Math.sin(biteAng) * 150;
+      emitSlash(p.x, p.y, biteAng, 1.9, p.swingDir, 94, 'rgba(192, 132, 252, 0.92)', 0.22);
+      emitSfx('swingHeavy');
+
+      const biteDmg = gameMode === 'pvp' ? 24 : 32;
+      for (const cand of [...players, ...enemies]) {
+        if (!cand || cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
+        if (isFriendly(p, cand)) continue;
+        const dB = dist(p.x, p.y, cand.x, cand.y);
+        if (dB > 94 + cand.radius) continue;
+        const angTo = Math.atan2(cand.y - p.y, cand.x - p.x);
+        if (Math.abs(angleDiff(biteAng, angTo)) > 1.05) continue;
+        if (!hasLineOfSight(p.x, p.y, cand.x, cand.y)) continue;
+
+        const dealtBite = applyJjkDirectDamage(p, cand, biteDmg, {
+          dmgType: 'melee',
+          dmgCategory: 'mahito_soul',
+          pierceArmorRatio: 0.4,
+          isHeavyOrSkill: true,
+          ignoreMahitoTrueForm: true
+        });
+        if (dealtBite > 0) {
+          stats.hitsLanded++;
+          const kbMult = cand.isBoss ? 0.3 : 0.9;
+          cand.vx += Math.cos(angTo) * 240 * kbMult;
+          cand.vy += Math.sin(angTo) * 240 * kbMult;
+          emitSfx('hitHeavy');
+          emitShake(4.5, 0.12);
+          emitParticles(cand.x, cand.y, '#d8b4fe', 14, 40, 180, 0.16, 0.36, 3.4);
+          emitText(cand.x, cand.y - 32, `-${dealtBite} УКУС!`, '#e9d5ff', 1.12);
+          if (cand.state !== 'dead') {
+            if (inTrueForm) {
+              applyMahitoSoulCurse(cand, p);
+            } else {
+              addMahitoSoulStacks(cand, p, 1);
+            }
+          }
+        }
+      }
+    }
+
     // Ломаем разрушаемые колонны (преграды) на пути Червя!
     for (let oi = OBSTACLES.length - 1; oi >= 0; oi--) {
       const rect = OBSTACLES[oi];
@@ -1436,8 +1499,7 @@ function updateJjkPack3PlayerCustomState(p, inp, ix, iy, dt) {
       else p.mahitoWormHitMap.set(cid, tRem - dt);
     }
 
-    const ramDmg = gameMode === 'pvp' ? 11 : 14;
-    const inTrueForm = (p.mahitoTrueFormTimer || 0) > 0;
+    const ramDmg = gameMode === 'pvp' ? 18 : 24;
     for (const cand of [...players, ...enemies]) {
       if (cand.id === p.id || cand.state === 'dead' || (cand.invulnTimer || 0) > 0) continue;
       if (isFriendly(p, cand)) continue;
